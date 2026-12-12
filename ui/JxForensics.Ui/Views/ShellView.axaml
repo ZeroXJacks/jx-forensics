@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:JxForensics.Ui.ViewModels"
+             xmlns:views="using:JxForensics.Ui.Views"
+             x:Class="JxForensics.Ui.Views.ShellView"
+             x:DataType="vm:MainWindowViewModel">
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:SourceViewModel">
+      <views:SourceView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ResultsViewModel">
+      <views:ResultsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ExtractViewModel">
+      <views:ExtractView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:AboutViewModel">
+      <views:AboutView />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Grid RowDefinitions="52,*" Background="{DynamicResource Bg0Brush}">
+
+    <!-- top bar: the mark, what is open, and the three settings that are global -->
+    <Border Grid.Row="0" Background="{DynamicResource Bg1Brush}"
+            BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1" Padding="16,0">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
+
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+          <Path Width="22" Height="17" Stretch="Uniform"
+                Stroke="{DynamicResource InkBrush}" StrokeThickness="1.5"
+                Data="M8.6,1.7 L8.6,11.9 A3.4,3.4 0 0 1 1.8,11.9 M14.6,1.7 L24,18.3 M24,1.7 L14.6,18.3" />
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="JX" Classes="mono" FontSize="13" FontWeight="Bold" LetterSpacing="1.6"
+                       Foreground="{DynamicResource InkBrush}" />
+            <TextBlock Text="FORENSICS" Classes="mono" FontSize="10" LetterSpacing="2"
+                       Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+
+        <Border Grid.Column="1" Width="1" Height="18" Background="{DynamicResource Line2Brush}"
+                VerticalAlignment="Center" />
+
+        <Border Grid.Column="2" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1"
+                CornerRadius="2" Padding="7,2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding CaseText}" Classes="mono" FontSize="11"
+                     Foreground="{DynamicResource Ink2Brush}" />
+        </Border>
+
+        <Border Grid.Column="3" Background="{DynamicResource SoftAccentBgBrush}"
+                BorderBrush="{DynamicResource SoftAccentBorderBrush}" BorderThickness="1"
+                CornerRadius="2" Padding="8,3" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Loc.NavReadonly}" FontSize="11" FontWeight="SemiBold"
+                     Foreground="{DynamicResource SpotBrush}" />
+        </Border>
+
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Border BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" CornerRadius="2"
+                  Background="{DynamicResource Bg2Brush}" Height="26">
+            <StackPanel Orientation="Horizontal">
+              <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
+                      Background="{Binding IsLight, Converter={StaticResource ActiveBg}}"
+                      Foreground="{Binding IsLight, Converter={StaticResource ActiveFg}}"
+                      Content="{Binding Loc.ThemeLight}" FontSize="11" />
+              <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
+                      Background="{Binding IsDark, Converter={StaticResource ActiveBg}}"
+                      Foreground="{Binding IsDark, Converter={StaticResource ActiveFg}}"
+                      Content="{Binding Loc.ThemeDark}" FontSize="11" />
+              <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
+                      Background="{Binding IsHighContrast, Converter={StaticResource ActiveBg}}"
+                      Foreground="{Binding IsHighContrast, Converter={StaticResource ActiveFg}}"
+                      Content="{Binding Loc.ThemeHc}" FontSize="11" />
+            </StackPanel>
+          </Border>
+
+          <Button Classes="ghost small" Command="{Binding ToggleLanguageCommand}"
+                  Content="{Binding LanguageLabel}" />
+        </StackPanel>
+
+        <Button Grid.Column="6" Classes="quiet small" Command="{Binding GoAboutCommand}"
+                Content="{Binding Loc.ATitle}" />
+
+        <Button Grid.Column="7" Classes="quiet small" Command="{Binding GoSourceCommand}"
+                Content="{Binding Loc.RailStep1}" />
+      </Grid>
+    </Border>
+
+    <ContentControl Grid.Row="1" Content="{Binding CurrentView}" />
+  </Grid>
+</UserControl>

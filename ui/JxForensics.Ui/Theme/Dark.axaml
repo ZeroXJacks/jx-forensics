@@ -1,0 +1,35 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Direction A, Dark. Surfaces and ink from brand.css; the alpha steps are
+       the ones the design uses for chips, selection and callouts. -->
+    <SolidColorBrush x:Key="Bg0Brush" Color="#131109" />
+    <SolidColorBrush x:Key="Bg1Brush" Color="#1A1710" />
+    <SolidColorBrush x:Key="Bg2Brush" Color="#221E15" />
+    <SolidColorBrush x:Key="Bg3Brush" Color="#2C2720" />
+    <SolidColorBrush x:Key="LineBrush" Color="#3B3529" />
+    <SolidColorBrush x:Key="Line2Brush" Color="#4F4838" />
+    <SolidColorBrush x:Key="InkBrush" Color="#F4EFE3" />
+    <SolidColorBrush x:Key="Ink2Brush" Color="#C3BAA8" />
+    <SolidColorBrush x:Key="Ink3Brush" Color="#8E8574" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#F4EFE3" />
+    <SolidColorBrush x:Key="Accent2Brush" Color="#D9D2C2" />
+    <SolidColorBrush x:Key="AccentInkBrush" Color="#131109" />
+    <SolidColorBrush x:Key="OkBrush" Color="#7FB98C" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#D8A85E" />
+    <SolidColorBrush x:Key="DangerBrush" Color="#DE7266" />
+    <SolidColorBrush x:Key="LowBrush" Color="#8E8574" />
+    <SolidColorBrush x:Key="MethodMftBrush" Color="#6FBFAE" />
+    <SolidColorBrush x:Key="MethodTrinityBrush" Color="#7FA9D0" />
+    <SolidColorBrush x:Key="MethodVssBrush" Color="#AC97D6" />
+    <SolidColorBrush x:Key="MethodCarveBrush" Color="#D8A85E" />
+    <SolidColorBrush x:Key="StageBrush" Color="#0E0C07" />
+    <SolidColorBrush x:Key="SpotBrush" Color="#6FBFAE" />
+    <SolidColorBrush x:Key="RowLineBrush" Color="#B33B3529" />
+    <SolidColorBrush x:Key="SelRowBrush" Color="#12F4EFE3" />
+    <SolidColorBrush x:Key="ChipOkBgBrush" Color="#127FB98C" />
+    <SolidColorBrush x:Key="ChipOkBorderBrush" Color="#527FB98C" />
+    <SolidColorBrush x:Key="CalloutBgBrush" Color="#0FD8A85E" />
+    <SolidColorBrush x:Key="CalloutBorderBrush" Color="#3DD8A85E" />
+    <SolidColorBrush x:Key="SoftAccentBgBrush" Color="#1AF4EFE3" />
+    <SolidColorBrush x:Key="SoftAccentBorderBrush" Color="#47F4EFE3" />
+</ResourceDictionary>

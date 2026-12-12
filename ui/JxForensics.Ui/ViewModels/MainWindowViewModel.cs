@@ -1,308 +1,202 @@
 using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Input;
-using Avalonia.Media;
-using Avalonia.Platform.Storage;
-using JxForensics.Ui.Models;
 using JxForensics.Ui.Services;
+using JxForensics.Ui.Strings;
 
 namespace JxForensics.Ui.ViewModels;
 
-public sealed class MainWindowViewModel : INotifyPropertyChanged
+public enum Step
+{
+    Source,
+    Results,
+    Extract,
+    About,
+}
+
+public enum ThemeKind
+{
+    Light,
+    Dark,
+    HighContrast,
+}
+
+/// <summary>
+/// The window: which step is open, which theme, which language. The four
+/// screens are separate view models so each one owns only its own state.
+/// </summary>
+public sealed class MainWindowViewModel : ObservableObject
 {
     private readonly IScanEngine _engine;
-    private string _imagePath = string.Empty;
-    private string _status = Strings.Get("state.no_image");
-    private string _summary = string.Empty;
-    private string _edition = Strings.Get("edition.free");
-    private bool _isPro;
-    private bool _busy;
+    private Loc _loc = new();
+    private Step _step = Step.Source;
+    private ThemeKind _theme = ThemeKind.Light;
+    private Lang _language = Lang.Arabic;
+    private string _imageName = string.Empty;
 
-    public MainWindowViewModel()
-        : this(new CliScanEngine())
+    public MainWindowViewModel(IScanEngine? engine = null)
     {
+        _engine = engine ?? new CliScanEngine();
+        Source = new SourceViewModel(_engine, _loc);
+        Results = new ResultsViewModel(_loc);
+        Extract = new ExtractViewModel(_engine, _loc);
+        About = new AboutViewModel(_loc);
+        Source.ScanCompleted += OnScanCompleted;
+        Source.PickImageAsync = () => PickImageAsync?.Invoke() ?? Task.FromResult<string?>(null);
+        Extract.PickDestinationAsync = () => PickOutputAsync?.Invoke() ?? Task.FromResult<string?>(null);
+        GoSourceCommand = new RelayCommand(() => Step = Step.Source);
+        GoResultsCommand = new RelayCommand(() => Step = Step.Results);
+        GoExtractCommand = new RelayCommand(() => Step = Step.Extract);
+        GoAboutCommand = new RelayCommand(() => Step = Step.About);
+        SetLightCommand = new RelayCommand(() => SetTheme(ThemeKind.Light));
+        SetDarkCommand = new RelayCommand(() => SetTheme(ThemeKind.Dark));
+        SetHighContrastCommand = new RelayCommand(() => SetTheme(ThemeKind.HighContrast));
+        ToggleLanguageCommand = new RelayCommand(ToggleLanguage);
+        Source.BuildMethods();
     }
 
-    public MainWindowViewModel(IScanEngine engine)
-    {
-        _engine = engine;
-        Records = new ObservableCollection<ScanRecord>();
-        ToggleLanguageCommand = new RelayCommand(_ =>
-        {
-            ToggleLanguage();
-            return Task.CompletedTask;
-        });
-        ScanCommand = new RelayCommand(async _ => await ScanAsync(), _ => HasImage && !Busy);
-        OpenCommand = new RelayCommand(async _ => await OpenAsync());
-        ExtractCommand = new RelayCommand(async _ => await ExtractAsync(), _ => HasImage && !Busy);
-    }
+    public Loc Loc => _loc;
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    public SourceViewModel Source { get; }
 
-    public ObservableCollection<ScanRecord> Records { get; }
+    public ResultsViewModel Results { get; }
 
-    public ICommand OpenCommand { get; }
+    public ExtractViewModel Extract { get; }
 
-    public ICommand ScanCommand { get; }
+    public AboutViewModel About { get; }
 
-    public ICommand ExtractCommand { get; }
+    /// <summary>Set by the window: platform file pickers.</summary>
+    public Func<Task<string?>>? PickImageAsync { get; set; }
+
+    public Func<Task<string?>>? PickOutputAsync { get; set; }
+
+    /// <summary>Raised when the language changes, so the window can rebuild itself.</summary>
+    public event EventHandler? LanguageChanged;
+
+    public ICommand GoSourceCommand { get; }
+
+    public ICommand GoResultsCommand { get; }
+
+    public ICommand GoExtractCommand { get; }
+
+    public ICommand GoAboutCommand { get; }
+
+    public ICommand SetLightCommand { get; }
+
+    public ICommand SetDarkCommand { get; }
+
+    public ICommand SetHighContrastCommand { get; }
 
     public ICommand ToggleLanguageCommand { get; }
 
-    /// <summary>Set by the view: asks the user for a file.</summary>
-    public Func<Task<string?>>? PickImageAsync { get; set; }
-
-    /// <summary>Set by the view: asks the user for an output folder.</summary>
-    public Func<Task<string?>>? PickOutputAsync { get; set; }
-
-    public string ImagePath
+    public Step Step
     {
-        get => _imagePath;
-        private set
+        get => _step;
+        set
         {
-            if (Set(ref _imagePath, value))
+            if (Set(ref _step, value))
             {
-                OnPropertyChanged(nameof(HasImage));
-                RaiseCommandStates();
+                Raise(nameof(CurrentView));
+                Raise(nameof(IsSource));
+                Raise(nameof(IsResults));
+                Raise(nameof(IsExtract));
+                Raise(nameof(IsAbout));
+                Raise(nameof(SourceActive));
+                Raise(nameof(ResultsActive));
+                Raise(nameof(ExtractActive));
+                Raise(nameof(AboutActive));
             }
         }
     }
 
-    public bool HasImage => !string.IsNullOrEmpty(ImagePath);
-
-    public string Status
+    public object CurrentView => _step switch
     {
-        get => _status;
-        private set => Set(ref _status, value);
+        Step.Results => Results,
+        Step.Extract => Extract,
+        Step.About => About,
+        _ => Source,
+    };
+
+    public bool IsSource => _step == Step.Source;
+
+    public bool IsResults => _step == Step.Results;
+
+    public bool IsExtract => _step == Step.Extract;
+
+    public bool IsAbout => _step == Step.About;
+
+    public string SourceActive => _step == Step.Source ? "active" : string.Empty;
+
+    public string ResultsActive => _step == Step.Results ? "active" : string.Empty;
+
+    public string ExtractActive => _step == Step.Extract ? "active" : string.Empty;
+
+    public string AboutActive => _step == Step.About ? "active" : string.Empty;
+
+    public string SourceDone => _step > Step.Source ? "done" : string.Empty;
+
+    public string ImageName
+    {
+        get => _imageName;
+        private set => Set(ref _imageName, value);
     }
 
-    public string Summary
+    public string CaseText => string.IsNullOrEmpty(_imageName) ? _loc.SrcTitle : _imageName;
+
+    public ThemeKind Theme => _theme;
+
+    public bool IsLight => _theme == ThemeKind.Light;
+
+    public bool IsDark => _theme == ThemeKind.Dark;
+
+    public bool IsHighContrast => _theme == ThemeKind.HighContrast;
+
+    public Lang Language => _language;
+
+    public bool IsArabic => _language == Lang.Arabic;
+
+    public bool IsEnglish => _language == Lang.English;
+
+    public Avalonia.Media.FlowDirection Direction =>
+        _language == Lang.Arabic ? Avalonia.Media.FlowDirection.RightToLeft : Avalonia.Media.FlowDirection.LeftToRight;
+
+    public string LanguageLabel => _language == Lang.Arabic ? "English" : "العربية";
+
+    public void SetTheme(ThemeKind theme)
     {
-        get => _summary;
-        private set => Set(ref _summary, value);
-    }
-
-    public string Edition
-    {
-        get => _edition;
-        private set => Set(ref _edition, value);
-    }
-
-    public bool IsPro
-    {
-        get => _isPro;
-        private set => Set(ref _isPro, value);
-    }
-
-    public bool Busy
-    {
-        get => _busy;
-        private set
+        if (Set(ref _theme, theme, nameof(Theme)))
         {
-            if (Set(ref _busy, value))
-            {
-                RaiseCommandStates();
-            }
-        }
-    }
-
-    public FlowDirection Direction =>
-        Strings.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-
-    public string Title => Strings.Get("app.title");
-
-    public string Subtitle => Strings.Get("app.subtitle");
-
-    public string OpenLabel => Strings.Get("action.open");
-
-    public string ScanLabel => Strings.Get("action.scan");
-
-    public string ExtractLabel => Strings.Get("action.extract");
-
-    public string LanguageLabel => Strings.Get("action.language");
-
-    public string SafetyTitle => Strings.Get("safety.no_write");
-
-    public string SafetyDetail => Strings.Get("safety.no_write_detail");
-
-    public string ColumnName => Strings.Get("col.name");
-
-    public string ColumnPath => Strings.Get("col.path");
-
-    public string ColumnSize => Strings.Get("col.size");
-
-    public string ColumnConfidence => Strings.Get("col.confidence");
-
-    public string ColumnVerdict => Strings.Get("col.verdict");
-
-    public async Task RefreshLicenseAsync(CancellationToken ct = default)
-    {
-        var status = await _engine.LicenseStatusAsync(ct).ConfigureAwait(true);
-        IsPro = status.IsPro;
-        Edition = Strings.Get(status.IsPro ? "edition.pro" : "edition.free");
-    }
-
-    private async Task OpenAsync()
-    {
-        if (PickImageAsync is null)
-        {
-            return;
-        }
-
-        var picked = await PickImageAsync().ConfigureAwait(true);
-        if (!string.IsNullOrEmpty(picked))
-        {
-            ImagePath = picked;
-            Records.Clear();
-            Summary = string.Empty;
-            Status = Strings.Get("state.no_image");
-        }
-    }
-
-    /// <summary>Scan an image and fill the table. Public so a test can drive
-    /// it without a window; the command calls the same path.</summary>
-    public async Task ScanAsync(string imagePath)
-    {
-        ImagePath = imagePath;
-        await ScanAsync().ConfigureAwait(true);
-    }
-
-    private async Task ScanAsync()
-    {
-        if (!HasImage || Busy)
-        {
-            return;
-        }
-
-        Busy = true;
-        Status = Strings.Get("state.scanning");
-        try
-        {
-            var records = await _engine.ScanAsync(ImagePath, null, null, CancellationToken.None)
-                .ConfigureAwait(true);
-            Records.Clear();
-            foreach (var r in records)
-            {
-                Records.Add(r);
-            }
-
-            Summary = Strings.Format("summary", records.Count);
-            Status = Strings.Get("state.done");
-        }
-        catch (Exception ex)
-        {
-            Status = $"{Strings.Get("state.error")}: {ex.Message}";
-        }
-        finally
-        {
-            Busy = false;
-        }
-    }
-
-    private async Task ExtractAsync()
-    {
-        if (!HasImage || Busy || PickOutputAsync is null)
-        {
-            return;
-        }
-
-        var dir = await PickOutputAsync().ConfigureAwait(true);
-        if (string.IsNullOrEmpty(dir))
-        {
-            return;
-        }
-
-        Busy = true;
-        Status = Strings.Get("state.scanning");
-        try
-        {
-            var records = await _engine.ScanAsync(ImagePath, dir, null, CancellationToken.None)
-                .ConfigureAwait(true);
-            Records.Clear();
-            foreach (var r in records)
-            {
-                Records.Add(r);
-            }
-
-            Summary = Strings.Format("summary", records.Count);
-            Status = Strings.Get("state.done");
-        }
-        catch (Exception ex)
-        {
-            Status = $"{Strings.Get("state.error")}: {ex.Message}";
-        }
-        finally
-        {
-            Busy = false;
+            ThemeService.Apply(theme);
+            Raise(nameof(IsLight));
+            Raise(nameof(IsDark));
+            Raise(nameof(IsHighContrast));
         }
     }
 
     private void ToggleLanguage()
     {
-        Strings.Toggle();
-        OnPropertyChanged(nameof(Direction));
-        OnPropertyChanged(nameof(Title));
-        OnPropertyChanged(nameof(Subtitle));
-        OnPropertyChanged(nameof(OpenLabel));
-        OnPropertyChanged(nameof(ScanLabel));
-        OnPropertyChanged(nameof(ExtractLabel));
-        OnPropertyChanged(nameof(LanguageLabel));
-        OnPropertyChanged(nameof(SafetyTitle));
-        OnPropertyChanged(nameof(SafetyDetail));
-        OnPropertyChanged(nameof(ColumnName));
-        OnPropertyChanged(nameof(ColumnPath));
-        OnPropertyChanged(nameof(ColumnSize));
-        OnPropertyChanged(nameof(ColumnConfidence));
-        OnPropertyChanged(nameof(ColumnVerdict));
-        OnPropertyChanged(nameof(Status));
-        OnPropertyChanged(nameof(Edition));
-        Status = Records.Count == 0 ? Strings.Get("state.no_image") : Strings.Get("state.done");
-        Edition = Strings.Get(IsPro ? "edition.pro" : "edition.free");
+        _language = _language == Lang.Arabic ? Lang.English : Lang.Arabic;
+        Localization.Set(_language);
+        // A new Loc instance: every binding under it re-evaluates, so the whole
+        // interface re-labels without a second table and without a restart.
+        _loc = new Loc();
+        Raise(nameof(Loc));
+        Raise(nameof(Language));
+        Raise(nameof(IsArabic));
+        Raise(nameof(IsEnglish));
+        Raise(nameof(Direction));
+        Raise(nameof(LanguageLabel));
+        Raise(nameof(CaseText));
+        Source.BuildMethods();
+        LanguageChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private void RaiseCommandStates()
+    private void OnScanCompleted(object? sender, ScanOutcome outcome)
     {
-        (ScanCommand as RelayCommand)?.RaiseCanExecuteChanged();
-        (ExtractCommand as RelayCommand)?.RaiseCanExecuteChanged();
+        ImageName = Source.ImageName;
+        Raise(nameof(CaseText));
+        Results.Load(outcome, Source.ImageName);
+        Extract.SetImage(Source.ImagePath);
+        Extract.SetPlan(outcome.Records);
+        Step = Step.Results;
     }
-
-    private bool Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
-    {
-        if (Equals(field, value))
-        {
-            return false;
-        }
-
-        field = value;
-        OnPropertyChanged(name);
-        return true;
-    }
-
-    private void OnPropertyChanged(string? name) =>
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-}
-
-/// <summary>Minimal ICommand, so the UI needs no MVVM package.</summary>
-public sealed class RelayCommand : ICommand
-{
-    private readonly Func<object?, Task> _executeAsync;
-    private readonly Func<object?, bool>? _canExecute;
-
-    public RelayCommand(Func<object?, Task> executeAsync, Func<object?, bool>? canExecute = null)
-    {
-        _executeAsync = executeAsync;
-        _canExecute = canExecute;
-    }
-
-    public event EventHandler? CanExecuteChanged;
-
-    public bool CanExecute(object? parameter) => _canExecute?.Invoke(parameter) ?? true;
-
-    public async void Execute(object? parameter) => await _executeAsync(parameter).ConfigureAwait(true);
-
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
 }

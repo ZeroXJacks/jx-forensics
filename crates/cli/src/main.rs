@@ -44,9 +44,18 @@ enum Command {
         /// Include NTFS metadata records 0..24.
         #[arg(long)]
         all: bool,
+        /// Emit one `@record {...}` JSON line on stderr per finished record.
+        #[arg(long)]
+        progress: bool,
     },
     /// Print what the image is, without scanning records.
-    Info { image: PathBuf },
+    Info {
+        /// Raw NTFS image (.dd/.img). Never written to.
+        image: PathBuf,
+        /// Print the volume facts as one JSON object instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -69,16 +78,29 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             min_confidence,
             no_dirs,
             all,
+            progress,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
             }
-            let opts = ScanOptions {
+            let mut opts = ScanOptions {
                 include_metadata: all,
                 extract_dir: extract,
                 min_confidence,
                 skip_dirs: no_dirs,
+                on_record: None,
             };
+            if progress {
+                // One line per finished record, on stderr, so a caller can show
+                // work as it happens instead of parsing the human table.
+                opts.on_record = Some(std::sync::Arc::new(|r: &RecoveredRecord| {
+                    if let Ok(line) = serde_json::to_string(r) {
+                        let mut err = std::io::stderr();
+                        let _ = writeln!(err, "@record {line}");
+                        let _ = err.flush();
+                    }
+                }));
+            }
             let report = scan_image(&image, &opts)?;
             print_volume(&report.volume);
             print_table(&report.records);
@@ -93,13 +115,19 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             }
             Ok(ExitCode::SUCCESS)
         }
-        Command::Info { image } => {
+        Command::Info { image, json } => {
             let opts = ScanOptions {
                 min_confidence: Some(2.0), // report volume facts only
                 ..Default::default()
             };
             let report = scan_image(&image, &opts)?;
-            print_volume(&report.volume);
+            if json {
+                // The geometry the interface needs to draw an image map and a
+                // sector range: cluster size, sector size, volume extent.
+                println!("{}", serde_json::to_string_pretty(&report.volume)?);
+            } else {
+                print_volume(&report.volume);
+            }
             Ok(ExitCode::SUCCESS)
         }
     }

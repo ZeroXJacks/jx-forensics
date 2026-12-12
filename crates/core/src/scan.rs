@@ -3,16 +3,22 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
 use crate::error::Result;
 use crate::mft::MftReader;
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
-use crate::report::{RecordKind, RecoveredRecord, VolumeInfo};
+use crate::report::{RecordKind, RecoveryState, RecoveredRecord, RunDetail, VolumeInfo};
 use crate::Image;
 
-#[derive(Debug, Clone, Default)]
+/// A sink the caller hands the scan so it can show work as it happens, record by
+/// record, instead of waiting for the whole volume. The desktop app uses it to
+/// fill its extraction log while the engine is still writing.
+pub type RecordSink = Arc<dyn Fn(&RecoveredRecord) + Send + Sync>;
+
+#[derive(Clone, Default)]
 pub struct ScanOptions {
     /// Include NTFS metadata records (0..24). Off by default: they are never
     /// user files and they are never deleted.
@@ -23,6 +29,20 @@ pub struct ScanOptions {
     pub min_confidence: Option<f64>,
     /// Leave deleted directory records out of the output.
     pub skip_dirs: bool,
+    /// Called once per record, as it is finished, in scan order.
+    pub on_record: Option<RecordSink>,
+}
+
+impl std::fmt::Debug for ScanOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScanOptions")
+            .field("include_metadata", &self.include_metadata)
+            .field("extract_dir", &self.extract_dir)
+            .field("min_confidence", &self.min_confidence)
+            .field("skip_dirs", &self.skip_dirs)
+            .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -104,24 +124,40 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             }
         }
 
+        // One pass over the runs, because the totals and the per-extent detail
+        // must agree: the interface draws the extents and the band draws the
+        // total, and two loops could drift.
+        let cluster_bytes = reader.boot.cluster_size as u64;
         let (mut total, mut allocated) = (0u64, 0u64);
+        let mut run_details: Vec<RunDetail> = Vec::new();
+        let mut stream_offset = 0u64;
         if let Some(a) = data {
             if a.non_resident {
                 for run in &a.runs {
+                    let mut run_allocated = 0u64;
                     if let Some(lcn) = run.lcn {
                         for c in lcn..lcn + run.clusters as i64 {
                             total += 1;
                             if let Some(bm) = bitmap.as_ref() {
                                 if c >= 0 && bm.is_allocated(c as u64) {
                                     allocated += 1;
+                                    run_allocated += 1;
                                 }
                             }
                         }
                     }
+                    run_details.push(RunDetail {
+                        offset: stream_offset,
+                        lcn: run.lcn,
+                        clusters: run.clusters,
+                        clusters_reallocated: run_allocated,
+                    });
+                    stream_offset += run.clusters * cluster_bytes;
                 }
             }
         }
 
+        let state = state_of(&rec, data.is_some(), total, allocated);
         let verdict = verdict_of(&rec, data.is_some(), total, allocated);
         let confidence = if rec.is_dir {
             0.0
@@ -171,6 +207,8 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             data_runs: runs.iter().map(|r| (r.lcn, r.clusters)).collect(),
             clusters_total: total,
             clusters_reallocated: allocated,
+            state,
+            runs: run_details,
             verdict,
             confidence: (confidence * 100.0).round() / 100.0,
             notes,
@@ -189,6 +227,11 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             sha256,
             extracted,
         });
+        if let Some(sink) = opts.on_record.as_ref() {
+            if let Some(rec) = records.last() {
+                sink(rec);
+            }
+        }
     }
 
     records.sort_by(|a, b| a.path.cmp(&b.path).then(a.mft_record.cmp(&b.mft_record)));
@@ -274,6 +317,36 @@ fn path_of(
         format!("{}\\{}", parent_path.trim_end_matches('\\'), fn0.name)
     };
     Ok((joined, notes))
+}
+
+/// The same judgement as [`verdict_of`], as a value the interface can switch on.
+fn state_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> RecoveryState {
+    if rec.is_dir {
+        return RecoveryState::Directory;
+    }
+    let a = match rec.data() {
+        Some(a) if has_data => a,
+        _ => return RecoveryState::NoData,
+    };
+    if !a.non_resident {
+        return RecoveryState::Resident;
+    }
+    classify(allocated, total)
+}
+
+/// The cluster-count half of the judgement, separated so it can be tested
+/// without inventing an MFT record.
+fn classify(allocated: u64, total: u64) -> RecoveryState {
+    if total == 0 {
+        return RecoveryState::NoData;
+    }
+    if allocated == 0 {
+        RecoveryState::Intact
+    } else if allocated >= total {
+        RecoveryState::Overwritten
+    } else {
+        RecoveryState::Partial
+    }
 }
 
 fn verdict_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> String {
@@ -368,6 +441,14 @@ fn sanitize(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classify_covers_the_three_states() {
+        assert_eq!(classify(0, 25), RecoveryState::Intact, "nothing reused");
+        assert_eq!(classify(4, 10), RecoveryState::Partial, "some reused");
+        assert_eq!(classify(25, 25), RecoveryState::Overwritten, "all reused");
+        assert_eq!(classify(0, 0), RecoveryState::NoData, "no clusters to judge");
+    }
 
     #[test]
     fn sanitize_strips_path_separators() {

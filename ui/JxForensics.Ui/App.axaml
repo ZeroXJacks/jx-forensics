@@ -1,8 +1,100 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:JxForensics.Ui.Converters"
              x:Class="JxForensics.Ui.App"
-             RequestedThemeVariant="Dark">
+             RequestedThemeVariant="Light">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://JxForensics.Ui/Theme/Light.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <conv:BoolBrushConverter x:Key="ActiveBg"
+                               True="{DynamicResource Bg3Brush}" False="Transparent" />
+      <conv:BoolBrushConverter x:Key="ActiveFg"
+                               True="{DynamicResource InkBrush}" False="{DynamicResource Ink3Brush}" />
+      <conv:BoolBrushConverter x:Key="ActiveWeight"
+                               True="{DynamicResource InkBrush}" False="{DynamicResource Ink3Brush}" />
+    </ResourceDictionary>
+  </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
+
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="Noto Sans Arabic" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="DejaVu Sans Mono" />
+      <Setter Property="FlowDirection" Value="LeftToRight" />
+    </Style>
+    <Style Selector="TextBlock.display">
+      <Setter Property="FontFamily" Value="Noto Kufi Arabic" />
+    </Style>
+    <Style Selector="TextBlock.k">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}" />
+    </Style>
+    <Style Selector="TextBlock.v">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="2" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="13,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontFamily" Value="Noto Sans Arabic" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentInkBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.ghost">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Line2Brush}" />
+    </Style>
+    <Style Selector="Button.quiet">
+      <Setter Property="Foreground" Value="{DynamicResource Ink2Brush}" />
+    </Style>
+    <Style Selector="Button.small">
+      <Setter Property="Height" Value="26" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Padding" Value="9,0" />
+    </Style>
+
+    <Style Selector="ListBox.reg">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="ListBox.reg ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="ListBox.reg ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Bg2Brush}" />
+    </Style>
+    <Style Selector="ListBox.reg ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Bg1Brush}" />
+    </Style>
+    <Style Selector="ScrollViewer">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
   </Application.Styles>
 </Application>

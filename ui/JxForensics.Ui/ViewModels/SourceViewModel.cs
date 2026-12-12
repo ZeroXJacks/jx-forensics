@@ -1,0 +1,322 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using JxForensics.Ui.Models;
+using JxForensics.Ui.Services;
+using JxForensics.Ui.Strings;
+
+namespace JxForensics.Ui.ViewModels;
+
+/// <summary>One row of the method list on the source screen.</summary>
+public sealed class MethodRowViewModel
+{
+    public required string Name { get; init; }
+
+    public required string Symbol { get; init; }
+
+    public required string Description { get; init; }
+
+    /// <summary>False when the engine does not implement this method in this build.</summary>
+    public required bool IsAvailable { get; init; }
+
+    public required string StatusText { get; init; }
+}
+
+/// <summary>
+/// The source screen: open an image, look at what it is, and start the scan.
+/// The image-first rule is stated here and enforced by the engine underneath.
+/// </summary>
+public sealed class SourceViewModel : ObservableObject
+{
+    private readonly IScanEngine _engine;
+    private readonly Loc _loc;
+    private string? _imagePath;
+    private VolumeInfo? _volume;
+    private string _hashText = string.Empty;
+    private bool _isBusy;
+    private string _statusText = string.Empty;
+
+    public SourceViewModel(IScanEngine engine, Loc loc)
+    {
+        _engine = engine;
+        _loc = loc;
+        PickCommand = new RelayCommand(() => _ = PickAsync());
+        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => HasImage && !IsBusy);
+    }
+
+    public Loc Loc => _loc;
+
+    /// <summary>Set by the window: opens the platform file picker.</summary>
+    public Func<Task<string?>>? PickImageAsync { get; set; }
+
+    /// <summary>Raised when a scan finished, so the rest of the app can load it.</summary>
+    public event EventHandler<ScanOutcome>? ScanCompleted;
+
+    public ICommand PickCommand { get; }
+
+    public RelayCommand StartCommand { get; }
+
+    public ObservableCollection<MethodRowViewModel> Methods { get; } = new();
+
+    public string? ImagePath
+    {
+        get => _imagePath;
+        private set
+        {
+            if (Set(ref _imagePath, value))
+            {
+                Raise(nameof(ImageName));
+                Raise(nameof(HasImage));
+                Raise(nameof(NoImage));
+                StartCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public string ImageName => string.IsNullOrEmpty(_imagePath)
+        ? _loc.SrcTitle
+        : Path.GetFileName(_imagePath);
+
+    public bool HasImage => !string.IsNullOrEmpty(_imagePath);
+
+    public bool NoImage => !HasImage;
+
+    public VolumeInfo? Volume => _volume;
+
+    public string SizeText => _volume is null ? _loc.CommonNone : CliScanEngine.FormatBytes(_volume.ImageSize);
+
+    public string FsText => _volume is null ? _loc.CommonNone : "NTFS";
+
+    public string SectorText => _volume is null ? _loc.CommonNone : $"{_volume.BytesPerSector} B";
+
+    public string ClusterText => _volume is null ? _loc.CommonNone : $"{_volume.ClusterSize} B";
+
+    public string SerialText => _volume is null
+        ? _loc.CommonNone
+        : "0x" + _volume.VolumeSerial.ToString("X16", CultureInfo.InvariantCulture);
+
+    public string AllocText => _volume?.ClustersAllocated is { } n
+        ? $"{n.ToString("N0", CultureInfo.InvariantCulture)} / {_volume.ClusterCount.ToString("N0", CultureInfo.InvariantCulture)}"
+        : _loc.CommonNone;
+
+    public string MftText => _volume is null
+        ? _loc.CommonNone
+        : string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} · {1} × {2} B",
+            _volume.MftLcn.ToString("N0", CultureInfo.InvariantCulture),
+            _volume.MftRecords.ToString("N0", CultureInfo.InvariantCulture),
+            _volume.MftRecordSize);
+
+    public string HashText
+    {
+        get => string.IsNullOrEmpty(_hashText) ? _loc.CommonNone : _hashText;
+        private set => Set(ref _hashText, value);
+    }
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (Set(ref _isBusy, value))
+            {
+                Raise(nameof(IsIdle));
+                StartCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool IsIdle => !_isBusy;
+
+    public string StatusText
+    {
+        get => _statusText;
+        private set => Set(ref _statusText, value);
+    }
+
+    public string RecordCountText { get; private set; } = "—";
+
+    public string FileCountText { get; private set; } = "—";
+
+    public string DirCountText { get; private set; } = "—";
+
+    public string IntactText { get; private set; } = "—";
+
+    public string PartialText { get; private set; } = "—";
+
+    public string OverwrittenText { get; private set; } = "—";
+
+    public bool HasSummary { get; private set; }
+
+    private async Task PickAsync()
+    {
+        if (PickImageAsync is null)
+        {
+            return;
+        }
+
+        var picked = await PickImageAsync().ConfigureAwait(true);
+        if (string.IsNullOrEmpty(picked))
+        {
+            return;
+        }
+
+        await LoadAsync(picked).ConfigureAwait(true);
+    }
+
+    /// <summary>Read the volume facts and the image hash, so the source is described before scanning.</summary>
+    public async Task LoadAsync(string path)
+    {
+        ImagePath = path;
+        IsBusy = true;
+        StatusText = string.Empty;
+        try
+        {
+            _volume = await _engine.VolumeAsync(path, CancellationToken.None).ConfigureAwait(true);
+            RaiseVolume();
+            StatusText = _volume is null ? _loc.CommonNa : string.Empty;
+            HashText = await Task.Run(() => HashFile(path)).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task ScanAsync()
+    {
+        if (string.IsNullOrEmpty(_imagePath))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        StatusText = _loc.StateScanning;
+        try
+        {
+            var outcome = await _engine.ScanAsync(_imagePath, CancellationToken.None).ConfigureAwait(true);
+            _volume = outcome.Volume ?? _volume;
+            RaiseVolume();
+            ApplySummary(outcome);
+            StatusText = _loc.StateDone;
+            ScanCompleted?.Invoke(this, outcome);
+        }
+        catch (Exception ex)
+        {
+            StatusText = ex.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void ApplySummary(ScanOutcome outcome)
+    {
+        var records = outcome.Records;
+        var files = 0;
+        var dirs = 0;
+        var intact = 0;
+        var partial = 0;
+        var over = 0;
+        foreach (var r in records)
+        {
+            if (r.Kind == "DIR")
+            {
+                dirs++;
+            }
+            else
+            {
+                files++;
+            }
+
+            switch (r.Recovery)
+            {
+                case RecoveryState.Intact:
+                    intact++;
+                    break;
+                case RecoveryState.Partial:
+                    partial++;
+                    break;
+                case RecoveryState.Overwritten:
+                    over++;
+                    break;
+            }
+        }
+
+        RecordCountText = records.Count.ToString("N0", CultureInfo.InvariantCulture);
+        FileCountText = files.ToString("N0", CultureInfo.InvariantCulture);
+        DirCountText = dirs.ToString("N0", CultureInfo.InvariantCulture);
+        IntactText = intact.ToString("N0", CultureInfo.InvariantCulture);
+        PartialText = partial.ToString("N0", CultureInfo.InvariantCulture);
+        OverwrittenText = over.ToString("N0", CultureInfo.InvariantCulture);
+        HasSummary = records.Count > 0;
+        Raise(nameof(RecordCountText));
+        Raise(nameof(FileCountText));
+        Raise(nameof(DirCountText));
+        Raise(nameof(IntactText));
+        Raise(nameof(PartialText));
+        Raise(nameof(OverwrittenText));
+        Raise(nameof(HasSummary));
+    }
+
+    public void BuildMethods()
+    {
+        Methods.Clear();
+        Methods.Add(new MethodRowViewModel
+        {
+            Name = _loc.MMft,
+            Symbol = "$MFT",
+            Description = _loc.SrcMMftD,
+            IsAvailable = true,
+            StatusText = _loc.SrcMReady,
+        });
+        foreach (var (name, symbol, description) in new[]
+                 {
+                     (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD),
+                     (_loc.MVss, "Volume Shadow Copy", _loc.SrcMVssD),
+                     (_loc.MCarve, "Carving", _loc.SrcMCarveD),
+                 })
+        {
+            Methods.Add(new MethodRowViewModel
+            {
+                Name = name,
+                Symbol = symbol,
+                Description = description,
+                IsAvailable = false,
+                StatusText = _loc.SrcMUnavailable,
+            });
+        }
+    }
+
+    private void RaiseVolume()
+    {
+        Raise(nameof(Volume));
+        Raise(nameof(SizeText));
+        Raise(nameof(FsText));
+        Raise(nameof(SectorText));
+        Raise(nameof(ClusterText));
+        Raise(nameof(SerialText));
+        Raise(nameof(AllocText));
+        Raise(nameof(MftText));
+    }
+
+    private static string HashFile(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var sha = SHA256.Create();
+        var hash = sha.ComputeHash(stream);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+}

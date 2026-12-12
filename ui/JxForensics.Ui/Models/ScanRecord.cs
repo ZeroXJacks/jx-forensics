@@ -1,53 +1,74 @@
+using System.Collections.Generic;
 using System.Text.Json.Serialization;
 
 namespace JxForensics.Ui.Models;
 
 /// <summary>
-/// One line of the JSONL contract emitted by the Rust core. The field names
-/// here must stay in step with <c>docs/jsonl-contract.md</c>.
+/// One line of the JSONL contract emitted by the Rust core. Field names stay in
+/// step with <c>docs/jsonl-contract.md</c>; the app reads the contract, it does
+/// not invent its own.
 /// </summary>
 public sealed class ScanRecord
 {
-    [JsonPropertyName("mft_record")]
-    public uint MftRecord { get; set; }
+    [JsonPropertyName("mft_record")] public uint MftRecord { get; set; }
 
-    [JsonPropertyName("sequence")]
-    public ushort Sequence { get; set; }
+    [JsonPropertyName("sequence")] public ushort Sequence { get; set; }
 
-    [JsonPropertyName("type")]
-    public string Kind { get; set; } = "FILE";
+    [JsonPropertyName("type")] public string Kind { get; set; } = "FILE";
 
-    [JsonPropertyName("name")]
-    public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
 
-    [JsonPropertyName("path")]
-    public string Path { get; set; } = string.Empty;
+    [JsonPropertyName("path")] public string Path { get; set; } = string.Empty;
 
-    [JsonPropertyName("size")]
-    public ulong Size { get; set; }
+    [JsonPropertyName("size")] public ulong Size { get; set; }
 
-    [JsonPropertyName("confidence")]
-    public double Confidence { get; set; }
+    [JsonPropertyName("alloc_size")] public ulong AllocSize { get; set; }
 
-    [JsonPropertyName("verdict")]
-    public string Verdict { get; set; } = string.Empty;
+    [JsonPropertyName("namespace")] public byte Namespace { get; set; }
 
-    [JsonPropertyName("clusters_total")]
-    public ulong ClustersTotal { get; set; }
+    [JsonPropertyName("resident")] public bool Resident { get; set; }
 
-    [JsonPropertyName("clusters_reallocated")]
-    public ulong ClustersReallocated { get; set; }
+    [JsonPropertyName("data_runs")] public List<List<long?>>? DataRuns { get; set; }
 
-    [JsonPropertyName("sha256")]
-    public string? Sha256 { get; set; }
+    [JsonPropertyName("clusters_total")] public ulong ClustersTotal { get; set; }
 
-    public string SizeText => Size switch
-    {
-        < 1024 => $"{Size} B",
-        < 1024 * 1024 => $"{Size / 1024.0:0.0} KB",
-        < 1024UL * 1024 * 1024 => $"{Size / (1024.0 * 1024):0.0} MB",
-        _ => $"{Size / (1024.0 * 1024 * 1024):0.00} GB",
-    };
+    [JsonPropertyName("clusters_reallocated")] public ulong ClustersReallocated { get; set; }
 
-    public string ConfidenceText => Confidence.ToString("0.00");
+    [JsonPropertyName("state")] public string? State { get; set; }
+
+    [JsonPropertyName("runs")] public List<RunDetail>? Runs { get; set; }
+
+    [JsonPropertyName("verdict")] public string Verdict { get; set; } = string.Empty;
+
+    [JsonPropertyName("confidence")] public double Confidence { get; set; }
+
+    [JsonPropertyName("notes")] public List<string>? Notes { get; set; }
+
+    [JsonPropertyName("created")] public string? Created { get; set; }
+
+    [JsonPropertyName("modified")] public string? Modified { get; set; }
+
+    [JsonPropertyName("mft_changed")] public string? MftChanged { get; set; }
+
+    [JsonPropertyName("sha256")] public string? Sha256 { get; set; }
+
+    [JsonPropertyName("extracted")] public string? Extracted { get; set; }
+
+    public RecoveryState Recovery => RecoveryStateMap.Parse(State);
+}
+
+/// <summary>One extent of a record's data stream, as the engine reported it.</summary>
+public sealed class RunDetail
+{
+    [JsonPropertyName("offset")] public ulong Offset { get; set; }
+
+    [JsonPropertyName("lcn")] public long? Lcn { get; set; }
+
+    [JsonPropertyName("clusters")] public ulong Clusters { get; set; }
+
+    [JsonPropertyName("clusters_reallocated")] public ulong ClustersReallocated { get; set; }
+
+    public bool IsSparse => Lcn is null;
+
+    public bool IsBroken => ClustersReallocated >= Clusters && Clusters > 0;
 }

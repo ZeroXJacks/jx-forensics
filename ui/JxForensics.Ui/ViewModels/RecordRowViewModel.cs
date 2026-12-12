@@ -1,0 +1,228 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using JxForensics.Ui.Controls;
+using JxForensics.Ui.Models;
+using JxForensics.Ui.Services;
+using JxForensics.Ui.Strings;
+
+namespace JxForensics.Ui.ViewModels;
+
+/// <summary>
+/// One register row. Everything it shows comes from the engine's record: the
+/// verdict, the runs, the sector arithmetic. Nothing is estimated.
+/// </summary>
+public sealed class RecordRowViewModel
+{
+    private readonly ScanRecord _record;
+    private readonly VolumeInfo? _volume;
+    private readonly Loc _loc;
+
+    public RecordRowViewModel(ScanRecord record, VolumeInfo? volume, Loc loc)
+    {
+        _record = record;
+        _volume = volume;
+        _loc = loc;
+    }
+
+    public ScanRecord Record => _record;
+
+    public string Name => string.IsNullOrEmpty(_record.Name) ? _loc.CommonNone : _record.Name;
+
+    public string Path => string.IsNullOrEmpty(_record.Path) ? _loc.CommonNone : _record.Path;
+
+    public RecoveryState State => _record.Recovery;
+
+    public string SizeText => CliScanEngine.FormatBytes(_record.Size);
+
+    public string DateText => string.IsNullOrEmpty(_record.Modified) ? _loc.CommonUnknown : _record.Modified!;
+
+    public string MethodText => _loc.MMft;
+
+    public double Confidence => Math.Clamp(_record.Confidence, 0, 1);
+
+    public string ConfidenceText => Math.Round(_record.Confidence * 100).ToString("0", CultureInfo.InvariantCulture);
+
+    /// <summary>Runs as fractions of the whole volume, for the rail and the map.</summary>
+    public IReadOnlyList<RunSpan> Runs
+    {
+        get
+        {
+            var total = _volume?.ClusterCount ?? 0;
+            var spans = new List<RunSpan>();
+            if (total == 0 || _record.Runs is null)
+            {
+                return spans;
+            }
+
+            foreach (var run in _record.Runs)
+            {
+                if (run.Lcn is not { } lcn || lcn < 0)
+                {
+                    continue;
+                }
+
+                spans.Add(new RunSpan(
+                    Math.Clamp(lcn / (double)total, 0, 1),
+                    Math.Clamp(run.Clusters / (double)total, 0.0015, 1),
+                    run.IsBroken,
+                    run.ClustersReallocated > 0 && !run.IsBroken));
+            }
+
+            return spans;
+        }
+    }
+
+    public int RunCount => _record.Runs?.Count ?? 0;
+
+    /// <summary>First sector of the first run: the hex address a viewer opens at.</summary>
+    public string Address
+    {
+        get
+        {
+            if (_volume is null || _record.Runs is null || _record.Runs.Count == 0)
+            {
+                return _loc.CommonNone;
+            }
+
+            var first = _record.Runs.FirstOrDefault(r => r.Lcn is >= 0);
+            if (first?.Lcn is not { } lcn || lcn < 0)
+            {
+                return _loc.CommonNone;
+            }
+
+            var perCluster = _volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector);
+            var sector = (ulong)lcn * perCluster;
+            return "0x" + sector.ToString("X8", CultureInfo.InvariantCulture);
+        }
+    }
+
+    public ulong Sectors
+    {
+        get
+        {
+            if (_volume is null || _record.Runs is null)
+            {
+                return 0;
+            }
+
+            var perCluster = _volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector);
+            ulong total = 0;
+            foreach (var run in _record.Runs)
+            {
+                total += run.Clusters * perCluster;
+            }
+
+            return total;
+        }
+    }
+
+    /// <summary>Record, sector count and layout: the line under the name.</summary>
+    public string ProvenanceText
+    {
+        get
+        {
+            var layout = RunCount <= 1
+                ? _loc.R2Contig
+                : _loc.Format("r2.frag.n", RunCount.ToString("0", CultureInfo.InvariantCulture));
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "#{0} · {1} {2} · {3}",
+                _record.MftRecord.ToString("0", CultureInfo.InvariantCulture),
+                Sectors.ToString("N0", CultureInfo.InvariantCulture),
+                _loc.R2SectorsU,
+                layout);
+        }
+    }
+
+    /// <summary>Sector range in hex, first to last, for the record panel.</summary>
+    public string SectorRange
+    {
+        get
+        {
+            if (_volume is null || _record.Runs is null || _record.Runs.Count == 0)
+            {
+                return _loc.CommonNone;
+            }
+
+            var perCluster = _volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector);
+            ulong? first = null;
+            ulong last = 0;
+            foreach (var run in _record.Runs)
+            {
+                if (run.Lcn is not { } lcn || lcn < 0)
+                {
+                    continue;
+                }
+
+                var start = (ulong)lcn * perCluster;
+                var end = start + (run.Clusters * perCluster) - 1;
+                first ??= start;
+                last = Math.Max(last, end);
+            }
+
+            return first is null ? _loc.CommonNone : $"0x{first.Value:X8} – 0x{last:X8}";
+        }
+    }
+
+    public string ExtentText =>
+        $"{SizeText} · {Sectors.ToString("N0", CultureInfo.InvariantCulture)} {_loc.R2SectorsU}";
+
+    public string LayoutText => RunCount <= 1
+        ? _loc.R2Contig
+        : _loc.Format("r2.frag.n", RunCount.ToString("0", CultureInfo.InvariantCulture));
+
+    public string RecordText => "#" + _record.MftRecord.ToString("0", CultureInfo.InvariantCulture);
+
+    public string OwnerText => _loc.RecOwnerUnknown;
+
+    public string StateTitle => State switch
+    {
+        RecoveryState.Intact => _loc.R2Free,
+        RecoveryState.Partial => _loc.R2Part,
+        RecoveryState.Overwritten => _loc.R2Claim,
+        RecoveryState.Resident => _loc.RecVerdictResident,
+        RecoveryState.Directory => _loc.RecVerdictDir,
+        _ => _loc.RecVerdictNodata,
+    };
+
+    public string VerdictDetail => State switch
+    {
+        RecoveryState.Intact => _loc.RecVerdictFree,
+        RecoveryState.Partial => _loc.Format(
+            "r2.v.part",
+            _record.ClustersReallocated.ToString("N0", CultureInfo.InvariantCulture),
+            _record.ClustersTotal.ToString("N0", CultureInfo.InvariantCulture)),
+        RecoveryState.Overwritten => string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} / {1} {2}",
+            _record.ClustersReallocated.ToString("N0", CultureInfo.InvariantCulture),
+            _record.ClustersTotal.ToString("N0", CultureInfo.InvariantCulture),
+            _loc.RecVerdictTaken),
+        RecoveryState.Resident => _loc.RecVerdictResident,
+        RecoveryState.Directory => _loc.RecVerdictDir,
+        _ => _loc.RecVerdictNodata,
+    };
+
+    /// <summary>The engine's own sentence, kept verbatim next to the parsed state.</summary>
+    public string EngineVerdict => _record.Verdict;
+
+    public bool IsOverwritten => State == RecoveryState.Overwritten;
+
+    public bool HasRuns => RunCount > 0;
+
+    public string ActionText => State switch
+    {
+        RecoveryState.Intact => _loc.RecActionExtract,
+        RecoveryState.Partial => _loc.Format(
+            "rec.action.partial",
+            Sectors.ToString("N0", CultureInfo.InvariantCulture)),
+        RecoveryState.Resident => _loc.RecActionExtract,
+        _ => _loc.RecActionNone,
+    };
+
+    public bool CanExtract => State is RecoveryState.Intact or RecoveryState.Partial or RecoveryState.Resident;
+
+    public string NotesText => _record.Notes is { Count: > 0 } ? string.Join(" · ", _record.Notes) : string.Empty;
+}

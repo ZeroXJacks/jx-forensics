@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,10 +12,9 @@ using JxForensics.Ui.Models;
 namespace JxForensics.Ui.Services;
 
 /// <summary>
-/// Runs <c>jx-forensics scan IMAGE --jsonl -</c> and parses the JSONL stream.
-///
-/// The CLI is located through, in order: the constructor argument, the
-/// <c>JX_CLI</c> environment variable, or <c>jx-forensics</c> on PATH.
+/// The one engine adapter: runs <c>jx-forensics</c> and reads the documented
+/// JSONL stream. JSON goes through a source-generated context, so the trimmed
+/// Windows build cannot lose the reflection metadata it would otherwise need.
 /// </summary>
 public sealed class CliScanEngine : IScanEngine
 {
@@ -36,47 +37,125 @@ public sealed class CliScanEngine : IScanEngine
             return configured;
         }
 
-        var beside = Path.Combine(AppContext.BaseDirectory, "jx-forensics.exe");
-        if (File.Exists(beside))
+        foreach (var name in new[] { "jx-forensics.exe", "jx-forensics" })
         {
-            return beside;
-        }
-
-        var besideNoExt = Path.Combine(AppContext.BaseDirectory, "jx-forensics");
-        if (File.Exists(besideNoExt))
-        {
-            return besideNoExt;
+            var beside = Path.Combine(AppContext.BaseDirectory, name);
+            if (File.Exists(beside))
+            {
+                return beside;
+            }
         }
 
         return "jx-forensics";
     }
 
-    public async Task<IReadOnlyList<ScanRecord>> ScanAsync(
-        string imagePath,
-        string? extractDirectory,
-        IProgress<string>? progress,
-        CancellationToken cancellationToken)
+    public async Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken)
     {
-        var args = new List<string> { "scan", imagePath, "--jsonl", "-" };
-        if (!string.IsNullOrWhiteSpace(extractDirectory))
+        var result = await RunAsync(new[] { "info", imagePath, "--json" }, null, cancellationToken)
+            .ConfigureAwait(false);
+        if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StdOut))
         {
-            args.Add("--extract");
-            args.Add(extractDirectory);
+            return null;
         }
 
-        var output = await RunAsync(args, progress, cancellationToken).ConfigureAwait(false);
-        var records = new List<ScanRecord>();
-        foreach (var line in output.Split('\n'))
+        try
         {
-            var trimmed = line.Trim();
-            if (trimmed.Length == 0 || !trimmed.StartsWith('{'))
+            return JsonSerializer.Deserialize(result.StdOut, AppJson.Default.VolumeInfo);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken)
+    {
+        var jsonl = Path.Combine(Path.GetTempPath(), $"jx-scan-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            var result = await RunAsync(
+                    new[] { "scan", imagePath, "--jsonl", jsonl },
+                    null,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            var records = ReadJsonl(jsonl);
+            return new ScanOutcome(await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false), records);
+        }
+        finally
+        {
+            TryDelete(jsonl);
+        }
+    }
+
+    public async Task<ScanOutcome> ExtractAsync(
+        string imagePath,
+        string destination,
+        Action<ScanRecord> onRecord,
+        CancellationToken cancellationToken)
+    {
+        var jsonl = Path.Combine(Path.GetTempPath(), $"jx-extract-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            var args = new[] { "scan", imagePath, "--jsonl", jsonl, "--extract", destination, "--progress" };
+            var result = await RunAsync(args, line =>
+            {
+                const string marker = "@record ";
+                if (!line.StartsWith(marker, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                try
+                {
+                    var record = JsonSerializer.Deserialize(line[marker.Length..], AppJson.Default.ScanRecord);
+                    if (record is not null)
+                    {
+                        onRecord(record);
+                    }
+                }
+                catch (JsonException)
+                {
+                    // a partial line is not a result; the JSONL file at the end is
+                }
+            }, cancellationToken).ConfigureAwait(false);
+
+            var records = ReadJsonl(jsonl);
+            var volume = await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false);
+            if (result.ExitCode != 0 && records.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    string.IsNullOrWhiteSpace(result.StdErr) ? "the engine failed" : result.StdErr.Trim());
+            }
+
+            return new ScanOutcome(volume, records);
+        }
+        finally
+        {
+            TryDelete(jsonl);
+        }
+    }
+
+    public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(new LicenseStatus(false, "free edition"));
+
+    private static List<ScanRecord> ReadJsonl(string path)
+    {
+        var records = new List<ScanRecord>();
+        if (!File.Exists(path))
+        {
+            return records;
+        }
+
+        foreach (var line in File.ReadLines(path))
+        {
+            if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }
 
             try
             {
-                var record = JsonSerializer.Deserialize<ScanRecord>(trimmed);
+                var record = JsonSerializer.Deserialize(line, AppJson.Default.ScanRecord);
                 if (record is not null)
                 {
                     records.Add(record);
@@ -84,23 +163,18 @@ public sealed class CliScanEngine : IScanEngine
             }
             catch (JsonException)
             {
-                // A single malformed line must not lose the rest of a scan.
+                // one bad line must not throw away the rest of the scan
             }
         }
 
         return records;
     }
 
-    /// <summary>
-    /// This is the free build: there is no license to check and no Pro module
-    /// compiled in, so the edition is always free.
-    /// </summary>
-    public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(new LicenseStatus(false, "edition: free"));
+    private sealed record RunResult(int ExitCode, string StdOut, string StdErr);
 
-    private async Task<string> RunAsync(
-        IReadOnlyList<string> args,
-        IProgress<string>? progress,
+    private async Task<RunResult> RunAsync(
+        string[] args,
+        Action<string>? onStdErrLine,
         CancellationToken cancellationToken)
     {
         var info = new ProcessStartInfo(_cliPath)
@@ -109,31 +183,65 @@ public sealed class CliScanEngine : IScanEngine
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var a in args)
         {
             info.ArgumentList.Add(a);
         }
 
-        using var process = new Process { StartInfo = info };
+        using var process = new Process { StartInfo = info, EnableRaisingEvents = true };
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is not null)
+            {
+                stdout.AppendLine(e.Data);
+            }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+            {
+                return;
+            }
+
+            stderr.AppendLine(e.Data);
+            onStdErrLine?.Invoke(e.Data);
+        };
+
         if (!process.Start())
         {
             throw new InvalidOperationException($"could not start {_cliPath}");
         }
 
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        var stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken)
-            .ConfigureAwait(false);
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        var stderr = await stderrTask.ConfigureAwait(false);
-
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                string.IsNullOrWhiteSpace(stderr) ? $"jx-forensics exited {process.ExitCode}" : stderr.Trim());
-        }
-
-        progress?.Report(stdout);
-        return stdout;
+        return new RunResult(process.ExitCode, stdout.ToString(), stderr.ToString());
     }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    public static string FormatBytes(ulong bytes) => bytes switch
+    {
+        < 1024 => string.Format(CultureInfo.InvariantCulture, "{0} B", bytes),
+        < 1024 * 1024 => string.Format(CultureInfo.InvariantCulture, "{0:0.0} KB", bytes / 1024.0),
+        < 1024UL * 1024 * 1024 => string.Format(CultureInfo.InvariantCulture, "{0:0.0} MB", bytes / (1024.0 * 1024)),
+        _ => string.Format(CultureInfo.InvariantCulture, "{0:0.00} GB", bytes / (1024.0 * 1024 * 1024)),
+    };
 }
