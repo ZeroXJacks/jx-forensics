@@ -48,3 +48,45 @@ gzip -9 -c /tmp/fixture.img > tests/fixtures/jx-forensics-fixture.img.gz
 The test compares a projection of the output (record number, name, path, size,
 runs, cluster reuse, verdict, confidence, notes) and ignores the timestamps and
 extraction paths.
+
+# The change-journal fixture
+
+`jx-forensics-journal.img.gz` is a second 16 MB NTFS volume, built for one
+question: what can the engine say about a deleted file when the table has
+forgotten where it lived?
+
+## What is on the volume
+
+| Path | State |
+|---|---|
+| `\Users\ibrahim\Documents\notes.txt` | deleted, resident |
+| `\Users\ibrahim\Documents\report.docx` | deleted, resident |
+| `\Users\ibrahim\Documents\contract.docx` | deleted, resident |
+| `\Users\ibrahim\Documents\photo1.jpg` | moved to `\Users\ibrahim\Archive\photo1-final.jpg`, then deleted |
+| `\Users\ibrahim\Documents` | deleted as a directory, then its MFT record was taken by `\Users\ibrahim\live.bin` |
+| `\Users\ibrahim\live.bin` | live, holds the record the Documents directory had |
+| `\$Extend\$UsnJrnl` | the journal: 16 change records, 5 deletions |
+
+Because the directory's record was reused, the table can only report
+`<?67>\notes.txt` and its siblings. With the journal, the same records come back
+as `\Users\ibrahim\Documents\notes.txt`, and the moved file comes back with both
+of its names.
+
+## How it was made
+
+`tools/fixture/build-journal.sh` runs `scenario-journal.txt` through the same
+builder as the first fixture, then `mkjournal.py` reads the finished volume -
+boot sector, `$MFT` runlist, `$FILE_NAME` attributes, all parsed by that script
+rather than by the engine - and writes a `$J` stream describing what the scenario
+did. The `usn` command in `ntfsbuild` puts those bytes into `$Extend\$UsnJrnl`
+as the named `$DATA` stream, which is where a real journal lives.
+
+`mkjournal.py` is deliberately a second implementation of the parts the engine
+also implements: if the two disagree about a record's name, parent or sequence,
+the fixture test will not line up.
+
+## Regenerating
+
+```sh
+tools/fixture/build-journal.sh          # writes tests/fixtures/jx-forensics-journal.img.gz
+```

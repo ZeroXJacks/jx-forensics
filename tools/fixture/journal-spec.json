@@ -1,0 +1,25 @@
+{
+  "events": [
+    {"op": "create", "path": "/Users"},
+    {"op": "create", "path": "/Users/ibrahim"},
+    {"op": "create", "path": "/Users/ibrahim/Documents"},
+    {"op": "create", "path": "/Users/ibrahim/Archive"},
+    {"op": "create", "path": "/Users/ibrahim/Documents/notes.txt"},
+    {"op": "create", "path": "/Users/ibrahim/Documents/report.docx"},
+    {"op": "create", "path": "/Users/ibrahim/Documents/contract.docx"},
+    {"op": "create", "path": "/Users/ibrahim/Documents/photo1.jpg",
+     "record": "/Users/ibrahim/Archive/photo1-final.jpg",
+     "parent": "/Users/ibrahim/Documents"},
+    {"op": "rename_old", "path": "/Users/ibrahim/Documents/photo1.jpg",
+     "record": "/Users/ibrahim/Archive/photo1-final.jpg",
+     "parent": "/Users/ibrahim/Documents"},
+    {"op": "rename_new", "path": "/Users/ibrahim/Archive/photo1-final.jpg",
+     "parent": "/Users/ibrahim/Archive"},
+    {"op": "delete", "path": "/Users/ibrahim/Documents/notes.txt"},
+    {"op": "delete", "path": "/Users/ibrahim/Documents/report.docx"},
+    {"op": "delete", "path": "/Users/ibrahim/Documents/contract.docx"},
+    {"op": "delete", "path": "/Users/ibrahim/Archive/photo1-final.jpg"},
+    {"op": "delete", "path": "/Users/ibrahim/Documents"},
+    {"op": "create", "path": "/Users/ibrahim/live.bin"}
+  ]
+}

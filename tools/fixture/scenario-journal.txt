@@ -1,0 +1,31 @@
+# The journal fixture: the table loses the parent, the journal still knows it.
+#
+# The journal file exists from the first moment, as it does on a real volume, so
+# it does not take a record that a user file had. Its stream is filled in after
+# the scenario has run, by mkjournal.py, because the journal records have to
+# name the record numbers the volume actually ended up with.
+usn @ORIG@/empty.bin /$Extend/$UsnJrnl
+
+mkdir /Users
+mkdir /Users/ibrahim
+mkdir /Users/ibrahim/Documents
+mkdir /Users/ibrahim/Archive
+
+put @ORIG@/report.txt /Users/ibrahim/Documents/notes.txt
+put @ORIG@/keeper.txt /Users/ibrahim/Documents/report.docx
+put @ORIG@/a.txt /Users/ibrahim/Documents/contract.docx
+put @ORIG@/photo.jpg /Users/ibrahim/Documents/photo1.jpg
+
+# a real move: same record, new parent, new name
+mv /Users/ibrahim/Documents/photo1.jpg /Users/ibrahim/Archive/photo1-final.jpg
+
+# the user deletes the files, then the folder
+rm /Users/ibrahim/Documents/notes.txt
+rm /Users/ibrahim/Documents/report.docx
+rm /Users/ibrahim/Documents/contract.docx
+rm /Users/ibrahim/Archive/photo1-final.jpg
+rm /Users/ibrahim/Documents
+
+# the machine keeps running and takes the folder's record for a new file, so
+# the table can no longer say where the deleted files lived
+put @ORIG@/taker.bin /Users/ibrahim/live.bin
