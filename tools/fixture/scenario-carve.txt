@@ -1,0 +1,11 @@
+# The carve fixture: real files of four formats, deleted, clusters left free.
+# No later write touches their clusters, so what is carved is the whole file.
+mkdir /Carve
+put @ORIG@/photo.jpg /Carve/photo.jpg
+put @ORIG@/screen.png /Carve/screen.png
+put @ORIG@/report.pdf /Carve/report.pdf
+put @ORIG@/archive.zip /Carve/archive.zip
+rm /Carve/photo.jpg
+rm /Carve/screen.png
+rm /Carve/report.pdf
+rm /Carve/archive.zip
