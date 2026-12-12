@@ -17,9 +17,7 @@ var REPO_URL = "https://github.com/ZeroXJacks/jx-forensics";
 var REPO_LIVE = true;
 var WIN_TRIMMED_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows-trimmed.zip";
 var WIN_SPLIT_URLS = [
-  "https://drive.google.com/file/d/1QJKnpIV4uanrySPtMCDzvzMJoQzlY2-t/view?usp=sharing",
-  "https://drive.google.com/file/d/1QaNIK9MkpHZe8R18kcbfKWrmAglis_Zv/view?usp=sharing",
-  "https://drive.google.com/file/d/1iBcn2qdkv2e9UTohxBnJnXJip-yIkWAS/view?usp=sharing"
+  "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows.zip"
 ];
 var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-cli-windows.zip";
 var FREE_ZIP_URL = ""; /* the site is hosted now, so the archive fallback is gone */
