@@ -42,6 +42,18 @@ public sealed class MainWindowViewModel : ObservableObject
         Extract = new ExtractViewModel(_engine, _loc);
         About = new AboutViewModel(_loc);
         Source.ScanCompleted += OnScanCompleted;
+        // A carved item's extract button runs the same pass the extraction
+        // screen runs: one scan, records to the destination, carved bytes to
+        // <destination>/carved. If no destination is set yet, it takes the user
+        // to that screen to choose one rather than guessing a folder.
+        Results.CarvedExtractRequested = () =>
+        {
+            Step = Step.Extract;
+            if (Extract.CanRun)
+            {
+                Extract.RunCommand.Execute(null);
+            }
+        };
         Source.PickImageAsync = () => PickImageAsync?.Invoke() ?? Task.FromResult<string?>(null);
         Extract.PickDestinationAsync = () => PickOutputAsync?.Invoke() ?? Task.FromResult<string?>(null);
         GoSourceCommand = new RelayCommand(() => Step = Step.Source);

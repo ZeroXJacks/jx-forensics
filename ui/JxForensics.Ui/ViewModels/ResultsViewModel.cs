@@ -20,6 +20,9 @@ public sealed class ResultsViewModel : ObservableObject
     private readonly List<RecordRowViewModel> _all = new();
     private VolumeInfo? _volume;
     private RecordRowViewModel? _selected;
+    private CarvedRowViewModel? _selectedCarved;
+    private int _carvedCount;
+    private int _carvedComplete;
     private bool _showFree = true;
     private bool _showPartial = true;
     private bool _showOverwritten = true;
@@ -36,6 +39,13 @@ public sealed class ResultsViewModel : ObservableObject
         ToggleFreeCommand = new RelayCommand(() => { _showFree = !_showFree; ApplyFilter(); });
         TogglePartialCommand = new RelayCommand(() => { _showPartial = !_showPartial; ApplyFilter(); });
         ToggleOverwrittenCommand = new RelayCommand(() => { _showOverwritten = !_showOverwritten; ApplyFilter(); });
+        ExtractCarvedCommand = new RelayCommand(() =>
+        {
+            if (_selectedCarved?.CanExtract == true)
+            {
+                CarvedExtractRequested?.Invoke();
+            }
+        });
         ClearFiltersCommand = new RelayCommand(() =>
         {
             _showFree = _showPartial = _showOverwritten = true;
@@ -65,6 +75,16 @@ public sealed class ResultsViewModel : ObservableObject
 
     public ObservableCollection<RecordRowViewModel> Rows { get; } = new();
 
+    /// <summary>
+    /// Carved items live in their own collection, not in Rows. They are not
+    /// records: keeping them apart is what stops the verdict counts, the method
+    /// row and the record numbers from quietly including them.
+    /// </summary>
+    public ObservableCollection<CarvedRowViewModel> CarvedRows { get; } = new();
+
+    /// <summary>Raised when the user asks to extract a carved item.</summary>
+    public Action? CarvedExtractRequested { get; set; }
+
     public ICommand ToggleFreeCommand { get; }
 
     public ICommand TogglePartialCommand { get; }
@@ -72,6 +92,8 @@ public sealed class ResultsViewModel : ObservableObject
     public ICommand ToggleOverwrittenCommand { get; }
 
     public ICommand ClearFiltersCommand { get; }
+
+    public ICommand ExtractCarvedCommand { get; }
 
     public string Search
     {
@@ -98,12 +120,73 @@ public sealed class ResultsViewModel : ObservableObject
         {
             if (Set(ref _selected, value))
             {
+                if (value is not null && _selectedCarved is not null)
+                {
+                    _selectedCarved = null;
+                    Raise(nameof(SelectedCarved));
+                }
+
                 RaiseSelection();
             }
         }
     }
 
-    public bool HasSelection => _selected is not null;
+    public CarvedRowViewModel? SelectedCarved
+    {
+        get => _selectedCarved;
+        set
+        {
+            if (Set(ref _selectedCarved, value))
+            {
+                if (value is not null && _selected is not null)
+                {
+                    // one panel, one selection: choosing a carved item lets go
+                    // of the record, so the panel never shows half of each
+                    _selected = null;
+                    Raise(nameof(Selected));
+                    Raise(nameof(HasSelection));
+                }
+
+                RaiseSelection();
+            }
+        }
+    }
+
+    public bool HasSelection => _selected is not null || _selectedCarved is not null;
+
+    public bool SelectedIsCarved => _selectedCarved is not null;
+
+    /// <summary>The record blocks hide while a carved item is selected.</summary>
+    public bool ShowRecordPanel => _selectedCarved is null;
+
+    public bool HasCarved => _carvedCount > 0;
+
+    public string CarvedHeaderText => _loc.CarveSection;
+
+    public string CarvedNoteText => _loc.CarveSectionD;
+
+    public string CarvedCountText => string.Format(
+        CultureInfo.InvariantCulture, _loc.CarveCount, _carvedCount.ToString("N0", CultureInfo.InvariantCulture));
+
+    public string CarvedBandText => _loc.CarveBand;
+
+    public string CarvedWhereText => _loc.CarveWhere;
+
+    public string CarvedFormat => _selectedCarved?.FormatText ?? _loc.CommonNone;
+
+    public string CarvedOffset => _selectedCarved?.OffsetText ?? _loc.CommonNone;
+
+    public string CarvedSize => _selectedCarved?.SizeText ?? _loc.CommonNone;
+
+    public string CarvedHash => _selectedCarved?.HashText ?? _loc.CommonNone;
+
+    public string CarvedState => _selectedCarved?.StateText ?? _loc.CommonNone;
+
+    public string CarvedNote => _selectedCarved?.NoteText ?? string.Empty;
+
+    public string CarvedAction => _selectedCarved?.ActionText ?? _loc.CarveActionNone;
+
+    public bool CarvedCanExtract => _selectedCarved?.CanExtract ?? false;
 
     public bool HasRecords => _all.Count > 0;
 
@@ -126,13 +209,21 @@ public sealed class ResultsViewModel : ObservableObject
     public double ClaimFraction => Fraction(_overwritten);
 
     /// <summary>"Selected 1 of 6" in one string, so word order is the translator's, not the layout's.</summary>
-    public string SelectionText => string.Format(
-        CultureInfo.InvariantCulture,
-        "{0} {1} {2} {3}",
-        _loc.SbSelected,
-        _selected is null ? "0" : "1",
-        _loc.SbOf,
-        TotalText);
+    public string SelectionText => _selectedCarved is not null
+        ? string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} {1} {2} {3}",
+            _loc.SbSelected,
+            "1",
+            _loc.SbOf,
+            CarvedCountText)
+        : string.Format(
+            CultureInfo.InvariantCulture,
+            "{0} {1} {2} {3}",
+            _loc.SbSelected,
+            _selected is null ? "0" : "1",
+            _loc.SbOf,
+            TotalText);
 
     public string VisibleText => Rows.Count.ToString("N0", CultureInfo.InvariantCulture);
 
@@ -229,6 +320,23 @@ public sealed class ResultsViewModel : ObservableObject
             }
         }
 
+        // Carved items: their own collection, and their own count. Nothing in
+        // the verdict counters below touches them.
+        CarvedRows.Clear();
+        foreach (var item in outcome.Carved ?? Array.Empty<CarvedItem>())
+        {
+            CarvedRows.Add(new CarvedRowViewModel(item, _loc));
+        }
+
+        _carvedCount = CarvedRows.Count;
+        _carvedComplete = CarvedRows.Count(r => r.IsComplete);
+        Raise(nameof(HasCarved));
+        Raise(nameof(CarvedHeaderText));
+        Raise(nameof(CarvedNoteText));
+        Raise(nameof(CarvedCountText));
+        Raise(nameof(CarvedBandText));
+        Raise(nameof(CarvedWhereText));
+
         _scope = _volume is null
             ? imageName
             : $"{imageName} · NTFS · {CliScanEngine.FormatBytes(_volume.ImageSize)}";
@@ -315,6 +423,17 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(SelectedJournalReasons));
         Raise(nameof(SelectedJournalEarlierNames));
         Raise(nameof(SelectedHasEarlierNames));
+        Raise(nameof(SelectedIsCarved));
+        Raise(nameof(SelectionText));
+        Raise(nameof(ShowRecordPanel));
+        Raise(nameof(CarvedFormat));
+        Raise(nameof(CarvedOffset));
+        Raise(nameof(CarvedSize));
+        Raise(nameof(CarvedHash));
+        Raise(nameof(CarvedState));
+        Raise(nameof(CarvedNote));
+        Raise(nameof(CarvedAction));
+        Raise(nameof(CarvedCanExtract));
         Raise(nameof(SelectedCanExtract));
         Raise(nameof(SelectedState));
         Raise(nameof(SelectedRuns));

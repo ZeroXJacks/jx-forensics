@@ -71,19 +71,29 @@ public sealed class CliScanEngine : IScanEngine
     public async Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken)
     {
         var jsonl = Path.Combine(Path.GetTempPath(), $"jx-scan-{Guid.NewGuid():N}.jsonl");
+        var carvedJsonl = Path.Combine(Path.GetTempPath(), $"jx-carved-{Guid.NewGuid():N}.jsonl");
         try
         {
             var result = await RunAsync(
-                    new[] { "scan", imagePath, "--jsonl", jsonl },
+                    new[]
+                    {
+                        "scan", imagePath, "--jsonl", jsonl,
+                        "--carve", "--carve-jsonl", carvedJsonl,
+                    },
                     null,
                     cancellationToken)
                 .ConfigureAwait(false);
             var records = ReadJsonl(jsonl);
-            return new ScanOutcome(await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false), records);
+            var carved = ReadCarvedJsonl(carvedJsonl);
+            return new ScanOutcome(
+                await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false),
+                records,
+                carved);
         }
         finally
         {
             TryDelete(jsonl);
+            TryDelete(carvedJsonl);
         }
     }
 
@@ -94,9 +104,16 @@ public sealed class CliScanEngine : IScanEngine
         CancellationToken cancellationToken)
     {
         var jsonl = Path.Combine(Path.GetTempPath(), $"jx-extract-{Guid.NewGuid():N}.jsonl");
+        var carvedJsonl = Path.Combine(Path.GetTempPath(), $"jx-carved-{Guid.NewGuid():N}.jsonl");
         try
         {
-            var args = new[] { "scan", imagePath, "--jsonl", jsonl, "--extract", destination, "--progress" };
+            // --carve with --extract also writes the carved bytes, into
+            // <destination>/carved, so one pass fills both folders.
+            var args = new[]
+            {
+                "scan", imagePath, "--jsonl", jsonl, "--extract", destination,
+                "--progress", "--carve", "--carve-jsonl", carvedJsonl,
+            };
             var result = await RunAsync(args, line =>
             {
                 const string marker = "@record ";
@@ -120,6 +137,7 @@ public sealed class CliScanEngine : IScanEngine
             }, cancellationToken).ConfigureAwait(false);
 
             var records = ReadJsonl(jsonl);
+            var carved = ReadCarvedJsonl(carvedJsonl);
             var volume = await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0 && records.Count == 0)
             {
@@ -127,16 +145,49 @@ public sealed class CliScanEngine : IScanEngine
                     string.IsNullOrWhiteSpace(result.StdErr) ? "the engine failed" : result.StdErr.Trim());
             }
 
-            return new ScanOutcome(volume, records);
+            return new ScanOutcome(volume, records, carved);
         }
         finally
         {
             TryDelete(jsonl);
+            TryDelete(carvedJsonl);
         }
     }
 
     public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new LicenseStatus(false, "free edition"));
+
+    private static List<CarvedItem> ReadCarvedJsonl(string path)
+    {
+        var items = new List<CarvedItem>();
+        if (!File.Exists(path))
+        {
+            return items;
+        }
+
+        foreach (var line in File.ReadLines(path))
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                continue;
+            }
+
+            try
+            {
+                var item = JsonSerializer.Deserialize(line, AppJson.Default.CarvedItem);
+                if (item is not null)
+                {
+                    items.Add(item);
+                }
+            }
+            catch (JsonException)
+            {
+                // one bad line must not throw away the rest of the carve pass
+            }
+        }
+
+        return items;
+    }
 
     private static List<ScanRecord> ReadJsonl(string path)
     {

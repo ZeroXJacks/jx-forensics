@@ -12,6 +12,7 @@ namespace JxForensics.Ui.Models;
     PropertyNameCaseInsensitive = false,
     WriteIndented = false)]
 [JsonSerializable(typeof(ScanRecord))]
+[JsonSerializable(typeof(CarvedItem))]
 [JsonSerializable(typeof(VolumeInfo))]
 public sealed partial class AppJson : JsonSerializerContext
 {

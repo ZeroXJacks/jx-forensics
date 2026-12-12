@@ -33,6 +33,10 @@ public class WindowSmokeTests
     private static string VolumeJson =>
         Environment.GetEnvironmentVariable("JX_VOLUME") ?? "/tmp/fx-volume.json";
 
+    /// <summary>The engine's carved-items stream, when a scan produced one.</summary>
+    private static string CarvedJsonl =>
+        Environment.GetEnvironmentVariable("JX_CARVED") ?? "/tmp/fx-carved.jsonl";
+
     private static string ShotsDir =>
         Environment.GetEnvironmentVariable("JX_SHOTS") ?? "/tmp/shots";
 
@@ -62,7 +66,25 @@ public class WindowSmokeTests
             }
         }
 
-        return new ScanOutcome(volume, records);
+        var carved = new List<CarvedItem>();
+        if (File.Exists(CarvedJsonl))
+        {
+            foreach (var line in File.ReadLines(CarvedJsonl))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
+                var item = JsonSerializer.Deserialize(line, AppJson.Default.CarvedItem);
+                if (item is not null)
+                {
+                    carved.Add(item);
+                }
+            }
+        }
+
+        return new ScanOutcome(volume, records, carved);
     }
 
     private static MainWindowViewModel BuildViewModel()
@@ -112,6 +134,8 @@ public class WindowSmokeTests
             ("source-ar-light", Step.Source, ThemeKind.Light, Lang.Arabic),
             ("extract-ar-light", Step.Extract, ThemeKind.Light, Lang.Arabic),
             ("about-ar-light", Step.About, ThemeKind.Light, Lang.Arabic),
+            ("carved-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
+            ("carved-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
         };
 
         foreach (var shot in shots)
@@ -123,6 +147,13 @@ public class WindowSmokeTests
 
             vm.SetTheme(shot.Theme);
             vm.Step = shot.Step;
+            // The carved shots open a carved item, so the panel shows what is
+            // known about it and says what is not.
+            if (shot.Name.StartsWith("carved-", StringComparison.Ordinal) && vm.Results.CarvedRows.Count > 0)
+            {
+                vm.Results.SelectedCarved = vm.Results.CarvedRows[0];
+            }
+
             await Task.Yield();
 
             var frame = window.CaptureRenderedFrame();

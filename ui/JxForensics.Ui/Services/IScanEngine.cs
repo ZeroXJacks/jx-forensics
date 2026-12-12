@@ -6,7 +6,10 @@ using JxForensics.Ui.Models;
 
 namespace JxForensics.Ui.Services;
 
-public sealed record ScanOutcome(VolumeInfo? Volume, IReadOnlyList<ScanRecord> Records);
+public sealed record ScanOutcome(
+    VolumeInfo? Volume,
+    IReadOnlyList<ScanRecord> Records,
+    IReadOnlyList<CarvedItem>? Carved = null);
 
 public sealed record LicenseStatus(bool IsPro, string Text);
 

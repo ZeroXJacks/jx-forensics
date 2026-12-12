@@ -187,7 +187,8 @@
           </Grid>
         </Border>
 
-        <ListBox Grid.Row="3" Classes="reg" ItemsSource="{Binding Rows}"
+        <Grid Grid.Row="3" RowDefinitions="*,Auto">
+        <ListBox Grid.Row="0" Classes="reg" ItemsSource="{Binding Rows}"
                  SelectedItem="{Binding Selected, Mode=TwoWay}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:RecordRowViewModel">
@@ -239,6 +240,58 @@
           </ListBox.ItemTemplate>
         </ListBox>
 
+        <!-- Carved items: their own section, their own list, their own selection.
+             They are not records, so they are never mixed into the register or
+             into the verdict counts that describe it. -->
+        <Border Grid.Row="1" IsVisible="{Binding HasCarved}" Background="{DynamicResource Bg1Brush}"
+                BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+          <Grid RowDefinitions="Auto,Auto">
+            <Border Grid.Row="0" Padding="20,8" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding CarvedHeaderText}" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding CarvedNoteText}" FontSize="9.5" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                  <TextBlock Text="{Binding CarvedCountText}" Classes="mono" FontSize="10"
+                             HorizontalAlignment="Right" />
+                  <TextBlock Text="{Binding CarvedBandText}" FontSize="9" HorizontalAlignment="Right"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+            <ListBox Grid.Row="1" Classes="reg" MaxHeight="168" ItemsSource="{Binding CarvedRows}"
+                     SelectedItem="{Binding SelectedCarved, Mode=TwoWay}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:CarvedRowViewModel">
+                  <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+                          Padding="20,0,16,0" Height="44">
+                    <Grid ColumnDefinitions="3,*,150,120" ColumnSpacing="12">
+                      <Border Grid.Column="0" Width="3" Height="18" CornerRadius="1"
+                              Background="{DynamicResource MethodMftBrush}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding FormatText}" FontSize="11" />
+                        <TextBlock Text="{Binding DetailText}" Classes="mono" FontSize="9"
+                                   Foreground="{DynamicResource Ink3Brush}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="9.5"
+                                 VerticalAlignment="Center" HorizontalAlignment="Right"
+                                 Foreground="{DynamicResource Ink2Brush}" />
+                      <TextBlock Grid.Column="3" Text="{Binding HashText}" Classes="mono" FontSize="8.5"
+                                 VerticalAlignment="Center" HorizontalAlignment="Right"
+                                 TextTrimming="CharacterEllipsis"
+                                 Foreground="{DynamicResource Ink3Brush}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+        </Grid>
+
         <Border Grid.Row="4" Height="34" Background="{DynamicResource Bg1Brush}"
                 BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="14,0">
           <Grid ColumnDefinitions="Auto,*,Auto">
@@ -264,7 +317,7 @@
             </StackPanel>
           </Border>
 
-          <StackPanel Grid.Row="1" Margin="14,11,14,9" Spacing="6">
+          <StackPanel Grid.Row="1" Margin="14,11,14,9" Spacing="6" IsVisible="{Binding ShowRecordPanel}">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Grid.Column="0" Text="{Binding Loc.R2Map}" Classes="mono" FontSize="8.5"
                          Foreground="{DynamicResource Ink3Brush}" />
@@ -276,7 +329,7 @@
                                Line="{DynamicResource LineBrush}" Surface="{DynamicResource Bg2Brush}" />
           </StackPanel>
 
-          <StackPanel Grid.Row="2" Margin="14,0" Spacing="0">
+          <StackPanel Grid.Row="2" Margin="14,0" Spacing="0" IsVisible="{Binding ShowRecordPanel}">
             <Grid ColumnDefinitions="84,*" Height="24">
               <TextBlock Grid.Column="0" Text="{Binding Loc.R2Sectors}" Classes="k" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedSectorRange}" Classes="mono" FontSize="10.5"
@@ -306,7 +359,7 @@
           </StackPanel>
 
           <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel>
+            <StackPanel IsVisible="{Binding ShowRecordPanel}">
               <!-- the overwrite verdict, as its own block, with the rule beside it -->
               <Border Margin="14,10,14,0" Background="{DynamicResource Bg2Brush}"
                       BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="11,10">
@@ -372,10 +425,53 @@
             </StackPanel>
           </ScrollViewer>
 
-          <Border Grid.Row="4" Margin="14,0,14,12">
+          <!-- the carved item: what is known, and the sentence saying what is not -->
+          <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                        IsVisible="{Binding SelectedIsCarved}">
+            <StackPanel>
+              <Border Margin="14,10,14,0" Background="{DynamicResource Bg2Brush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="11,10">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding CarvedFormat}" FontSize="12" />
+                  <TextBlock Text="{Binding CarvedNote}" FontSize="10" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                  <Grid ColumnDefinitions="Auto,*" Height="20">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKOffset}" Classes="k" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding CarvedOffset}" Classes="mono" FontSize="10"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" Height="20">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKSize}" Classes="k" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding CarvedSize}" Classes="mono" FontSize="10"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" Height="20">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKState}" Classes="k" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding CarvedState}" FontSize="10"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" MinHeight="20">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKHash}" Classes="k" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding CarvedHash}" Classes="mono" FontSize="9"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"
+                               TextAlignment="Right" />
+                  </Grid>
+                  <TextBlock Text="{Binding CarvedWhereText}" FontSize="9.5" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+
+          <Border Grid.Row="4" Margin="14,0,14,12" IsVisible="{Binding ShowRecordPanel}">
             <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                     Content="{Binding SelectedAction}" IsEnabled="{Binding SelectedCanExtract}"
                     Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoExtractCommand}" />
+          </Border>
+          <Border Grid.Row="4" Margin="14,0,14,12" IsVisible="{Binding SelectedIsCarved}">
+            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Content="{Binding CarvedAction}" IsEnabled="{Binding CarvedCanExtract}"
+                    Command="{Binding ExtractCarvedCommand}" />
           </Border>
         </Grid>
       </Border>
