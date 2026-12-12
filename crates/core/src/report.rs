@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::usn::JournalName;
+
 /// A mapping-pairs entry: `lcn = None` is a sparse (hole) run.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DataRun {
@@ -71,6 +73,11 @@ pub struct RecoveredRecord {
     #[serde(rename = "type")]
     pub kind: RecordKind,
     pub name: String,
+    /// MFT record number of the parent directory, as the record itself names it.
+    pub parent_record: u64,
+    /// Sequence of that parent reference: a reused parent record changes it,
+    /// which is how a broken path is detected rather than guessed at.
+    pub parent_sequence: u16,
     /// Full path rebuilt from parent references. `<?N>\name` means the parent
     /// record was reused by a different file and the original path is lost.
     pub path: String,
@@ -95,6 +102,46 @@ pub struct RecoveredRecord {
     pub mft_changed: Option<String>,
     pub sha256: Option<String>,
     pub extracted: Option<String>,
+    /// Where `path` came from: `mft` (parent references in the table) or
+    /// `usn` (the change journal, which also survives a reused record).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_source: Option<String>,
+    /// What the change journal says about this file, when it says anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub journal: Option<JournalEvidence>,
+}
+
+/// The journal's account of one file: when it was deleted, and every name it
+/// had while the journal remembered it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JournalEvidence {
+    /// File reference as the journal records it: record number and sequence.
+    pub record: u64,
+    pub sequence: u16,
+    pub usn: i64,
+    pub deleted_at: Option<String>,
+    /// The reason flags of the delete record, as words.
+    pub reasons: Vec<String>,
+    /// Distinct names in journal order, oldest first: a rename or a move adds
+    /// an entry here, which is the whole point of reading the journal.
+    pub names: Vec<JournalName>,
+    /// True when the parent walk reached the volume root.
+    pub path_complete: bool,
+}
+
+/// Volume-level facts about the journal, for the scan header.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JournalSummary {
+    pub record_in_mft: u32,
+    pub records: u64,
+    pub stream_size: u64,
+    pub bytes_read: u64,
+    pub capped: bool,
+    pub first_usn: Option<i64>,
+    pub last_usn: Option<i64>,
+    pub first_time: Option<String>,
+    pub last_time: Option<String>,
+    pub deletions: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

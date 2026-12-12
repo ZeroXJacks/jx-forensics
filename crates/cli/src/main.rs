@@ -47,6 +47,9 @@ enum Command {
         /// Emit one `@record {...}` JSON line on stderr per finished record.
         #[arg(long)]
         progress: bool,
+        /// Ignore the change journal ($UsnJrnl:$J), even when the volume has one.
+        #[arg(long)]
+        no_journal: bool,
     },
     /// Print what the image is, without scanning records.
     Info {
@@ -79,6 +82,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             no_dirs,
             all,
             progress,
+            no_journal,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
@@ -89,6 +93,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 min_confidence,
                 skip_dirs: no_dirs,
                 on_record: None,
+                use_journal: !no_journal,
+                ..Default::default()
             };
             if progress {
                 // One line per finished record, on stderr, so a caller can show
@@ -103,6 +109,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             }
             let report = scan_image(&image, &opts)?;
             print_volume(&report.volume);
+            print_journal(report.journal.as_ref());
             print_table(&report.records);
             if let Some(target) = jsonl {
                 let body = report.to_jsonl();
@@ -123,10 +130,16 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             let report = scan_image(&image, &opts)?;
             if json {
                 // The geometry the interface needs to draw an image map and a
-                // sector range: cluster size, sector size, volume extent.
-                println!("{}", serde_json::to_string_pretty(&report.volume)?);
+                // sector range: cluster size, sector size, volume extent, and
+                // whether the volume carries a change journal to read.
+                let body = serde_json::json!({
+                    "volume": report.volume,
+                    "journal": report.journal,
+                });
+                println!("{}", serde_json::to_string_pretty(&body)?);
             } else {
                 print_volume(&report.volume);
+                print_journal(report.journal.as_ref());
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -146,6 +159,32 @@ fn print_volume(v: &jx_forensics_core::VolumeInfo) {
     match v.clusters_allocated {
         Some(n) => println!("$Bitmap    : {n} clusters in use"),
         None => println!("$Bitmap    : unreadable"),
+    }
+    println!();
+}
+
+fn print_journal(j: Option<&jx_forensics_core::report::JournalSummary>) {
+    match j {
+        Some(j) => {
+            println!(
+                "$UsnJrnl   : record {}, {} change record(s), {} of {} bytes read{}",
+                j.record_in_mft,
+                j.records,
+                j.bytes_read,
+                j.stream_size,
+                if j.capped { " (capped)" } else { "" }
+            );
+            println!(
+                "           : {} deletion(s), USN {} .. {}",
+                j.deletions,
+                j.first_usn.unwrap_or(0),
+                j.last_usn.unwrap_or(0)
+            );
+            if let (Some(a), Some(b)) = (&j.first_time, &j.last_time) {
+                println!("           : window {a} .. {b}");
+            }
+        }
+        None => println!("$UsnJrnl   : none on this volume (no change journal to read)"),
     }
     println!();
 }

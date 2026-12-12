@@ -10,7 +10,12 @@ use sha2::{Digest, Sha256};
 use crate::error::Result;
 use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
-use crate::report::{RecordKind, RecoveryState, RecoveredRecord, RunDetail, VolumeInfo};
+use crate::report::{
+    JournalEvidence, JournalSummary, RecordKind, RecoveredRecord, RecoveryState, RunDetail,
+    VolumeInfo,
+};
+use crate::usn;
+use crate::usn_source;
 use crate::Image;
 
 /// A sink the caller hands the scan so it can show work as it happens, record by
@@ -18,7 +23,7 @@ use crate::Image;
 /// fill its extraction log while the engine is still writing.
 pub type RecordSink = Arc<dyn Fn(&RecoveredRecord) + Send + Sync>;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct ScanOptions {
     /// Include NTFS metadata records (0..24). Off by default: they are never
     /// user files and they are never deleted.
@@ -31,6 +36,24 @@ pub struct ScanOptions {
     pub skip_dirs: bool,
     /// Called once per record, as it is finished, in scan order.
     pub on_record: Option<RecordSink>,
+    /// Read `$UsnJrnl:$J` and use it to rebuild paths and rename history.
+    pub use_journal: bool,
+    /// Cap on how much of `$J` to read, in bytes. 0 means no cap.
+    pub journal_max_bytes: u64,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            include_metadata: false,
+            extract_dir: None,
+            min_confidence: None,
+            skip_dirs: false,
+            on_record: None,
+            use_journal: true,
+            journal_max_bytes: 64 * 1024 * 1024,
+        }
+    }
 }
 
 impl std::fmt::Debug for ScanOptions {
@@ -41,6 +64,8 @@ impl std::fmt::Debug for ScanOptions {
             .field("min_confidence", &self.min_confidence)
             .field("skip_dirs", &self.skip_dirs)
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
+            .field("use_journal", &self.use_journal)
+            .field("journal_max_bytes", &self.journal_max_bytes)
             .finish()
     }
 }
@@ -49,6 +74,8 @@ impl std::fmt::Debug for ScanOptions {
 pub struct ScanReport {
     pub volume: VolumeInfo,
     pub records: Vec<RecoveredRecord>,
+    /// Present when the volume had a readable change journal.
+    pub journal: Option<JournalSummary>,
 }
 
 impl ScanReport {
@@ -87,6 +114,29 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         clusters_allocated: bitmap.as_ref().map(|b| b.allocated_count()),
     };
 
+    // The journal is read once, before the record loop: replaying it per record
+    // would re-parse the same megabyte a few hundred times.
+    let journal_read = if opts.use_journal {
+        usn_source::read_journal(&mut reader, opts.journal_max_bytes)?
+    } else {
+        None
+    };
+    let journal_summary = journal_read.as_ref().map(|jr| {
+        let window = jr.journal.window();
+        JournalSummary {
+            record_in_mft: jr.record,
+            records: jr.journal.len() as u64,
+            stream_size: jr.stream_size,
+            bytes_read: jr.bytes_read,
+            capped: jr.capped,
+            first_usn: window.as_ref().map(|w| w.0),
+            last_usn: window.as_ref().map(|w| w.1),
+            first_time: window.as_ref().and_then(|w| w.2.clone()),
+            last_time: window.as_ref().and_then(|w| w.3.clone()),
+            deletions: jr.journal.deletions().len() as u64,
+        }
+    });
+
     let mut records = Vec::new();
     for index in 0..reader.record_count {
         if index < FIRST_USER_RECORD && !opts.include_metadata {
@@ -106,7 +156,61 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         if rec.is_dir && opts.skip_dirs {
             continue;
         }
-        let (path_str, mut notes) = path_of(&mut reader, index, 0, &mut HashSet::new())?;
+        let (mft_path, mut notes) = path_of(&mut reader, index, 0, &mut HashSet::new())?;
+
+        // The journal remembers names the table has forgotten: a file renamed
+        // or moved before deletion, and a record reused afterwards. Use it when
+        // it resolves all the way to the root, and fall back to the table
+        // otherwise rather than reporting a half path as the whole one.
+        let frn = ((rec.sequence as u64) << 48) | index as u64;
+        let mut path_str = mft_path.clone();
+        let mut path_source = Some("mft".to_string());
+        let mut evidence: Option<JournalEvidence> = None;
+        if let Some(jr) = journal_read.as_ref() {
+            let resolved = jr.journal.deleted_path(frn);
+            let delete_rec = jr.journal.deleted_record(frn);
+            if let Some(rp) = resolved.as_ref() {
+                let mft_lost = mft_path.contains("<?");
+                if rp.complete {
+                    path_str = rp.path.clone();
+                    path_source = Some("usn".to_string());
+                    if mft_lost {
+                        notes.push(
+                            "path rebuilt from the change journal: the table record no longer \
+                             resolves to the root"
+                                .to_string(),
+                        );
+                    }
+                } else if mft_lost {
+                    path_str = rp.path.clone();
+                    path_source = Some("usn-partial".to_string());
+                    notes.push(
+                        "change journal resolved only part of the path; the rest of the parent \
+                         chain is outside the journal's window"
+                            .to_string(),
+                    );
+                }
+                evidence = Some(JournalEvidence {
+                    record: usn::record_number(frn),
+                    sequence: usn::sequence_number(frn),
+                    usn: delete_rec
+                        .map(|r| r.usn)
+                        .or_else(|| rp.used.last().map(|u| u.usn))
+                        .unwrap_or(0),
+                    deleted_at: delete_rec.and_then(|r| r.timestamp_string()),
+                    reasons: delete_rec
+                        .map(|r| {
+                            r.reason_words()
+                                .into_iter()
+                                .map(|w| w.to_string())
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    names: rp.history.clone(),
+                    path_complete: rp.complete,
+                });
+            }
+        }
 
         let data = rec.data();
         let mut runs = Vec::new();
@@ -200,6 +304,8 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 RecordKind::File
             },
             name: fn0.name.clone(),
+            parent_record: fn0.parent_ref,
+            parent_sequence: fn0.parent_seq,
             path: path_str,
             size,
             alloc_size: fn0.alloc_size,
@@ -227,6 +333,8 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             ),
             sha256,
             extracted,
+            path_source,
+            journal: evidence,
         });
         if let Some(sink) = opts.on_record.as_ref() {
             if let Some(rec) = records.last() {
@@ -236,7 +344,11 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     }
 
     records.sort_by(|a, b| a.path.cmp(&b.path).then(a.mft_record.cmp(&b.mft_record)));
-    Ok(ScanReport { volume, records })
+    Ok(ScanReport {
+        volume,
+        records,
+        journal: journal_summary,
+    })
 }
 
 /// Rebuild a record's path from parent references.
@@ -537,7 +649,11 @@ mod tests {
         assert_eq!(classify(0, 25), RecoveryState::Intact, "nothing reused");
         assert_eq!(classify(4, 10), RecoveryState::Partial, "some reused");
         assert_eq!(classify(25, 25), RecoveryState::Overwritten, "all reused");
-        assert_eq!(classify(0, 0), RecoveryState::NoData, "no clusters to judge");
+        assert_eq!(
+            classify(0, 0),
+            RecoveryState::NoData,
+            "no clusters to judge"
+        );
     }
 
     #[test]

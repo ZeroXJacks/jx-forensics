@@ -274,7 +274,8 @@ fn a_record_whose_clusters_were_taken_is_not_written_out() {
         photo.notes
     );
     assert!(
-        !out.join(format!("{:05}_photo.jpg", photo.mft_record)).exists(),
+        !out.join(format!("{:05}_photo.jpg", photo.mft_record))
+            .exists(),
         "no file lands on disk for it"
     );
 

@@ -6,6 +6,11 @@
  *   mkdir  <ntfs-path>
  *   put    <local-file> <ntfs-path> [offset]
  *   rm     <ntfs-path>
+ *   mv     <old-ntfs-path> <new-ntfs-path>   (link then unlink: the on-disk
+ *           state a rename leaves, since libntfs exports no file rename)
+ *   usn    <local-file> <ntfs-path>          (create the file if needed and set
+ *           its named $DATA stream "$J" from the local file: this is how the
+ *           change-journal tests put a journal on a volume)
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -215,6 +220,102 @@ static void do_append(const char *local, const char *path, long long off)
 	printf("append %s %s @%lld (%lld bytes)\n", local, path, off, sz);
 }
 
+/* A move: the file keeps its MFT record, takes a new $FILE_NAME with a new
+ * parent, and loses the old name. That is the state a rename leaves behind. */
+static void do_mv(const char *oldp, const char *newp)
+{
+	char odir[1024], oname[512], ndir[1024], nname[512];
+	int nl;
+	split_path(oldp, odir, oname);
+	split_path(newp, ndir, nname);
+	ntfs_inode *ni = ntfs_pathname_to_inode(vol, NULL, oldp);
+	if (!ni)
+		fail("open for mv", oldp);
+	ntfs_inode *nd = open_dir(ndir);
+	ntfschar *nu = ucs(nname, &nl);
+	if (ntfs_link(ni, nd, nu, (u8)nl))
+		fail("ntfs_link", newp);
+	if (ntfs_inode_sync(nd))
+		fail("sync new dir", newp);
+	ntfs_inode_close(nd);
+	ntfs_inode_close(ni);
+	free(nu);
+
+	/* unlink the old name */
+	ntfs_inode *d = open_dir(odir);
+	ntfs_inode *old = ntfs_pathname_to_inode(vol, NULL, oldp);
+	if (!old)
+		fail("reopen for mv", oldp);
+	int ol;
+	ntfschar *ou = ucs(oname, &ol);
+	if (ntfs_delete(vol, oldp, old, d, ou, (u8)ol))
+		fail("ntfs_delete(old name)", oldp);
+	free(ou);
+	printf("mv %s %s\n", oldp, newp);
+}
+
+/* Put bytes into a named $DATA stream, creating the file when it is absent.
+ * The change journal is exactly this: $Extend\$UsnJrnl with a stream called
+ * "$J". Writing it here means the recovery code reads a real journal out of a
+ * real volume instead of being handed a buffer by a test. */
+static void do_usn(const char *local, const char *path)
+{
+	char dir[1024], name[512];
+	int nlen, unlen = 0;
+	FILE *f = fopen(local, "rb");
+	if (!f)
+		fail("open local", local);
+	fseek(f, 0, SEEK_END);
+	long long sz = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	unsigned char *buf = malloc(sz ? (size_t)sz : 1);
+	if (sz && fread(buf, 1, (size_t)sz, f) != (size_t)sz)
+		fail("read local", local);
+	fclose(f);
+
+	split_path(path, dir, name);
+	ntfs_inode *d = open_dir(dir);
+	ntfschar *u = ucs(name, &nlen);
+	ntfs_inode *ni = ntfs_pathname_to_inode(vol, NULL, path);
+	if (!ni) {
+		ni = ntfs_create(d, FILE_ATTR_HIDDEN | FILE_ATTR_SYSTEM, u,
+				(u8)nlen, S_IFREG);
+		if (!ni)
+			fail("ntfs_create(usn)", path);
+	}
+	ntfschar *uname = NULL;
+	unlen = ntfs_mbstoucs("$J", &uname);
+	if (unlen < 0)
+		fail("ntfs_mbstoucs($J)", path);
+	ntfs_attr *na = ntfs_attr_open(ni, AT_DATA, uname, unlen);
+	if (na) {
+		ntfs_attr_close(na);
+	} else if (ntfs_attr_add(ni, AT_DATA, uname, (u8)unlen, NULL, sz)) {
+		fail("ntfs_attr_add($J)", path);
+	}
+	na = ntfs_attr_open(ni, AT_DATA, uname, unlen);
+	if (!na)
+		fail("ntfs_attr_open($J)", path);
+	if (ntfs_attr_truncate(na, sz))
+		fail("truncate($J)", path);
+	s64 w = sz ? ntfs_attr_pwrite(na, 0, sz, buf) : 0;
+	if (sz && w != sz)
+		fail("pwrite($J)", path);
+	ntfs_attr_close(na);
+	ntfs_inode_mark_dirty(ni);
+	if (ntfs_inode_sync(ni))
+		fail("sync($J)", path);
+	if (ntfs_inode_sync(d))
+		fail("sync parent dir", path);
+	if (ntfs_inode_close(ni))
+		fail("close(usn)", path);
+	ntfs_inode_close(d);
+	free(uname);
+	free(u);
+	free(buf);
+	printf("usn %s %s (%lld bytes into $J)\n", local, path, sz);
+}
+
 static void run_command(const char *line_in)
 {
 	char line[4096];
@@ -250,6 +351,14 @@ static void run_command(const char *line_in)
 		if (sscanf(line, "%*s %2047s", a) != 1)
 			fail("parse rm", line);
 		do_rm(a);
+	} else if (!strcmp(cmd, "mv")) {
+		if (sscanf(line, "%*s %2047s %2047s", a, b) != 2)
+			fail("parse mv", line);
+		do_mv(a, b);
+	} else if (!strcmp(cmd, "usn")) {
+		if (sscanf(line, "%*s %2047s %2047s", a, b) != 2)
+			fail("parse usn", line);
+		do_usn(a, b);
 	} else {
 		fprintf(stderr, "unknown command %s\n", cmd);
 		exit(2);

@@ -13,7 +13,9 @@ two are checked against each other on the same image.
 | `sequence` | integer | record sequence number; it increments every time the record is reused |
 | `type` | `"FILE"` or `"DIR"` | record kind |
 | `name` | string | the file name as stored, UTF-16 decoded (Arabic, CJK and emoji survive) |
-| `path` | string | full path rebuilt from parent references; `<?N>\name` means the parent record was reused and the original path is lost |
+| `path` | string | full path rebuilt from parent references; `<?N>\name` means the parent record was reused and the original path is lost. When `path_source` is `usn`, the path comes from the change journal instead |
+| `parent_record` | integer | MFT record number of the parent directory, as the record names it |
+| `parent_sequence` | integer | sequence of that parent reference; a mismatch is how a reused parent is detected rather than guessed at |
 | `size` | integer | data size from `$DATA`; for resident data, the value length |
 | `alloc_size` | integer | allocated size from `$FILE_NAME` |
 | `namespace` | integer | `$FILE_NAME` namespace: 0 POSIX, 1 Win32, 2 DOS, 3 Win32+DOS |
@@ -27,6 +29,8 @@ two are checked against each other on the same image.
 | `created`, `modified`, `mft_changed` | string or null | UTC `YYYY-MM-DD HH:MM:SS` from `$STANDARD_INFORMATION` |
 | `sha256` | string or null | hash of the extracted bytes, when extraction ran |
 | `extracted` | string or null | path the bytes were written to |
+| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record) or `usn-partial` (the journal knew only part of the chain) |
+| `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
 ## Verdict phrases
 
@@ -39,6 +43,23 @@ Fixed strings, so a script can match on them:
 - `no data runs`
 - `no $DATA attribute left`
 - `directory record (no data stream)`
+
+## The journal fields
+
+`$UsnJrnl:$J` is read once per scan, and it is what makes two cases honest
+instead of guessed:
+
+- a file renamed or moved before it was deleted: the table holds only the last
+  name, the journal holds every name and every parent, so `journal.names` is the
+  rename and move history and `path` is the path at the moment of deletion;
+- a file whose parent record was later reused: the table can only say
+  `<?N>\name`, the journal still resolves the whole chain, so `path` is the real
+  path and `path_source` is `usn`.
+
+When the volume has no journal, `path_source` is `mft` on every record and the
+scan prints `$UsnJrnl : none on this volume`. A journal read is capped at 64 MB
+by default (`--no-journal` turns it off, `journal_max_bytes` in `ScanOptions`
+raises the cap); the header reports `capped` when the cap cut it short.
 
 ## Why not one JSON document
 

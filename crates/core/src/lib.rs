@@ -15,11 +15,15 @@ pub mod ntfs;
 pub mod report;
 pub mod scan;
 pub mod timefmt;
+pub mod usn;
+pub mod usn_source;
 
 pub use error::{Error, Result};
 pub use mft::{ClusterBitmap, MftReader};
 pub use report::{DataRun, RecordKind, RecoveredRecord, VolumeInfo};
 pub use scan::{scan_image, ScanOptions, ScanReport};
+pub use usn::{Journal, UsnRecord};
+pub use usn_source::{read_journal, JournalRead};
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
