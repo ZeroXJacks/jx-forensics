@@ -21,9 +21,9 @@ jobs:
       - name: format
         run: cargo fmt --all --check
       - name: clippy
-        # -p, not --workspace: vendor/jx-forensicsete-license is third-party code we
-        # do not lint, we only compile it.
-        run: cargo clippy -p jx-forensics-core -p jx-forensics-license -p jx-forensics --all-targets -- -D warnings
+        # Named packages rather than --workspace: this tree ships the free
+        # edition only, so there is no license crate to lint.
+        run: cargo clippy -p jx-forensics-core -p jx-forensics --all-targets -- -D warnings
       - name: test
         run: cargo test --workspace
       - name: build release

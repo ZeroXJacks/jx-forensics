@@ -49,7 +49,6 @@ enum Command {
     Info { image: PathBuf },
 }
 
-
 fn main() -> ExitCode {
     let cli = Cli::parse();
     match run(cli) {
@@ -182,7 +181,6 @@ fn refuse_source_volume(image: &Path, out: &Path) -> Result<(), Box<dyn std::err
     }
     Ok(())
 }
-
 
 #[allow(dead_code)]
 fn print_stdout(s: &str) {

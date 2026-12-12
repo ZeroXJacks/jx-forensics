@@ -6,7 +6,7 @@
 rustup toolchain install stable
 cargo build --release
 cargo test --workspace
-cargo clippy -p jx-forensics-core -p jx-forensics-license -p jx-forensics --all-targets -- -D warnings
+cargo clippy -p jx-forensics-core -p jx-forensics --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
@@ -39,7 +39,6 @@ ntfs-3g packages, but no root and no FUSE.
 
 ## CI
 
-`.github/workflows/ci.yml` runs the Rust matrix (Linux, Windows: fmt, clippy
-with `-D warnings`, tests, release build) and the UI matrix (Linux, Windows:
-build, headless test). It has not been run: there is no repository to push to
-yet.
+`.github/workflows/ci.yml` runs on every push to `main` and on pull requests.
+It has two matrices: Rust (Linux and Windows: fmt, clippy with `-D warnings`,
+tests, release build) and the UI (Linux and Windows: build, headless test).

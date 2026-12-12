@@ -1,15 +1,13 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/cli"]
-# Vendored third-party code: compiled, not linted, not part of the workspace.
-exclude = ["vendor/jx-forensicsete-license"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/zeroxjacks/jx-forensicsete-pro"
+repository = "https://github.com/zeroxjacks/jx-forensics"
 authors = ["Ibrahim Zein <0xJacks>"]
 
 [workspace.dependencies]
