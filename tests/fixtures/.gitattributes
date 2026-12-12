@@ -1,0 +1,4 @@
+# Fixtures are bytes: never let git rewrite line endings in them.
+# The carve test hashes these files, so a checkout that converts LF to CRLF
+# would change the hash on Windows and only on Windows.
+* -text
