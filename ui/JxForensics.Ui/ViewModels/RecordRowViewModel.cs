@@ -38,7 +38,46 @@ public sealed class RecordRowViewModel
 
     public string DateText => string.IsNullOrEmpty(_record.Modified) ? _loc.CommonUnknown : _record.Modified!;
 
-    public string MethodText => _loc.MMft;
+    /// <summary>
+    /// Which source answered for the path. A record whose path came from the
+    /// change journal says so, because that is a different claim from one the
+    /// table could make on its own.
+    /// </summary>
+    public string MethodText => PathFromJournal ? _loc.MUsn : _loc.MMft;
+
+    public bool PathFromJournal => _record.Journal is { PathComplete: true };
+
+    public bool HasJournal => _record.Journal is not null;
+
+    public string JournalTitle => _loc.RecPathUsn;
+
+    public string JournalNote => PathFromJournal ? _loc.RecPathUsnD : _loc.RecPathPartialD;
+
+    public string JournalDeletedAt => _record.Journal?.DeletedAt is { Length: > 0 } t
+        ? t
+        : _loc.CommonUnknown;
+
+    public string JournalReasons => _record.Journal?.Reasons is { Count: > 0 } r
+        ? string.Join(" · ", r)
+        : _loc.CommonNone;
+
+    /// <summary>Earlier names, oldest first, with the parent record each one had.</summary>
+    public string JournalEarlierNames
+    {
+        get
+        {
+            var names = _record.Journal?.Names;
+            if (names is null || names.Count == 0)
+            {
+                return _loc.CommonNone;
+            }
+
+            return string.Join(" · ", names.Select(n =>
+                n.Timestamp is { Length: > 0 } ts ? $"{n.Name} ({ts})" : n.Name));
+        }
+    }
+
+    public bool HasEarlierNames => (_record.Journal?.Names?.Count ?? 0) > 1;
 
     public double Confidence => Math.Clamp(_record.Confidence, 0, 1);
 

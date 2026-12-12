@@ -136,6 +136,14 @@ public sealed class ResultsViewModel : ObservableObject
 
     public string VisibleText => Rows.Count.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The method row in the filter panel. When any record in view had its path
+    /// rebuilt from the change journal, the row says so instead of claiming the
+    /// table answered for everything.
+    /// </summary>
+    public string MethodSummaryText =>
+        Rows.Any(r => r.PathFromJournal) ? _loc.MUsn : _loc.MMft;
+
     // --- selected record, for the panel on the right -------------------------
 
     public string SelectedName => _selected?.Name ?? _loc.CommonNone;
@@ -161,6 +169,20 @@ public sealed class ResultsViewModel : ObservableObject
     public string SelectedAction => _selected?.ActionText ?? _loc.RecActionNone;
 
     public string SelectedNotes => _selected?.NotesText ?? string.Empty;
+
+    public bool SelectedHasJournal => _selected?.HasJournal ?? false;
+
+    public string SelectedJournalTitle => _loc.RecPathUsn;
+
+    public string SelectedJournalNote => _selected?.JournalNote ?? string.Empty;
+
+    public string SelectedJournalDeletedAt => _selected?.JournalDeletedAt ?? _loc.CommonNone;
+
+    public string SelectedJournalReasons => _selected?.JournalReasons ?? _loc.CommonNone;
+
+    public string SelectedJournalEarlierNames => _selected?.JournalEarlierNames ?? _loc.CommonNone;
+
+    public bool SelectedHasEarlierNames => _selected?.HasEarlierNames ?? false;
 
     public bool SelectedHasNotes => !string.IsNullOrEmpty(_selected?.NotesText);
 
@@ -286,6 +308,13 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(SelectedAction));
         Raise(nameof(SelectedNotes));
         Raise(nameof(SelectedHasNotes));
+        Raise(nameof(SelectedHasJournal));
+        Raise(nameof(SelectedJournalTitle));
+        Raise(nameof(SelectedJournalNote));
+        Raise(nameof(SelectedJournalDeletedAt));
+        Raise(nameof(SelectedJournalReasons));
+        Raise(nameof(SelectedJournalEarlierNames));
+        Raise(nameof(SelectedHasEarlierNames));
         Raise(nameof(SelectedCanExtract));
         Raise(nameof(SelectedState));
         Raise(nameof(SelectedRuns));

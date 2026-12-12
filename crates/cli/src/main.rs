@@ -132,10 +132,16 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 // The geometry the interface needs to draw an image map and a
                 // sector range: cluster size, sector size, volume extent, and
                 // whether the volume carries a change journal to read.
-                let body = serde_json::json!({
-                    "volume": report.volume,
-                    "journal": report.journal,
-                });
+                // The volume object stays the top level document, so a consumer
+                // that only knows the volume keeps working; the journal is one
+                // more key inside it.
+                let mut body = serde_json::to_value(&report.volume)?;
+                if let Some(map) = body.as_object_mut() {
+                    map.insert(
+                        "journal".to_string(),
+                        serde_json::to_value(&report.journal)?,
+                    );
+                }
                 println!("{}", serde_json::to_string_pretty(&body)?);
             } else {
                 print_volume(&report.volume);

@@ -54,7 +54,49 @@ public sealed class ScanRecord
 
     [JsonPropertyName("extracted")] public string? Extracted { get; set; }
 
+    /// <summary>mft, usn or usn-partial: which source answered for the path.</summary>
+    [JsonPropertyName("path_source")] public string? PathSource { get; set; }
+
+    [JsonPropertyName("parent_record")] public ulong ParentRecord { get; set; }
+
+    [JsonPropertyName("parent_sequence")] public ushort ParentSequence { get; set; }
+
+    /// <summary>What the change journal says about this file, when it says anything.</summary>
+    [JsonPropertyName("journal")] public JournalEvidence? Journal { get; set; }
+
     public RecoveryState Recovery => RecoveryStateMap.Parse(State);
+}
+
+/// <summary>The change journal's account of one file, as the engine reported it.</summary>
+public sealed class JournalEvidence
+{
+    [JsonPropertyName("record")] public ulong Record { get; set; }
+
+    [JsonPropertyName("sequence")] public ushort Sequence { get; set; }
+
+    [JsonPropertyName("usn")] public long Usn { get; set; }
+
+    [JsonPropertyName("deleted_at")] public string? DeletedAt { get; set; }
+
+    [JsonPropertyName("reasons")] public List<string>? Reasons { get; set; }
+
+    /// <summary>Every distinct name the file had, oldest first: renames and moves.</summary>
+    [JsonPropertyName("names")] public List<JournalName>? Names { get; set; }
+
+    [JsonPropertyName("path_complete")] public bool PathComplete { get; set; }
+}
+
+public sealed class JournalName
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("parent_frn")] public ulong ParentFrn { get; set; }
+
+    [JsonPropertyName("usn")] public long Usn { get; set; }
+
+    [JsonPropertyName("timestamp")] public string? Timestamp { get; set; }
+
+    [JsonPropertyName("reason")] public uint Reason { get; set; }
 }
 
 /// <summary>One extent of a record's data stream, as the engine reported it.</summary>

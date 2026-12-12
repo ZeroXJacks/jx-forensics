@@ -127,7 +127,7 @@
               <Grid ColumnDefinitions="13,Auto,*,Auto" ColumnSpacing="8" Height="24">
                 <Border Grid.Column="0" Width="13" Height="13" CornerRadius="2" VerticalAlignment="Center"
                         Background="{DynamicResource AccentBrush}" />
-                <TextBlock Grid.Column="1" Text="{Binding Loc.MMft}" FontSize="12"
+                <TextBlock Grid.Column="1" Text="{Binding MethodSummaryText}" FontSize="12"
                            Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="3" Text="{Binding TotalText}" Classes="mono" FontSize="10"
                            Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
@@ -333,6 +333,36 @@
                 <TextBlock Text="{Binding SelectedNotes}" FontSize="10" TextWrapping="Wrap"
                            Foreground="{DynamicResource Ink3Brush}" IsVisible="{Binding SelectedHasNotes}" />
               </StackPanel>
+
+              <!-- where the path came from: the table, or the change journal -->
+              <Border Margin="14,0,14,10" Padding="11,9" Background="{DynamicResource Bg2Brush}"
+                      BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="2"
+                      IsVisible="{Binding SelectedHasJournal}">
+                <StackPanel Spacing="5">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Ellipse Width="5" Height="5" Fill="{DynamicResource MethodMftBrush}"
+                             VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding SelectedJournalTitle}" FontSize="11" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding SelectedJournalNote}" FontSize="10" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                  <Grid ColumnDefinitions="Auto,*" Height="20">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc.RecJournalDeleted}" Classes="k"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedJournalDeletedAt}" Classes="mono"
+                               FontSize="10" Foreground="{DynamicResource Ink2Brush}"
+                               VerticalAlignment="Center" HorizontalAlignment="Right" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" MinHeight="20" IsVisible="{Binding SelectedHasEarlierNames}">
+                    <TextBlock Grid.Column="0" Text="{Binding Loc.RecJournalWas}" Classes="k"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedJournalEarlierNames}" Classes="mono"
+                               FontSize="10" Foreground="{DynamicResource Ink2Brush}"
+                               VerticalAlignment="Center" HorizontalAlignment="Right"
+                               TextWrapping="Wrap" TextAlignment="Right" />
+                  </Grid>
+                </StackPanel>
+              </Border>
 
               <Border Margin="14,0,14,10" Padding="10,9" BorderBrush="{DynamicResource LineBrush}"
                       BorderThickness="1" CornerRadius="2">

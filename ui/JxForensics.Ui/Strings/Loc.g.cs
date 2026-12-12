@@ -121,6 +121,7 @@ public sealed class Loc
     public string MCarve => Localization.T("m.carve");
     public string MMft => Localization.T("m.mft");
     public string MTrinity => Localization.T("m.trinity");
+    public string MUsn => Localization.T("m.usn");
     public string MVss => Localization.T("m.vss");
     public string NavReadonly => Localization.T("nav.readonly");
     public string PvExtract => Localization.T("pv.extract");
@@ -186,7 +187,15 @@ public sealed class Loc
     public string RecActionExtract => Localization.T("rec.action.extract");
     public string RecActionNone => Localization.T("rec.action.none");
     public string RecActionPartial => Localization.T("rec.action.partial");
+    public string RecJournalDeleted => Localization.T("rec.journal.deleted");
+    public string RecJournalNone => Localization.T("rec.journal.none");
+    public string RecJournalReasons => Localization.T("rec.journal.reasons");
+    public string RecJournalWas => Localization.T("rec.journal.was");
     public string RecOwnerUnknown => Localization.T("rec.owner.unknown");
+    public string RecPathPartial => Localization.T("rec.path.partial");
+    public string RecPathPartialD => Localization.T("rec.path.partial.d");
+    public string RecPathUsn => Localization.T("rec.path.usn");
+    public string RecPathUsnD => Localization.T("rec.path.usn.d");
     public string RecPvNote => Localization.T("rec.pv.note");
     public string RecTakenNote => Localization.T("rec.taken.note");
     public string RecVerdictDir => Localization.T("rec.verdict.dir");
