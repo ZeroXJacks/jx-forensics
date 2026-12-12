@@ -50,6 +50,16 @@ enum Command {
         /// Ignore the change journal ($UsnJrnl:$J), even when the volume has one.
         #[arg(long)]
         no_journal: bool,
+        /// Carve files out of free space: find signatures where no record is
+        /// left to name the file. Reports what it found and what it covered.
+        #[arg(long)]
+        carve: bool,
+        /// Cap on how much free space the carve pass reads, in MiB.
+        #[arg(long, default_value_t = 256)]
+        carve_max_mib: u64,
+        /// Write the carved items here as their own JSONL stream.
+        #[arg(long)]
+        carve_jsonl: Option<String>,
     },
     /// Print what the image is, without scanning records.
     Info {
@@ -83,6 +93,9 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             all,
             progress,
             no_journal,
+            carve,
+            carve_max_mib,
+            carve_jsonl,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
@@ -94,6 +107,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 skip_dirs: no_dirs,
                 on_record: None,
                 use_journal: !no_journal,
+                carve,
+                carve_max_bytes: carve_max_mib * 1024 * 1024,
                 ..Default::default()
             };
             if progress {
@@ -111,6 +126,11 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             print_volume(&report.volume);
             print_journal(report.journal.as_ref());
             print_table(&report.records);
+            print_carved(&report);
+            if let Some(target) = carve_jsonl {
+                std::fs::write(&target, report.to_carved_jsonl())?;
+                println!("\ncarved items written to {target}");
+            }
             if let Some(target) = jsonl {
                 let body = report.to_jsonl();
                 if target == "-" {
@@ -193,6 +213,52 @@ fn print_journal(j: Option<&jx_forensics_core::report::JournalSummary>) {
         None => println!("$UsnJrnl   : none on this volume (no change journal to read)"),
     }
     println!();
+}
+
+fn print_carved(report: &jx_forensics_core::ScanReport) {
+    let Some(summary) = report.carve.as_ref() else {
+        return;
+    };
+    println!();
+    println!(
+        "carve      : {} of {} free bytes read across {} free run(s){}",
+        summary.bytes_scanned,
+        summary.free_bytes,
+        summary.runs_scanned,
+        if summary.capped { " (capped)" } else { "" }
+    );
+    println!(
+        "           : {} signature(s), {} with an end marker; no name, owner or date exists for these",
+        summary.found, summary.complete
+    );
+    if report.carved.is_empty() {
+        return;
+    }
+    println!();
+    println!(
+        "{:>14} {:<7} {:>10} {:<9} sha256",
+        "offset", "kind", "size", "state"
+    );
+    println!("{}", "-".repeat(72));
+    for item in &report.carved {
+        let hash = item
+            .sha256
+            .as_ref()
+            .map(|h| h.chars().take(16).collect::<String>())
+            .unwrap_or_else(|| "-".to_string());
+        println!(
+            "{:>14} {:<7} {:>10} {:<9} {}",
+            format!("0x{:x}", item.offset),
+            item.kind,
+            item.size,
+            if item.complete {
+                "complete"
+            } else {
+                "unfinished"
+            },
+            hash
+        );
+    }
 }
 
 fn print_table(records: &[RecoveredRecord]) {

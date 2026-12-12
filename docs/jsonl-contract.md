@@ -61,6 +61,28 @@ scan prints `$UsnJrnl : none on this volume`. A journal read is capped at 64 MB
 by default (`--no-journal` turns it off, `journal_max_bytes` in `ScanOptions`
 raises the cap); the header reports `capped` when the cap cut it short.
 
+## Carved files are a separate stream
+
+Carving finds files in free clusters when no record is left to name them. Those
+items are not records: they have no name, no owner, no date and no path, and a
+consumer that counts records must not count them. So `--carve` reports them in
+their own JSONL stream (`--carve-jsonl <path>`), one object per file:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `offset` | integer | byte offset in the image where the signature was found |
+| `kind` | string | `jpeg`, `png`, `pdf` or `zip` |
+| `size` | integer | bytes from the signature to the format's end marker; 0 when unfinished |
+| `clusters` | integer | clusters the file covers, rounded up |
+| `complete` | boolean | false when no end marker was found inside the read window |
+| `sha256` | string or null | hash of the carved bytes, null when unfinished |
+| `extracted` | string or null | path the bytes were written to |
+
+The scan header reports what the pass covered (`free_bytes`, `bytes_scanned`,
+`runs_scanned`, `capped`), so "found nothing" and "did not look there" are
+different statements. Only clusters `$Bitmap` marks free are read: a cluster
+another file owns is that file's.
+
 ## Why not one JSON document
 
 A scan of a large volume produces hundreds of thousands of records. JSONL

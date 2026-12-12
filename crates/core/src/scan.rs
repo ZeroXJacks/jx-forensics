@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
+use crate::carve::{self, CarveOptions};
 use crate::error::Result;
 use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::report::{
-    JournalEvidence, JournalSummary, RecordKind, RecoveredRecord, RecoveryState, RunDetail,
-    VolumeInfo,
+    CarveSummary, CarvedItem, JournalEvidence, JournalSummary, RecordKind, RecoveredRecord,
+    RecoveryState, RunDetail, VolumeInfo,
 };
 use crate::usn;
 use crate::usn_source;
@@ -40,6 +41,10 @@ pub struct ScanOptions {
     pub use_journal: bool,
     /// Cap on how much of `$J` to read, in bytes. 0 means no cap.
     pub journal_max_bytes: u64,
+    /// Carve files out of free space when no record is left to name them.
+    pub carve: bool,
+    /// Cap on how much free space the carve pass reads, in bytes.
+    pub carve_max_bytes: u64,
 }
 
 impl Default for ScanOptions {
@@ -52,6 +57,8 @@ impl Default for ScanOptions {
             on_record: None,
             use_journal: true,
             journal_max_bytes: 64 * 1024 * 1024,
+            carve: false,
+            carve_max_bytes: carve::DEFAULT_MAX_BYTES,
         }
     }
 }
@@ -66,6 +73,8 @@ impl std::fmt::Debug for ScanOptions {
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("use_journal", &self.use_journal)
             .field("journal_max_bytes", &self.journal_max_bytes)
+            .field("carve", &self.carve)
+            .field("carve_max_bytes", &self.carve_max_bytes)
             .finish()
     }
 }
@@ -76,9 +85,31 @@ pub struct ScanReport {
     pub records: Vec<RecoveredRecord>,
     /// Present when the volume had a readable change journal.
     pub journal: Option<JournalSummary>,
+    /// What the carve pass found, when it ran.
+    pub carved: Vec<CarvedItem>,
+    /// What the carve pass covered.
+    pub carve: Option<CarveSummary>,
 }
 
 impl ScanReport {
+    /// The carved items as their own JSONL stream.
+    ///
+    /// They are kept out of the record stream on purpose: a carved file is not
+    /// a record, and a consumer that counts records must not count it as one.
+    pub fn to_carved_jsonl(&self) -> String {
+        let mut out = String::new();
+        for item in &self.carved {
+            match serde_json::to_string(item) {
+                Ok(line) => {
+                    out.push_str(&line);
+                    out.push('\n');
+                }
+                Err(e) => out.push_str(&format!("{{\"error\":\"{e}\"}}\n")),
+            }
+        }
+        out
+    }
+
     /// One JSON object per line, the documented contract.
     pub fn to_jsonl(&self) -> String {
         let mut out = String::new();
@@ -344,10 +375,55 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     }
 
     records.sort_by(|a, b| a.path.cmp(&b.path).then(a.mft_record.cmp(&b.mft_record)));
+
+    // Carving runs last and only over free clusters: a cluster another file
+    // owns is that file's, and reading it as a carved candidate would be a
+    // claim the image cannot support.
+    let mut carved = Vec::new();
+    let mut carve_summary = None;
+    if opts.carve {
+        if let Some(bitmap) = bitmap.as_ref() {
+            let carve_opts = CarveOptions {
+                max_bytes: opts.carve_max_bytes,
+                ..Default::default()
+            };
+            let outcome = carve::carve(&mut reader, bitmap, &carve_opts)?;
+            carved = outcome.items;
+            if let Some(dir) = opts.extract_dir.as_ref() {
+                let target = dir.join("carved");
+                for item in carved.iter_mut().filter(|i| i.complete) {
+                    if let Ok(bytes) = reader.image().read_at(item.offset, item.size as usize) {
+                        std::fs::create_dir_all(&target)?;
+                        let name = format!(
+                            "carved_{:012}_{}.{}",
+                            item.offset,
+                            &item.sha256.clone().unwrap_or_default()[..8],
+                            item.kind
+                        );
+                        let path = target.join(name);
+                        std::fs::write(&path, &bytes)?;
+                        item.extracted = Some(path.display().to_string());
+                    }
+                }
+            }
+            carve_summary = Some(CarveSummary {
+                free_clusters: outcome.free_clusters,
+                free_bytes: outcome.free_bytes,
+                bytes_scanned: outcome.bytes_scanned,
+                runs_scanned: outcome.runs_scanned,
+                capped: outcome.capped,
+                found: carved.len() as u64,
+                complete: carved.iter().filter(|i| i.complete).count() as u64,
+            });
+        }
+    }
+
     Ok(ScanReport {
         volume,
         records,
         journal: journal_summary,
+        carved,
+        carve: carve_summary,
     })
 }
 

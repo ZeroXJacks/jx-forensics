@@ -9,6 +9,7 @@
 //! field. That is deliberate: the Python tool and this crate are checked
 //! against each other on the same image.
 
+pub mod carve;
 pub mod error;
 pub mod mft;
 pub mod ntfs;
@@ -18,6 +19,7 @@ pub mod timefmt;
 pub mod usn;
 pub mod usn_source;
 
+pub use carve::{carve, CarveOptions, CarveResult};
 pub use error::{Error, Result};
 pub use mft::{ClusterBitmap, MftReader};
 pub use report::{DataRun, RecordKind, RecoveredRecord, VolumeInfo};

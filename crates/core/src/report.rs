@@ -129,6 +129,39 @@ pub struct JournalEvidence {
     pub path_complete: bool,
 }
 
+/// One file found in free space by carving.
+///
+/// Carving has no record behind it, so there is no name, no owner, no date and
+/// no path: the fields that are empty here are empty because nobody knows them,
+/// not because the engine lost them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CarvedItem {
+    /// Byte offset in the image where the signature was found.
+    pub offset: u64,
+    /// `jpeg`, `png`, `pdf` or `zip`.
+    pub kind: String,
+    /// Bytes from the signature to the format's end marker. 0 when unfinished.
+    pub size: u64,
+    /// Clusters the file covers, rounded up.
+    pub clusters: u64,
+    /// False when the end marker was not found inside the read window.
+    pub complete: bool,
+    pub sha256: Option<String>,
+    pub extracted: Option<String>,
+}
+
+/// What the carve pass covered, so nobody has to guess how complete it was.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CarveSummary {
+    pub free_clusters: u64,
+    pub free_bytes: u64,
+    pub bytes_scanned: u64,
+    pub runs_scanned: u64,
+    pub capped: bool,
+    pub found: u64,
+    pub complete: u64,
+}
+
 /// Volume-level facts about the journal, for the scan header.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JournalSummary {
