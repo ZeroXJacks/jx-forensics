@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,9 +21,34 @@ public sealed class CliScanEngine : IScanEngine
 
     public CliScanEngine(string? cliPath = null)
     {
-        _cliPath = cliPath
-            ?? Environment.GetEnvironmentVariable("JX_CLI")
-            ?? "jx-forensics";
+        _cliPath = cliPath ?? ResolveCliPath();
+    }
+
+    /// <summary>
+    /// Find the engine: an explicit path, then JX_CLI, then the binary shipped
+    /// next to this executable (the packaged layout), then PATH.
+    /// </summary>
+    private static string ResolveCliPath()
+    {
+        var configured = Environment.GetEnvironmentVariable("JX_CLI");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            return configured;
+        }
+
+        var beside = Path.Combine(AppContext.BaseDirectory, "jx-forensics.exe");
+        if (File.Exists(beside))
+        {
+            return beside;
+        }
+
+        var besideNoExt = Path.Combine(AppContext.BaseDirectory, "jx-forensics");
+        if (File.Exists(besideNoExt))
+        {
+            return besideNoExt;
+        }
+
+        return "jx-forensics";
     }
 
     public async Task<IReadOnlyList<ScanRecord>> ScanAsync(
