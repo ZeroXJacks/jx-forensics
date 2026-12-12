@@ -1,0 +1,17 @@
+mkdir /Keep
+mkdir /Docs
+mkdir /Docs/Old
+mkdir /Photos
+put @ORIG@/keeper.txt /Keep/keeper.txt
+put @ORIG@/report.txt /Docs/report.txt
+put @ORIG@/photo.jpg /Docs/photo.jpg
+put @ORIG@/scan.jpg /Photos/scan.jpg
+put @ORIG@/a.txt /Docs/Old/a.txt
+put @ORIG@/victim.bin /Docs/victim.bin
+rm /Docs/report.txt
+rm /Docs/photo.jpg
+rm /Photos/scan.jpg
+rm /Docs/Old/a.txt
+rm /Docs/Old
+rm /Docs/victim.bin
+append @ORIG@/taker.bin /Keep/keeper.txt 300

@@ -1,0 +1,12 @@
+/target
+**/bin/
+**/obj/
+*.user
+.vs/
+.idea/
+*.img
+!tests/fixtures/*.img.gz
+*.dd
+*.raw
+*.jsonl
+!tests/fixtures/expected.jsonl

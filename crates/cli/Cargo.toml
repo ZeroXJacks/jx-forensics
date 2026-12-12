@@ -1,0 +1,18 @@
+[package]
+name = "jx-forensics"
+description = "JX Forensics command line: scan an NTFS image for deleted files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "jx-forensics"
+path = "src/main.rs"
+
+[dependencies]
+jx-forensics-core = { path = "../core" }
+clap = { version = "4", features = ["derive"] }
+serde_json = { workspace = true }

@@ -1,0 +1,76 @@
+# Architecture
+
+## Shape
+
+```
+Avalonia UI (.NET 9)      one screen today: pick image, scan, list, extract
+        |  IScanEngine
+        |  (today: subprocess -> `jx-forensics scan --jsonl -`)
+Rust core                 $MFT, $Bitmap, runlists, path rebuild, extraction
+        |  JSONL
+any script                the same stream the UI reads
+```
+
+The UI does not parse NTFS and does not open the image. It asks `IScanEngine`,
+and the only implementation shells out to the CLI and reads JSONL. That is a
+deliberate placeholder: when the FFI layer exists (`cdylib` + `csbindgen`), it
+becomes a second implementation of the same interface and the UI does not
+change. One engine, one place where recovery logic lives.
+
+## The engine, stage by stage
+
+1. **Boot sector** (`ntfs::BootSector::parse`). Bytes per sector, sectors per
+   cluster, `$MFT` LCN, record size (signed: negative means "2^n bytes"),
+   volume serial. Anything implausible is an error, not a guess.
+2. **`$MFT` navigation** (`mft::MftReader`). Record 0 describes `$MFT` itself,
+   so it is read from the boot sector's LCN, its unnamed `$DATA` runlist is
+   decoded, and every later record is read through that runlist. A fragmented
+   `$MFT` therefore works the same as a contiguous one.
+3. **Record parsing** (`ntfs::parse_record`). Signature, update sequence array
+   (fixup), flags, then attributes walked from `first_attribute_offset`. A
+   torn record is reported as torn, never as a file.
+4. **`$Bitmap`** (`mft::ClusterBitmap`). One bit per cluster, LSB first. This
+   is the file that decides whether a deleted file's content still exists.
+5. **Path rebuild** (`scan::path_of`). Walks `$FILE_NAME.parent_ref` upward,
+   with three outcomes that are kept distinct on purpose:
+   - parent in use, sequence matches: normal path;
+   - parent deleted, sequence one higher: path still valid, note added;
+   - parent record reused by another file: path lost, printed as `<?N>\name`.
+6. **Verdict and confidence** (`scan::verdict_of`, `scan::confidence`).
+7. **Extraction** (`scan::extract`). Reads the runlist, hashes with SHA-256,
+   writes under `<record>_<name>`. Extraction never targets the image path.
+
+## Confidence
+
+| Factor | Weight |
+|---|---|
+| record parses, fixup verifies | 0.20 |
+| `$DATA` attribute present | 0.15 |
+| `$DATA` size equals `$FILE_NAME` size | 0.10 |
+| path resolved with no warnings | 0.25 |
+| clusters still free in `$Bitmap` | 0.30 × free fraction |
+
+Resident data scores the full 0.30 cluster weight, because content inside the
+MFT record cannot be overwritten without the record itself being reused.
+
+## What is deliberately absent
+
+- No `$UsnJrnl` yet. That is the next stage, and it is the only way to get
+  deletion timestamps and paths for records that were reused.
+- No `$LogFile` replay. It is a metadata journal, not a list of operations;
+  reading it means implementing replay, which is its own project.
+- No VSS, no carving, no E01, no FAT.
+- No repair. When it exists it will be deterministic container repair
+  (headers, `moov`, zip), never generated content passed off as evidence.
+- No licensing code. This is the free edition; the paid features and their
+  gate are a separate, private module.
+
+## Performance notes
+
+The MFT scan is sequential and allocation-free per record apart from the
+record buffer; the `$Bitmap` check is O(clusters in the runlist). On the
+reference image (16 MB, 4095 clusters) a scan is instant; the 64 MB image used
+during development scans in well under a second in a debug build. A real 1 TB
+volume has roughly 250 million MFT records and needs the streaming JSONL
+writer and a resumable cursor that are already part of the contract, plus
+parallel per-record parsing (the records are independent).

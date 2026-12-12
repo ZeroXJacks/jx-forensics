@@ -1,0 +1,99 @@
+# JX Forensics
+
+It recovers deleted files from a disk image, and tells you before extraction
+whether their data has been overwritten. Read-only, image-first, no network.
+Rust engine, command line, Avalonia desktop app.
+
+This repository is the skeleton plus a working core: the engine finds deleted
+MFT records on a real NTFS image, tells you whether their data clusters have
+been reused, and extracts what is still there. It is not a finished product.
+
+## What it does not do
+
+- It does not recover overwritten data. When the clusters have been handed to
+  another file, the tool says so instead of writing out another file's bytes.
+- No live-disk support in the first release. Images only: raw `.dd`/`.img`.
+- Nothing is promised on an SSD with TRIM enabled. TRIM plus garbage
+  collection can erase the data before an image is ever taken, and no software
+  undoes that.
+
+## Status, honestly
+
+| Part | State |
+|---|---|
+| `crates/core` (engine) | builds, 10 tests pass, recovers 10 of 11 intact files byte-exact on the reference image |
+| `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL, gates Pro commands |
+| `ui/` (Avalonia) | builds on Linux, headless render test passes, one screen |
+| CI | written for Linux and Windows, **not run yet**: no repository to push to |
+| `$UsnJrnl`, `$LogFile`, VSS, carving, E01, FAT | not built |
+
+The one thing this repository has that a design document does not: a scan of a
+real NTFS volume, with real deletions, that returns real files.
+
+## Quickstart
+
+```sh
+cargo build --release
+
+# the committed fixture is gzipped to keep the repository small
+gunzip -c tests/fixtures/jx-forensics-fixture.img.gz > /tmp/fixture.img
+./target/release/jx-forensics scan /tmp/fixture.img
+./target/release/jx-forensics scan /tmp/fixture.img --extract /tmp/recovered --jsonl /tmp/scan.jsonl
+```
+
+Output, one row per deleted record, then one JSON object per line in the JSONL
+file (contract in `docs/jsonl-contract.md`):
+
+```
+  MFT  seq ty  name                             size runs                conf  path
+-----------------------------------------------------------------------------------
+   66    2 DIR Old                                 0 -                   0.00  \Docs\Old
+   72    2 FILE a.txt                             120 -                   0.75  \Docs\Old\a.txt
+   70    2 FILE photo.jpg                      100000 2560+25             0.70  \Docs\photo.jpg
+   69    2 FILE report.txt                        300 -                   1.00  \Docs\report.txt
+   73    2 FILE victim.bin                     100000 617+25              1.00  \Docs\victim.bin
+   71    2 FILE scan.jpg                       400000 2585+98             1.00  \Photos\scan.jpg
+```
+
+## Layout
+
+```
+crates/core      engine: $MFT, $Bitmap, runlists, path rebuild, extraction
+crates/cli       `jx-forensics` binary
+ui/              Avalonia desktop app (one screen, Arabic RTL + English)
+tests/fixtures   a real NTFS image with real deletions + recorded expectation
+tools/fixture    how that image was built, reproducibly, without root
+legacy           the Python reference implementation, kept for parity checks
+docs             architecture, output contract, build notes
+```
+
+## The rules the code follows
+
+1. **The source is never written.** `Image` has no write method; extraction
+   refuses a destination inside the image path.
+2. **A guess is worse than an unknown.** A path whose parent record was reused
+   is printed as `<?66>\a.txt`, not invented. A file whose clusters were
+   reused is flagged before extraction, not silently written out.
+3. **Every number is computed.** Confidence is five observable factors, not a
+   percentage someone typed into a slide.
+
+## Edition
+
+This is the free edition, and it is the whole engine: `scan.mft`, single-file
+recovery, extraction and the CLI, with no license file and no network. The paid
+edition adds `scan.usnjrnl`, `scan.vss`, `scan.carve`, `recover.batch` and
+`export.audit-log`; that code is not in this repository.
+
+The free build is not a demo. Gating the recovery core would make the free
+edition useless, and the free edition is what earns trust.
+
+## Regenerating the test image
+
+See `tools/fixture/build.sh` and `tests/fixtures/README.md`. The image was
+formatted with `mkntfs` and populated/deleted through libntfs-3g's own
+`ntfs_create`/`ntfs_delete`, which is what the real driver runs. `ntfsfix -n`
+reports the volume clean and `ntfsundelete` agrees with our results.
+
+## License
+
+Apache-2.0. See `LICENSE`.

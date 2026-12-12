@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    name: rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: format
+        run: cargo fmt --all --check
+      - name: clippy
+        # -p, not --workspace: vendor/jx-forensicsete-license is third-party code we
+        # do not lint, we only compile it.
+        run: cargo clippy -p jx-forensics-core -p jx-forensics-license -p jx-forensics --all-targets -- -D warnings
+      - name: test
+        run: cargo test --workspace
+      - name: build release
+        run: cargo build --workspace --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jx-forensics-${{ matrix.os }}
+          path: |
+            target/release/jx-forensics
+            target/release/jx-forensics.exe
+          if-no-files-found: ignore
+
+  ui:
+    name: ui (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: headless UI dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1
+      - name: restore
+        run: dotnet restore ui/JxForensics.Ui.Tests/JxForensics.Ui.Tests.csproj
+      - name: build
+        run: dotnet build ui/JxForensics.Ui/JxForensics.Ui.csproj -c Release --no-restore --disable-build-servers
+      - name: test (headless render)
+        run: dotnet test ui/JxForensics.Ui.Tests/JxForensics.Ui.Tests.csproj -c Release --disable-build-servers

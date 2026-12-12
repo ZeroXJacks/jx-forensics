@@ -1,0 +1,226 @@
+//! Regression test: scan the committed fixture image and compare the result
+//! with the recorded expectation, field by field.
+//!
+//! The fixture is a 16 MB NTFS volume with real deletions, built with
+//! `mkntfs` plus libntfs-3g's own `ntfs_create`/`ntfs_delete`. How it was made
+//! is in `tools/fixture/` and in the fixtures README. The Python reference
+//! implementation produces the same six records on it.
+
+use std::io::Read;
+use std::path::PathBuf;
+
+use flate2::read::GzDecoder;
+use jx_forensics_core::{scan_image, ScanOptions};
+
+fn fixture_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .canonicalize()
+        .expect("fixtures directory exists")
+}
+
+/// Decompress the fixture image into a temp path for the duration of a scan.
+fn materialise_image() -> (tempfile_path::TempPath, PathBuf) {
+    let gz = fixture_dir().join("jx-forensics-fixture.img.gz");
+    let mut file = std::fs::File::open(&gz).expect("fixture image present");
+    let mut decoder = GzDecoder::new(&mut file);
+    let mut bytes = Vec::new();
+    decoder
+        .read_to_end(&mut bytes)
+        .expect("fixture decompresses");
+
+    let path = std::env::temp_dir().join(format!(
+        "jx-forensics-fixture-{}-{}.img",
+        std::process::id(),
+        bytes.len()
+    ));
+    std::fs::write(&path, &bytes).expect("temp image written");
+    (tempfile_path::TempPath::new(path.clone()), path)
+}
+
+/// Small RAII helper so the temp image is removed even when an assertion fails.
+mod tempfile_path {
+    use std::path::PathBuf;
+
+    pub struct TempPath(PathBuf);
+
+    impl TempPath {
+        pub fn new(path: PathBuf) -> Self {
+            Self(path)
+        }
+    }
+
+    impl Drop for TempPath {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+}
+
+fn projection(record: &serde_json::Value) -> serde_json::Value {
+    // Timestamps and extraction paths are excluded: the first depends on when
+    // the fixture was built, the second on where it was extracted.
+    let mut out = serde_json::Map::new();
+    for key in [
+        "mft_record",
+        "sequence",
+        "type",
+        "name",
+        "path",
+        "size",
+        "alloc_size",
+        "namespace",
+        "resident",
+        "data_runs",
+        "clusters_total",
+        "clusters_reallocated",
+        "verdict",
+        "confidence",
+        "notes",
+    ] {
+        out.insert(key.to_string(), record[key].clone());
+    }
+    serde_json::Value::Object(out)
+}
+
+#[test]
+fn fixture_scan_matches_recorded_expectation() {
+    let (_guard, image) = materialise_image();
+    let report = scan_image(&image, &ScanOptions::default()).expect("scan succeeds");
+
+    assert_eq!(report.volume.cluster_size, 4096, "cluster size");
+    assert_eq!(report.volume.bytes_per_sector, 512, "sector size");
+    assert_eq!(report.volume.cluster_count, 4095, "cluster count");
+    assert_eq!(report.volume.mft_record_size, 1024, "MFT record size");
+    assert!(report.volume.clusters_allocated.is_some(), "$Bitmap parsed");
+
+    let expected_text =
+        std::fs::read_to_string(fixture_dir().join("expected.jsonl")).expect("expectation file");
+    let expected: Vec<serde_json::Value> = expected_text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).expect("expectation is valid JSON"))
+        .collect();
+
+    let got: Vec<serde_json::Value> = report
+        .to_jsonl()
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).expect("output is valid JSON"))
+        .collect();
+
+    assert_eq!(
+        got.len(),
+        expected.len(),
+        "record count: got {}, expected {}",
+        got.len(),
+        expected.len()
+    );
+
+    for (g, e) in got.iter().zip(expected.iter()) {
+        assert_eq!(projection(g), projection(e), "record mismatch");
+    }
+}
+
+#[test]
+fn the_deleted_directory_and_its_child_are_both_reported() {
+    let (_guard, image) = materialise_image();
+    let report = scan_image(&image, &ScanOptions::default()).expect("scan succeeds");
+
+    let dir = report
+        .records
+        .iter()
+        .find(|r| r.name == "Old")
+        .expect("deleted directory record is reported");
+    assert_eq!(dir.path, "\\Docs\\Old");
+    assert_eq!(dir.confidence, 0.0);
+
+    let child = report
+        .records
+        .iter()
+        .find(|r| r.name == "a.txt")
+        .expect("child of a deleted directory is reported");
+    assert_eq!(child.path, "\\Docs\\Old\\a.txt");
+    assert!(child.resident, "a.txt is resident in its MFT record");
+    assert!(
+        child.notes.iter().any(|n| n.contains("is deleted")),
+        "the note explains that the path came from a deleted parent: {:?}",
+        child.notes
+    );
+}
+
+#[test]
+fn an_overwritten_file_is_flagged_not_silently_extracted() {
+    let (_guard, image) = materialise_image();
+    let report = scan_image(&image, &ScanOptions::default()).expect("scan succeeds");
+
+    let photo = report
+        .records
+        .iter()
+        .find(|r| r.name == "photo.jpg")
+        .expect("photo.jpg record is reported");
+    assert!(
+        photo.clusters_reallocated > 0,
+        "photo.jpg's clusters were partly reused by a later write"
+    );
+    assert!(
+        photo.verdict.contains("reallocated"),
+        "verdict says the clusters were reused: {}",
+        photo.verdict
+    );
+    assert!(
+        photo.confidence < 1.0,
+        "confidence reflects the reuse: {}",
+        photo.confidence
+    );
+}
+
+#[test]
+fn extraction_is_byte_exact_for_intact_records() {
+    let (_guard, image) = materialise_image();
+    let out = std::env::temp_dir().join(format!("jx-forensics-extract-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+
+    let opts = ScanOptions {
+        extract_dir: Some(out.clone()),
+        ..Default::default()
+    };
+    let report = scan_image(&image, &opts).expect("scan with extraction succeeds");
+
+    let intact: Vec<_> = report
+        .records
+        .iter()
+        .filter(|r| r.kind == jx_forensics_core::RecordKind::File && r.clusters_reallocated == 0)
+        .collect();
+    assert!(!intact.is_empty(), "fixture has recoverable files");
+
+    for r in intact {
+        let path = r.extracted.as_ref().expect("extracted path recorded");
+        let bytes = std::fs::read(path).expect("extracted file exists");
+        assert_eq!(
+            bytes.len() as u64,
+            r.size,
+            "{} extracted at the recorded size",
+            r.name
+        );
+        let digest = {
+            use sha2::{Digest, Sha256};
+            hex::encode(Sha256::digest(&bytes))
+        };
+        assert_eq!(Some(digest), r.sha256, "{} hashes as recorded", r.name);
+    }
+
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn a_non_ntfs_image_is_refused() {
+    let path = std::env::temp_dir().join(format!("jx-forensics-junk-{}.img", std::process::id()));
+    std::fs::write(&path, vec![0u8; 4096]).expect("write junk");
+    let result = scan_image(&path, &ScanOptions::default());
+    let _ = std::fs::remove_file(&path);
+    assert!(
+        result.is_err(),
+        "a non-NTFS image must be an error, not a guess"
+    );
+}

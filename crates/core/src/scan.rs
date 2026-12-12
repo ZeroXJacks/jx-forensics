@@ -1,0 +1,377 @@
+//! The scan: find deleted records, rebuild their paths, judge their clusters,
+//! extract what can be extracted.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+
+use crate::error::Result;
+use crate::mft::MftReader;
+use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
+use crate::report::{RecordKind, RecoveredRecord, VolumeInfo};
+use crate::Image;
+
+#[derive(Debug, Clone, Default)]
+pub struct ScanOptions {
+    /// Include NTFS metadata records (0..24). Off by default: they are never
+    /// user files and they are never deleted.
+    pub include_metadata: bool,
+    /// Directory to write recovered content into. Must not be the source.
+    pub extract_dir: Option<PathBuf>,
+    /// Drop records below this confidence before reporting.
+    pub min_confidence: Option<f64>,
+    /// Leave deleted directory records out of the output.
+    pub skip_dirs: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ScanReport {
+    pub volume: VolumeInfo,
+    pub records: Vec<RecoveredRecord>,
+}
+
+impl ScanReport {
+    /// One JSON object per line, the documented contract.
+    pub fn to_jsonl(&self) -> String {
+        let mut out = String::new();
+        for r in &self.records {
+            match serde_json::to_string(r) {
+                Ok(line) => {
+                    out.push_str(&line);
+                    out.push('\n');
+                }
+                Err(e) => out.push_str(&format!("{{\"error\":\"{e}\"}}\n")),
+            }
+        }
+        out
+    }
+}
+
+pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
+    let mut img = Image::open(path)?;
+    let mut reader = MftReader::open(&mut img)?;
+    let bitmap = reader.load_bitmap()?;
+
+    let volume = VolumeInfo {
+        path: path.display().to_string(),
+        image_size: reader.image().len(),
+        bytes_per_sector: reader.boot.bytes_per_sector,
+        cluster_size: reader.boot.cluster_size,
+        cluster_count: reader.boot.cluster_count,
+        mft_lcn: reader.boot.mft_lcn,
+        mft_record_size: reader.boot.mft_record_size,
+        mft_records: reader.record_count,
+        mft_runs: reader.mft_runs.len(),
+        volume_serial: reader.boot.serial,
+        clusters_allocated: bitmap.as_ref().map(|b| b.allocated_count()),
+    };
+
+    let mut records = Vec::new();
+    for index in 0..reader.record_count {
+        if index < FIRST_USER_RECORD && !opts.include_metadata {
+            continue;
+        }
+        let rec = match reader.record(index)? {
+            Some(r) => r,
+            None => continue,
+        };
+        if rec.torn || rec.in_use || rec.filenames.is_empty() {
+            continue;
+        }
+        let fn0 = match rec.primary_name() {
+            Some(f) => f.clone(),
+            None => continue,
+        };
+        if rec.is_dir && opts.skip_dirs {
+            continue;
+        }
+        let (path_str, mut notes) = path_of(&mut reader, index, 0, &mut HashSet::new())?;
+
+        let data = rec.data();
+        let mut runs = Vec::new();
+        let mut size = fn0.real_size;
+        if let Some(a) = data {
+            if a.non_resident {
+                runs = a.runs.clone();
+                size = if a.data_size > 0 {
+                    a.data_size
+                } else {
+                    fn0.real_size
+                };
+            } else {
+                size = a.value.len() as u64;
+            }
+        }
+
+        let (mut total, mut allocated) = (0u64, 0u64);
+        if let Some(a) = data {
+            if a.non_resident {
+                for run in &a.runs {
+                    if let Some(lcn) = run.lcn {
+                        for c in lcn..lcn + run.clusters as i64 {
+                            total += 1;
+                            if let Some(bm) = bitmap.as_ref() {
+                                if c >= 0 && bm.is_allocated(c as u64) {
+                                    allocated += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let verdict = verdict_of(&rec, data.is_some(), total, allocated);
+        let confidence = if rec.is_dir {
+            0.0
+        } else {
+            confidence(&rec, data.is_some(), &notes, total, allocated, &fn0)
+        };
+
+        if let Some(min) = opts.min_confidence {
+            if confidence < min {
+                continue;
+            }
+        }
+
+        let mut sha256 = None;
+        let mut extracted = None;
+        if let Some(dir) = opts.extract_dir.as_ref() {
+            if !rec.is_dir {
+                if let Some((bytes, note)) = extract(&mut reader, &rec)? {
+                    sha256 = Some(hex::encode(Sha256::digest(&bytes)));
+                    std::fs::create_dir_all(dir)?;
+                    let safe = sanitize(&fn0.name);
+                    let out = dir.join(format!("{:05}_{}", index, safe));
+                    std::fs::write(&out, &bytes)?;
+                    extracted = Some(out.display().to_string());
+                    if let Some(n) = note {
+                        notes.push(n);
+                    }
+                }
+            }
+        }
+
+        let times = rec.si.clone();
+        records.push(RecoveredRecord {
+            mft_record: index,
+            sequence: rec.sequence,
+            kind: if rec.is_dir {
+                RecordKind::Dir
+            } else {
+                RecordKind::File
+            },
+            name: fn0.name.clone(),
+            path: path_str,
+            size,
+            alloc_size: fn0.alloc_size,
+            namespace: fn0.namespace,
+            resident: data.map(|a| !a.non_resident).unwrap_or(false),
+            data_runs: runs.iter().map(|r| (r.lcn, r.clusters)).collect(),
+            clusters_total: total,
+            clusters_reallocated: allocated,
+            verdict,
+            confidence: (confidence * 100.0).round() / 100.0,
+            notes,
+            created: ntfs::filetime_string(
+                times.as_ref().map(|t| t.created).unwrap_or(fn0.created),
+            ),
+            modified: ntfs::filetime_string(
+                times.as_ref().map(|t| t.modified).unwrap_or(fn0.modified),
+            ),
+            mft_changed: ntfs::filetime_string(
+                times
+                    .as_ref()
+                    .map(|t| t.mft_changed)
+                    .unwrap_or(fn0.mft_changed),
+            ),
+            sha256,
+            extracted,
+        });
+    }
+
+    records.sort_by(|a, b| a.path.cmp(&b.path).then(a.mft_record.cmp(&b.mft_record)));
+    Ok(ScanReport { volume, records })
+}
+
+/// Rebuild a record's path from parent references.
+///
+/// Two different things can happen to a parent record, and conflating them is
+/// how recovery tools print confident nonsense:
+///
+/// * the parent is deleted but its record survives: its sequence number is one
+///   higher than the child remembers, the name is still good, so the path
+///   holds;
+/// * the parent's record was reused by another file: the name now belongs to
+///   something else, and the original path is gone.
+fn path_of(
+    reader: &mut MftReader<'_>,
+    index: u32,
+    depth: u32,
+    seen: &mut HashSet<u32>,
+) -> Result<(String, Vec<String>)> {
+    if depth > 64 || !seen.insert(index) {
+        return Ok((String::new(), vec!["parent chain loops".to_string()]));
+    }
+    if index == ROOT_RECORD {
+        return Ok((String::new(), Vec::new()));
+    }
+    let rec = match reader.record(index)? {
+        Some(r) if !r.filenames.is_empty() => r,
+        _ => {
+            return Ok((
+                String::new(),
+                vec![format!("MFT record {index} unreadable")],
+            ))
+        }
+    };
+    let fn0 = match rec.primary_name() {
+        Some(f) => f.clone(),
+        None => {
+            return Ok((
+                String::new(),
+                vec![format!("MFT record {index} unreadable")],
+            ))
+        }
+    };
+
+    let parent = reader.record(fn0.parent_ref as u32)?;
+    let parent = match parent {
+        Some(p) if !p.filenames.is_empty() => p,
+        _ => {
+            return Ok((
+                format!("\\{}", fn0.name),
+                vec![format!("parent MFT record {} unreadable", fn0.parent_ref)],
+            ))
+        }
+    };
+
+    let mut notes = Vec::new();
+    if parent.sequence != fn0.parent_seq {
+        if parent.in_use {
+            notes.push(format!(
+                "parent MFT record {} was reused by a later file (sequence {} -> {}); the original path is lost",
+                fn0.parent_ref, fn0.parent_seq, parent.sequence
+            ));
+            return Ok((format!("<?{}>\\{}", fn0.parent_ref, fn0.name), notes));
+        }
+        let pname = parent
+            .primary_name()
+            .map(|f| f.name.clone())
+            .unwrap_or_default();
+        notes.push(format!(
+            "parent directory MFT record {} ('{}') is deleted; path rebuilt from its surviving record (sequence {} -> {})",
+            fn0.parent_ref, pname, fn0.parent_seq, parent.sequence
+        ));
+    }
+
+    let (parent_path, mut parent_notes) = path_of(reader, fn0.parent_ref as u32, depth + 1, seen)?;
+    notes.append(&mut parent_notes);
+    let joined = if parent_path.is_empty() {
+        format!("\\{}", fn0.name)
+    } else {
+        format!("{}\\{}", parent_path.trim_end_matches('\\'), fn0.name)
+    };
+    Ok((joined, notes))
+}
+
+fn verdict_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> String {
+    if rec.is_dir {
+        return "directory record (no data stream)".to_string();
+    }
+    if !has_data {
+        return "no $DATA attribute left".to_string();
+    }
+    let a = rec.data().unwrap();
+    if !a.non_resident {
+        return "resident in MFT record (content survived in the record)".to_string();
+    }
+    if total == 0 {
+        return "no data runs".to_string();
+    }
+    if allocated == 0 {
+        "clusters still free (content likely intact)".to_string()
+    } else if allocated == total {
+        "clusters reallocated (content overwritten)".to_string()
+    } else {
+        format!("{allocated}/{total} clusters reallocated (partial)")
+    }
+}
+
+/// Every factor below is observable in the image, so a user can be told why a
+/// file scored what it scored.
+fn confidence(
+    rec: &MftRecord,
+    has_data: bool,
+    notes: &[String],
+    total: u64,
+    allocated: u64,
+    fn0: &ntfs::FileName,
+) -> f64 {
+    let mut score = 0.20; // the record parsed and its fixup array verified
+    if let Some(a) = rec.data() {
+        let _ = has_data;
+        score += 0.15;
+        if a.data_size == fn0.real_size {
+            score += 0.10;
+        }
+        if notes.is_empty() {
+            score += 0.25;
+        }
+        if total > 0 {
+            score += 0.30 * (1.0 - allocated as f64 / total as f64);
+        } else if !a.non_resident {
+            score += 0.30;
+        }
+    }
+    score.min(1.0)
+}
+
+fn extract(
+    reader: &mut MftReader<'_>,
+    rec: &MftRecord,
+) -> Result<Option<(Vec<u8>, Option<String>)>> {
+    let a = match rec.data() {
+        Some(a) => a.clone(),
+        None => return Ok(None),
+    };
+    if !a.non_resident {
+        return Ok(Some((a.value.clone(), None)));
+    }
+    let n = if a.init_size > 0 {
+        a.init_size
+    } else {
+        a.data_size
+    };
+    if n == 0 {
+        return Ok(Some((Vec::new(), None)));
+    }
+    let data = reader.read_vcn_runs(&a.runs, 0, n)?;
+    let note = if (data.len() as u64) < n {
+        Some(format!("short read: {} of {} bytes", data.len(), n))
+    } else {
+        None
+    };
+    Ok(Some((data, note)))
+}
+
+fn sanitize(name: &str) -> String {
+    name.chars()
+        .map(|c| match c {
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c => c,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_strips_path_separators() {
+        assert_eq!(sanitize("a\\b/c:d"), "a_b_c_d");
+        assert_eq!(sanitize("تقرير.docx"), "تقرير.docx");
+    }
+}
