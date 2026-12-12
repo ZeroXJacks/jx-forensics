@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title data-t="meta.title">JX Forensics</title>
 <meta name="description" data-t-content="meta.desc" content="JX Forensics">
+<meta name="color-scheme" content="light">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -16,6 +17,7 @@
 <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5l8.5 15h-17l8.5-15z"/><path d="M12 10v4.2"/><path d="M12 17.2v.1"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.8l4.4 4.4L19 7.4"/></symbol>
 <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M8 10.6l4 4 4-4"/><path d="M5 19.5h14"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="M12.6 5.6L19 12l-6.4 6.4"/></symbol>
 </defs></svg>
 
 <header class="site-head">
@@ -28,12 +30,15 @@
       <a href="#verdict" data-t="nav.verdict"></a>
       <a href="#limits" data-t="nav.limits"></a>
       <a href="#screens" data-t="nav.screens"></a>
-      <a href="#download" data-t="nav.download"></a>
+      <a href="#editions" data-t="nav.editions"></a>
       <a href="#dev" data-t="nav.dev"></a>
     </nav>
-    <div class="lang" role="group" data-t-aria="lang.group">
-      <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
-      <button type="button" data-lang="en" aria-pressed="false">English</button>
+    <div class="head-end">
+      <div class="lang" role="group" data-t-aria="lang.group">
+        <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
+        <button type="button" data-lang="en" aria-pressed="false">English</button>
+      </div>
+      <a class="btn btn-primary btn-head js-free" href="#" role="button"><svg aria-hidden="true"><use href="#i-dl"/></svg><span data-t="nav.cta"></span></a>
     </div>
   </div>
 </header>
@@ -41,16 +46,30 @@
 <main id="main">
 
   <section class="hero" id="top">
-    <div class="wrap">
-      <div class="kicker" data-t="hero.kicker"></div>
-      <h1 data-t="hero.h1"></h1>
-      <p class="lead" data-t="hero.p"></p>
-      <div class="cta">
-        <a class="btn btn-primary js-free" href="#" role="button"><svg aria-hidden="true"><use href="#i-dl"/></svg><span data-t="hero.cta.free"></span></a>
-        <a class="btn btn-ghost" href="#editions" data-t="hero.cta.paid"></a>
+    <div class="hero-in">
+      <div class="hero-copy">
+        <div class="hero-main">
+          <div class="kicker" data-t="hero.kicker"></div>
+          <h1 data-t="hero.h1"></h1>
+        </div>
+        <div class="hero-side">
+        <p class="lead" data-t="hero.p"></p>
+        <div class="cta">
+          <a class="btn btn-primary btn-xl js-free" href="#" role="button"><svg aria-hidden="true"><use href="#i-dl"/></svg><span data-t="hero.cta.free"></span></a>
+          <a class="btn btn-ghost btn-xl" href="#editions" data-t="hero.cta.paid"></a>
+        </div>
+        <p class="cta-note" data-t="hero.note"></p>
+        </div>
       </div>
-      <p class="cta-note" data-t="hero.note"></p>
-      <div class="facts">
+      <figure class="hero-fig">
+        <div class="frame">
+          <img src="assets/screens/results.png" alt="" data-t-alt="s.2.alt" width="1600" height="1000">
+        </div>
+        <figcaption class="fig-cap" data-t="hero.cap"></figcaption>
+      </figure>
+    </div>
+    <div class="specbar">
+      <div class="wrap spec-in">
         <div><div class="k" data-t="f.ver.k"></div><div class="v mono">0.9.3</div></div>
         <div><div class="k" data-t="f.plat.k"></div><div class="v mono">Windows · Linux · macOS</div></div>
         <div><div class="k" data-t="f.eng.k"></div><div class="v mono">Apache-2.0</div></div>
@@ -59,35 +78,46 @@
     </div>
   </section>
 
-  <section id="verdict">
+  <section class="verdict" id="verdict">
     <div class="wrap">
-      <div class="split">
+      <div class="v-head">
         <div>
-          <div class="kicker"><span class="num mono">01</span><span data-t="v.label"></span></div>
+          <div class="kicker kicker-inv" data-t="v.label"></div>
           <h2 data-t="v.h2"></h2>
-          <p class="sec-p" data-t="v.p1"></p>
-          <div class="band" role="img" data-t-aria="v.band.aria">
-            <span class="seg free"></span><span class="seg part"></span><span class="seg claim"></span>
-          </div>
-          <div class="band-key"><span class="mono">0</span><span class="mono">12,480</span></div>
-          <div class="legend">
-            <div class="leg"><span class="sw free"></span><div>
-              <div class="t" data-t="v.free.t"></div>
-              <div class="n">11,204</div>
-              <div class="d" data-t="v.free.d"></div></div></div>
-            <div class="leg"><span class="sw part"></span><div>
-              <div class="t" data-t="v.part.t"></div>
-              <div class="n">1,062</div>
-              <div class="d" data-t="v.part.d"></div></div></div>
-            <div class="leg"><span class="sw claim"></span><div>
-              <div class="t" data-t="v.claim.t"></div>
-              <div class="n">214</div>
-              <div class="d" data-t="v.claim.d"></div></div></div>
-          </div>
-          <p class="sec-p" data-t="v.p2" style="margin-block-start:22px"></p>
         </div>
-        <figure class="shot">
-          <div class="shot-cap"><span class="idx">A</span><span class="txt" data-t="v.cap.t"></span></div>
+        <p class="v-intro" data-t="v.p1"></p>
+      </div>
+      <div class="band" role="img" data-t-aria="v.band.aria">
+        <span class="seg free"></span><span class="seg part"></span><span class="seg claim"></span>
+      </div>
+      <div class="band-key"><span class="mono">0</span><span class="mono">12,480</span></div>
+      <div class="v-body">
+        <div class="v-states">
+          <div class="st">
+            <span class="sw free"></span>
+            <div class="st-in">
+              <div class="st-top"><span class="t" data-t="v.free.t"></span><span class="n mono">11,204</span></div>
+              <div class="d" data-t="v.free.d"></div>
+            </div>
+          </div>
+          <div class="st">
+            <span class="sw part"></span>
+            <div class="st-in">
+              <div class="st-top"><span class="t" data-t="v.part.t"></span><span class="n mono">1,062</span></div>
+              <div class="d" data-t="v.part.d"></div>
+            </div>
+          </div>
+          <div class="st">
+            <span class="sw claim"></span>
+            <div class="st-in">
+              <div class="st-top"><span class="t" data-t="v.claim.t"></span><span class="n mono">214</span></div>
+              <div class="d" data-t="v.claim.d"></div>
+            </div>
+          </div>
+          <p class="v-foot" data-t="v.p2"></p>
+        </div>
+        <figure class="shot shot-inv">
+          <div class="shot-cap"><span class="idx mono">A</span><span class="txt" data-t="v.cap.t"></span></div>
           <img src="assets/screens/record.png" alt="" data-t-alt="v.cap.alt" width="724" height="677">
           <figcaption data-t="v.cap"></figcaption>
         </figure>
@@ -95,11 +125,46 @@
     </div>
   </section>
 
-  <section id="limits">
-    <div class="wrap">
-      <div class="kicker"><span class="num mono">02</span><span data-t="l.label"></span></div>
-      <h2 data-t="l.h2"></h2>
-      <p class="sec-p" data-t="l.p"></p>
+  <section class="download" id="download">
+    <div class="wrap dl-grid">
+      <div class="dl-copy">
+        <div class="kicker" data-t="d.label"></div>
+        <h2 class="dl-h2" data-t="d.h2"></h2>
+        <p class="dl-p" data-t="d.p"></p>
+        <div class="cta">
+          <a class="btn btn-primary btn-xl js-free" href="#" role="button"><svg aria-hidden="true"><use href="#i-dl"/></svg><span data-t="d.btn"></span></a>
+          <span class="chip mono">Apache-2.0</span>
+        </div>
+        <p class="cta-note" data-note-free data-t="d.note.build"></p>
+      </div>
+      <div class="dl-panel">
+        <h3 class="panel-h" data-t="d.win.h"></h3>
+        <div class="dl-row"><span class="k" data-t="d.alt.win.k"></span>
+          <a class="mono" id="trim-link" href="#">jx-forensics-windows-trimmed.zip</a>
+        </div>
+        <div class="dl-row"><span class="k" data-t="d.alt.split.k"></span>
+          <span class="links">
+            <a class="mono" id="split-0" href="#">part00</a>
+            <a class="mono" id="split-1" href="#">part01</a>
+            <a class="mono" id="split-2" href="#">part02</a>
+          </span>
+        </div>
+        <div class="dl-row"><span class="k" data-t="d.alt.cli.k"></span>
+          <a class="mono" id="cli-link" href="#">jx-forensics-cli-windows.zip</a>
+        </div>
+        <p class="panel-note" data-t="d.alt.foot"></p>
+        <p class="panel-note" data-t="d.alt.unsigned"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="limits-sec" id="limits">
+    <div class="wrap side">
+      <div class="side-head">
+        <div class="kicker" data-t="l.label"></div>
+        <h2 data-t="l.h2"></h2>
+        <p class="sec-p" data-t="l.p"></p>
+      </div>
       <div class="limits">
         <div class="row">
           <div class="t"><svg aria-hidden="true"><use href="#i-alert"/></svg><span data-t="l.1.t"></span></div>
@@ -117,129 +182,123 @@
     </div>
   </section>
 
-  <section id="screens">
+  <section class="screens-sec" id="screens">
     <div class="wrap">
-      <div class="kicker"><span class="num mono">03</span><span data-t="s.label"></span></div>
-      <h2 data-t="s.h2"></h2>
-      <div class="screens">
+      <div class="screens-head">
+        <div class="kicker" data-t="s.label"></div>
+        <h2 data-t="s.h2"></h2>
+      </div>
+
+      <div class="screen-row">
         <figure class="shot">
-          <div class="shot-cap"><span class="idx">01</span><span class="txt" data-t="s.1"></span></div>
+          <div class="shot-cap"><span class="idx mono">01</span><span class="txt" data-t="s.1.tag"></span></div>
           <img src="assets/screens/source.png" alt="" data-t-alt="s.1.alt" width="1600" height="1000">
         </figure>
+        <div class="screen-txt">
+          <div class="screen-idx mono">01</div>
+          <h3 data-t="s.1.t"></h3>
+          <p data-t="s.1.d"></p>
+        </div>
+      </div>
+
+      <div class="screen-row flip">
+        <div class="screen-txt">
+          <div class="screen-idx mono">02</div>
+          <h3 data-t="s.2.t"></h3>
+          <p data-t="s.2.d"></p>
+        </div>
         <figure class="shot">
-          <div class="shot-cap"><span class="idx">02</span><span class="txt" data-t="s.2"></span></div>
+          <div class="shot-cap"><span class="idx mono">02</span><span class="txt" data-t="s.2.tag"></span></div>
           <img src="assets/screens/results.png" alt="" data-t-alt="s.2.alt" width="1600" height="1000">
         </figure>
+      </div>
+
+      <div class="screen-row">
         <figure class="shot">
-          <div class="shot-cap"><span class="idx">03</span><span class="txt" data-t="s.3"></span></div>
+          <div class="shot-cap"><span class="idx mono">03</span><span class="txt" data-t="s.3.tag"></span></div>
           <img src="assets/screens/extraction.png" alt="" data-t-alt="s.3.alt" width="1600" height="1000">
         </figure>
+        <div class="screen-txt">
+          <div class="screen-idx mono">03</div>
+          <h3 data-t="s.3.t"></h3>
+          <p data-t="s.3.d"></p>
+        </div>
       </div>
-      <p class="small" data-t="s.note" style="margin-block-start:18px"></p>
+
+      <p class="small screens-note" data-t="s.note"></p>
     </div>
   </section>
 
-  <section id="download">
+  <section class="editions" id="editions">
     <div class="wrap">
-      <div class="kicker"><span class="num mono">04</span><span data-t="d.label"></span></div>
-      <h2 data-t="d.h2"></h2>
-      <p class="sec-p" data-t="d.p"></p>
-      <div class="cta">
-        <a class="btn btn-primary js-free" href="#" role="button"><svg aria-hidden="true"><use href="#i-dl"/></svg><span data-t="d.btn"></span></a>
-        <span class="mono small" style="font-size:12px">Apache-2.0</span>
+      <div class="ed-head">
+        <div class="kicker" data-t="e.label"></div>
+        <h2 data-t="e.h2"></h2>
       </div>
-      <p class="cta-note" data-note-free data-t="d.note.build"></p>
-      <div class="dl-alt">
-        <div class="lead" data-t="d.alt.lead"></div>
-        <div class="dl-row"><span class="k" data-t="d.alt.win.k"></span>
-          <a class="mono" id="trim-link" href="#">jx-forensics-windows-trimmed.zip</a>
+      <table class="cmp">
+        <caption class="sr" data-t="e.cmp.cap"></caption>
+        <thead>
+          <tr>
+            <th scope="col" class="feat-h" data-t="e.cmp.feat"></th>
+            <th scope="col"><span class="ct" data-t="e.free.t"></span><span class="csub" data-t="e.free.price"></span></th>
+            <th scope="col"><span class="ct" data-t="e.paid.t"></span><span class="cph"><span data-t="e.paid.ph"></span></span><span class="tag mono">PLACEHOLDER</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row" data-t="e.free.li1"></th><td class="y"><span class="mk">✓</span></td><td class="y"><span class="mk">✓</span></td></tr>
+          <tr><th scope="row" data-t="e.free.li2"></th><td class="y"><span class="mk">✓</span></td><td class="y"><span class="mk">✓</span></td></tr>
+          <tr><th scope="row" data-t="e.free.li3"></th><td class="y"><span class="mk">✓</span></td><td class="y"><span class="mk">✓</span></td></tr>
+          <tr><th scope="row" data-t="e.free.li4"></th><td class="y"><span class="mk">✓</span></td><td class="y"><span class="mk">✓</span></td></tr>
+          <tr><th scope="row" data-t="e.free.li5"></th><td class="y"><span class="mk">✓</span></td><td class="y"><span class="mk">✓</span></td></tr>
+          <tr><th scope="row" data-t="e.paid.li1"></th><td class="n">—</td><td><span class="bdg build" data-t="e.tag.build"></span></td></tr>
+          <tr><th scope="row" data-t="e.paid.li2"></th><td class="n">—</td><td><span class="bdg build" data-t="e.tag.build"></span></td></tr>
+          <tr><th scope="row" data-t="e.paid.li3"></th><td class="n">—</td><td><span class="bdg build" data-t="e.tag.build"></span></td></tr>
+          <tr><th scope="row" data-t="e.paid.li4"></th><td class="n">—</td><td><span class="bdg build" data-t="e.tag.build"></span></td></tr>
+          <tr><th scope="row" data-t="e.paid.li5"></th><td class="n">—</td><td class="y"><span class="mk">✓</span></td></tr>
+        </tbody>
+      </table>
+      <p class="note cmp-note" data-t="e.paid.note"></p>
+      <div class="ed-actions">
+        <div class="ed-act">
+          <a class="btn btn-primary js-free" href="#" role="button"><svg aria-hidden="true"><use href="#i-dl"/></svg><span data-t="e.btn.free"></span></a>
+          <p class="note" data-note-free data-t="d.note.build"></p>
         </div>
-        <div class="dl-row"><span class="k" data-t="d.alt.split.k"></span>
-          <span class="links">
-            <a class="mono" id="split-0" href="#">part00</a>
-            <a class="mono" id="split-1" href="#">part01</a>
-            <a class="mono" id="split-2" href="#">part02</a>
-          </span>
-        </div>
-        <div class="dl-row"><span class="k" data-t="d.alt.cli.k"></span>
-          <a class="mono" id="cli-link" href="#">jx-forensics-cli-windows.zip</a>
-        </div>
-        <div class="lead" data-t="d.alt.foot" style="margin-block:6px 0"></div>
-        <div class="lead" data-t="d.alt.unsigned" style="margin-block:4px 0"></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="editions">
-    <div class="wrap">
-      <div class="kicker"><span class="num mono">05</span><span data-t="e.label"></span></div>
-      <h2 data-t="e.h2"></h2>
-      <div class="editions">
-        <div class="ed">
-          <div class="hd"><span class="t" data-t="e.free.t"></span><span class="price" data-t="e.free.price"></span></div>
-          <div class="bd">
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.free.li1"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.free.li2"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.free.li3"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.free.li4"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.free.li5"></span></div>
-          </div>
-          <div class="ft">
-            <a class="btn btn-primary js-free" href="#" role="button"><span data-t="e.btn.free"></span></a>
-            <p class="note" data-note-free data-t="d.note.build"></p>
-          </div>
-        </div>
-        <div class="ed">
-          <div class="hd"><span class="t" data-t="e.paid.t"></span>
-            <span class="ph"><span data-t="e.paid.ph"></span><span class="tag">PLACEHOLDER</span></span></div>
-          <div class="bd">
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.paid.li1"></span><span class="bdg build" data-t="e.tag.build"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.paid.li2"></span><span class="bdg build" data-t="e.tag.build"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.paid.li3"></span><span class="bdg build" data-t="e.tag.build"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.paid.li4"></span><span class="bdg build" data-t="e.tag.build"></span></div>
-            <div class="li"><svg aria-hidden="true"><use href="#i-check"/></svg><span data-t="e.paid.li5"></span></div>
-            <p class="note" data-t="e.paid.note"></p>
-          </div>
-          <div class="ft">
-            <button class="btn btn-ghost" type="button" disabled><span data-t="e.btn.paid"></span></button>
-            <p class="note" data-t="e.note.paid"></p>
-          </div>
+        <div class="ed-act">
+          <button class="btn btn-ghost" type="button" disabled><span data-t="e.btn.paid"></span></button>
+          <p class="note" data-t="e.note.paid"></p>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="licence">
-    <div class="wrap">
-      <div class="kicker"><span class="num mono">06</span><span data-t="li.label"></span></div>
-      <h2 data-t="li.h2"></h2>
-      <div class="defs">
-        <div class="r"><div class="k" data-t="li.r1.k"></div><div class="v mono">0.9.3</div></div>
-        <div class="r"><div class="k" data-t="li.r2.k"></div><div class="v mono">2026-12-02</div></div>
-        <div class="r"><div class="k" data-t="li.r3.k"></div><div class="v" data-t="li.r3.v"></div></div>
-        <div class="r"><div class="k" data-t="li.r4.k"></div><div class="v mono">Windows · Linux · macOS</div></div>
-        <div class="r"><div class="k" data-t="li.r5.k"></div><div class="v" data-t="li.r5.v"></div></div>
-        <div class="r"><div class="k" data-t="li.r6.k"></div><div class="v" id="src-val"></div></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="dev">
-    <div class="wrap">
-      <div class="kicker"><span class="num mono">07</span><span data-t="dev.label"></span></div>
-      <div class="dev">
-        <div class="dev-top">
-          <span class="av" aria-hidden="true">IZ</span>
-          <div>
-            <div class="nm" data-t="dev.name"></div>
-            <div class="ara">(ARA Agent)</div>
-            <div class="rl" data-t="dev.role"></div>
-          </div>
+  <section class="closing">
+    <div class="wrap closing-grid">
+      <div class="lic-block" id="licence">
+        <div class="kicker" data-t="li.label"></div>
+        <h2 data-t="li.h2"></h2>
+        <div class="defs">
+          <div class="r"><div class="k" data-t="li.r1.k"></div><div class="v mono">0.9.3</div></div>
+          <div class="r"><div class="k" data-t="li.r2.k"></div><div class="v mono">2026-12-02</div></div>
+          <div class="r"><div class="k" data-t="li.r3.k"></div><div class="v" data-t="li.r3.v"></div></div>
+          <div class="r"><div class="k" data-t="li.r4.k"></div><div class="v mono">Windows · Linux · macOS</div></div>
+          <div class="r"><div class="k" data-t="li.r5.k"></div><div class="v" data-t="li.r5.v"></div></div>
+          <div class="r"><div class="k" data-t="li.r6.k"></div><div class="v" id="src-val"></div></div>
         </div>
-        <div>
-          <div class="handle"><span class="k" data-t="dev.fb"></span><span class="h">0xJacks</span></div>
-          <div class="handle"><span class="k" data-t="dev.gh"></span><span class="h">zeroxjacks</span></div>
-          <p class="small" data-t="dev.note" style="margin-block-start:10px"></p>
+      </div>
+      <div class="dev-block" id="dev">
+        <div class="kicker" data-t="dev.label"></div>
+        <div class="dev">
+          <div class="dev-top">
+            <span class="av" aria-hidden="true">IZ</span>
+            <div>
+              <div class="nm" data-t="dev.name"></div>
+              <div class="ara mono">(ARA Agent)</div>
+              <div class="rl" data-t="dev.role"></div>
+            </div>
+          </div>
+          <div class="handle"><span class="k" data-t="dev.fb"></span><span class="h mono">0xJacks</span></div>
+          <div class="handle"><span class="k" data-t="dev.gh"></span><span class="h mono">zeroxjacks</span></div>
+          <p class="small" data-t="dev.note"></p>
         </div>
       </div>
     </div>

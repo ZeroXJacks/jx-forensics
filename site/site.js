@@ -6,9 +6,9 @@
    Two link switches sit at the top, both deliberately explicit:
      REPO_URL  — the public repository. Feeds the free-download button and the
                  "source" row in the licence block.
-     REPO_LIVE — false until that repository resolves for an anonymous visitor.
-                 While it is false the button points at the Windows build that
-                 does exist, and the note says what the download is.
+     REPO_LIVE — the switch for where the free-download button points. True
+                 means the public repository; false means the Windows build
+                 below, with the note saying which one you got.
      WIN_*     — the Windows packages on Google Drive: the trimmed single-file
                  build, the three parts of the split build, and the CLI.
      FREE_ZIP_URL — the site's own archive, kept only as a last fallback. */
@@ -20,7 +20,7 @@ var WIN_SPLIT_URLS = [
   "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows.zip"
 ];
 var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-cli-windows.zip";
-var FREE_ZIP_URL = ""; /* the site is hosted now, so the archive fallback is gone */
+var FREE_ZIP_URL = ""; /* the site is hosted, so the archive fallback is gone */
 
 var STR = {
   ar: {
@@ -30,6 +30,7 @@ var STR = {
     "lang.group": "لغة الموقع",
     "nav.verdict": "الحكم", "nav.limits": "ما لا يفعله", "nav.screens": "الشاشات",
     "nav.download": "التحميل", "nav.dev": "المطوّر",
+    "nav.editions": "الإصدارات", "nav.cta": "تحميل",
 
     "hero.kicker": "استرداد من صور الأقراص",
     "hero.h1": "يستعيد الملفات المحذوفة من صورة قرص، ويقول قبل الاستخراج إن كانت بيانات الملف قد كُتب عليها.",
@@ -38,6 +39,7 @@ var STR = {
     "hero.cta.free.win": "تحميل الإصدار المجاني (Windows)",
     "hero.cta.paid": "الإصدار المدفوع",
     "hero.note": "بلا حساب وبلا مفتاح. العربية والإنجليزية في كل شاشة، وثلاثة ثيمات: فاتح، داكن، تباين عالٍ.",
+    "hero.cap": "شاشة النتائج من التطبيق. البيانات داخل الصور توضيحية (حالة 2026-0412).",
 
     "f.ver.k": "الإصدار", "f.plat.k": "المنصات", "f.eng.k": "المحرك", "f.ui.k": "الواجهة",
     "f.ui.v": "تجارية",
@@ -66,11 +68,14 @@ var STR = {
 
     "s.label": "الشاشات",
     "s.h2": "ثلاث شاشات، من المصدر إلى الاستخراج",
-    "s.1": "المصدر — الصورة تُفتح للقراءة فقط وتبقى كما هي.",
+    "s.1.t": "المصدر", "s.1.tag": "SOURCE",
+    "s.1.d": "الصورة تُفتح للقراءة فقط وتبقى كما هي، وتُعرض بياناتها الوصفية قبل أي خطوة.",
     "s.1.alt": "شاشة المصدر: فتح صورة قرص للقراءة فقط مع بياناتها الوصفية.",
-    "s.2": "النتائج — لكل سجل حكمه وموضعه، والحكم قبل الاختيار.",
+    "s.2.t": "النتائج", "s.2.tag": "RESULTS",
+    "s.2.d": "لكل سجل حكمه وموضعه في الصورة، والحكم يُقال قبل أن يُطلب منك الاختيار.",
     "s.2.alt": "شاشة النتائج: قائمة السجلات مع شريط الحكم ولوحة السجل.",
-    "s.3": "الاستخراج — ما خرج وما نقص، مسجّلًا في ملف manifest.",
+    "s.3.t": "الاستخراج", "s.3.tag": "EXTRACTION",
+    "s.3.d": "ما خرج وما نقص، مسجّلًا في ملف manifest.",
     "s.3.alt": "شاشة الاستخراج: سجل بالملفات المستخرجة والناقصة.",
     "s.note": "الصور من الواجهة نفسها بالعربية، ولكل شاشة نسخة إنجليزية. البيانات داخلها مثال توضيحي (قضية 2026-0412) وليست قضية حقيقية.",
 
@@ -82,6 +87,7 @@ var STR = {
     "d.note.repo": "من مستودع GitHub، بلا حساب. المصدر يحتاج أدوات بناء لتشغيله.",
     "d.note.build": "البناء غير موقّع، وسيعرض Windows تحذير SmartScreen عند أول تشغيل. المستودع على GitHub لم يُفتح للعامة بعد.",
     "d.note.disabled": "لا يوجد ملف للتنزيل بعد. الزر معطّل حتى يُنشر أول بناء.",
+    "d.win.h": "أو بناء جاهز لويندوز",
     "d.alt.lead": "أو نزّل بناءً جاهزًا لويندوز بدل استنساخ المستودع:",
     "d.alt.win.k": "النسخة المدمجة، ملف واحد",
     "d.alt.split.k": "الحزمة المنفصلة، ثلاثة أجزاء",
@@ -91,6 +97,8 @@ var STR = {
 
     "e.label": "الإصدارات",
     "e.h2": "إصداران، محرك واحد",
+    "e.cmp.feat": "الميزة",
+    "e.cmp.cap": "ما يشمله كل إصدار: ✓ متاح، — غير متاح، «قيد البناء» لم يُنجز بعد.",
     "e.free.t": "المجاني", "e.free.price": "بلا مقابل",
     "e.free.li1": "فحص MFT",
     "e.free.li2": "استرداد ملف واحد",
@@ -132,6 +140,7 @@ var STR = {
     "lang.group": "Site language",
     "nav.verdict": "Verdict", "nav.limits": "Limits", "nav.screens": "Screens",
     "nav.download": "Download", "nav.dev": "Developer",
+    "nav.editions": "Editions", "nav.cta": "Download",
 
     "hero.kicker": "Recovery from disk images",
     "hero.h1": "It recovers deleted files from a disk image, and says before extraction whether that file's data has already been overwritten.",
@@ -140,6 +149,7 @@ var STR = {
     "hero.cta.free.win": "Download the free edition for Windows",
     "hero.cta.paid": "Paid edition",
     "hero.note": "No account, no key. Arabic and English on every screen, with three themes: light, dark, high contrast.",
+    "hero.cap": "The results screen from the application. The data in the images is illustrative (case 2026-0412).",
 
     "f.ver.k": "Version", "f.plat.k": "Platforms", "f.eng.k": "Engine", "f.ui.k": "Interface",
     "f.ui.v": "Commercial",
@@ -168,11 +178,14 @@ var STR = {
 
     "s.label": "Screens",
     "s.h2": "Three screens, from source to extraction",
-    "s.1": "Source — the image opens read-only and stays as it is.",
+    "s.1.t": "Source", "s.1.tag": "SOURCE",
+    "s.1.d": "The image opens read-only and stays as it is, with its metadata shown before any other step.",
     "s.1.alt": "Source screen: a disk image opened read-only with its metadata.",
-    "s.2": "Results — every record carries its verdict and its position; the verdict comes before the choice.",
+    "s.2.t": "Results", "s.2.tag": "RESULTS",
+    "s.2.d": "Every record carries its verdict and its position in the image, and the verdict is stated before you are asked to choose.",
     "s.2.alt": "Results screen: the record list with the verdict band and the record panel.",
-    "s.3": "Extraction — what came out and what is missing, written into a manifest.",
+    "s.3.t": "Extraction", "s.3.tag": "EXTRACTION",
+    "s.3.d": "What came out and what is missing, written into a manifest.",
     "s.3.alt": "Extraction screen: a log of extracted and incomplete files.",
     "s.note": "The screens are the interface itself, shown in Arabic; every screen also ships in English. The data in them is illustrative (case 2026-0412), not a real case.",
 
@@ -184,6 +197,7 @@ var STR = {
     "d.note.repo": "From the GitHub repository, no account needed. The source needs a build toolchain to run.",
     "d.note.build": "The build is unsigned, so Windows shows a SmartScreen warning on first run. The GitHub repository is not public yet.",
     "d.note.disabled": "There is no file to download yet. The button stays disabled until a first build is published.",
+    "d.win.h": "Or a ready Windows build",
     "d.alt.lead": "Or download a ready Windows build instead of a checkout:",
     "d.alt.win.k": "Single-file build",
     "d.alt.split.k": "Split package, three parts",
@@ -193,6 +207,8 @@ var STR = {
 
     "e.label": "Editions",
     "e.h2": "Two editions, one engine",
+    "e.cmp.feat": "Feature",
+    "e.cmp.cap": "What each edition includes: ✓ included, — not included, \"in build\" means not finished yet.",
     "e.free.t": "Free", "e.free.price": "No charge",
     "e.free.li1": "MFT scan",
     "e.free.li2": "Single-file recovery",
@@ -215,7 +231,7 @@ var STR = {
     "li.h2": "What it runs on, and under which licence",
     "li.r1.k": "Version", "li.r2.k": "Build date",
     "li.r3.k": "Licence", "li.r3.v": "Engine Apache-2.0 · full interface commercial",
-    "li.r4.k": "Platforms", "li.r5.k": "Language", "li.r5.v": "العربية · English",
+    "li.r4.k": "Platforms", "li.r5.k": "Language", "li.r5.v": "English · العربية",
     "li.r6.k": "Source",
     "li.src.off": "The repository is not public yet.",
 
