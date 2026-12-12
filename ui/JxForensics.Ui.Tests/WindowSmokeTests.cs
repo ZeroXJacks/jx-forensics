@@ -1,64 +1,164 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using JxForensics.Ui;
 using JxForensics.Ui.Models;
 using JxForensics.Ui.Services;
+using JxForensics.Ui.Strings;
 using JxForensics.Ui.ViewModels;
 using Xunit;
 
-/// <summary>Stands in for the engine when no built CLI is available.</summary>
-public sealed class StubEngine : IScanEngine
-{
-    public Task<IReadOnlyList<ScanRecord>> ScanAsync(string imagePath, string? extractDirectory,
-        IProgress<string>? progress, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ScanRecord>>(new List<ScanRecord>
-        {
-            new() { MftRecord = 73, Name = "q3-report.pdf", Path = @"\Docs\Reports\q3-report.pdf", Size = 120000, Confidence = 1.0, Verdict = "clusters still free (content likely intact)" },
-            new() { MftRecord = 72, Name = "victim.bin", Path = @"\Media\victim.bin", Size = 800000, Confidence = 0.7, Verdict = "clusters reallocated (content overwritten)" },
-        });
-
-    public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(new LicenseStatus(false, "edition: free"));
-}
-
+/// <summary>
+/// Renders the real screens headlessly and writes one PNG per screen, theme and
+/// language. The data is the engine's own JSONL when the fixture paths are set,
+/// so what the images show is what the tool actually produced on the committed
+/// NTFS image rather than sample rows.
+/// </summary>
 public class WindowSmokeTests
 {
-    /// <summary>
-    /// Launches the real window and renders a frame. When JX_CLI points at a
-    /// built binary and JX_FIXTURE at an image, the table is filled by a real
-    /// scan through the CLI; otherwise a stub keeps the test independent of the
-    /// build order.
-    /// </summary>
-    [AvaloniaFact]
-    public async Task Window_loads_scans_and_renders()
-    {
-        var cli = Environment.GetEnvironmentVariable("JX_CLI");
-        var fixture = Environment.GetEnvironmentVariable("JX_FIXTURE");
+    private static string ScanJsonl =>
+        Environment.GetEnvironmentVariable("JX_JSONL") ?? "/tmp/fx.jsonl";
 
-        IScanEngine engine = new StubEngine();
-        string imagePath = "/evidence/disk.dd";
-        if (!string.IsNullOrEmpty(cli) && File.Exists(cli) &&
-            !string.IsNullOrEmpty(fixture) && File.Exists(fixture))
+    private static string ExtractJsonl =>
+        Environment.GetEnvironmentVariable("JX_EXTRACT_JSONL") ?? "/tmp/fx-extract.jsonl";
+
+    private static string VolumeJson =>
+        Environment.GetEnvironmentVariable("JX_VOLUME") ?? "/tmp/fx-volume.json";
+
+    private static string ShotsDir =>
+        Environment.GetEnvironmentVariable("JX_SHOTS") ?? "/tmp/shots";
+
+    private static ScanOutcome LoadOutcome(string scanPath, string volumePath)
+    {
+        VolumeInfo? volume = null;
+        if (File.Exists(volumePath))
         {
-            engine = new CliScanEngine(cli);
-            imagePath = fixture;
+            volume = JsonSerializer.Deserialize(File.ReadAllText(volumePath), AppJson.Default.VolumeInfo);
         }
 
-        var vm = new MainWindowViewModel(engine);
-        var window = new MainWindow { DataContext = vm };
+        var records = new List<ScanRecord>();
+        if (File.Exists(scanPath))
+        {
+            foreach (var line in File.ReadLines(scanPath))
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
+                var record = JsonSerializer.Deserialize(line, AppJson.Default.ScanRecord);
+                if (record is not null)
+                {
+                    records.Add(record);
+                }
+            }
+        }
+
+        return new ScanOutcome(volume, records);
+    }
+
+    private static MainWindowViewModel BuildViewModel()
+    {
+        var scan = LoadOutcome(ScanJsonl, VolumeJson);
+        var vm = new MainWindowViewModel(new NullEngine(scan));
+        vm.Source.ShowImage("/evidence/case-0412-laptop.dd");
+        vm.Extract.ShowDestination("/recovered/case-0412");
+        vm.Load(scan, "case-0412-laptop.dd");
+
+        if (File.Exists(ExtractJsonl))
+        {
+            var extracted = LoadOutcome(ExtractJsonl, VolumeJson);
+            foreach (var record in extracted.Records)
+            {
+                vm.Extract.ApplyRecord(record);
+            }
+        }
+
+        return vm;
+    }
+
+    [AvaloniaFact]
+    public async Task Every_screen_renders_from_the_engines_own_output()
+    {
+        Directory.CreateDirectory(ShotsDir);
+        var vm = BuildViewModel();
+        // With the engine's JSONL beside it the test renders real records; without
+        // it (a bare CI checkout) it still builds every screen, which is what
+        // catches XAML and binding breakage.
+        var hasFixture = File.Exists(ScanJsonl);
+
+        if (hasFixture)
+        {
+            Assert.NotEmpty(vm.Results.Rows);
+        }
+
+        var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
         window.Show();
+        await Task.Yield();
 
-        await vm.ScanAsync(imagePath);
-        Assert.NotEmpty(vm.Records);
+        var shots = new (string Name, Step Step, ThemeKind Theme, Lang Lang)[]
+        {
+            ("results-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
+            ("results-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
+            ("results-ar-hc", Step.Results, ThemeKind.HighContrast, Lang.Arabic),
+            ("source-ar-light", Step.Source, ThemeKind.Light, Lang.Arabic),
+            ("extract-ar-light", Step.Extract, ThemeKind.Light, Lang.Arabic),
+            ("about-ar-light", Step.About, ThemeKind.Light, Lang.Arabic),
+        };
 
-        var frame = window.CaptureRenderedFrame();
-        Assert.NotNull(frame);
-        // System temp, not /tmp: this test runs on Windows too.
-        frame!.Save(Path.Combine(Path.GetTempPath(), "ui-smoke.png"));
+        foreach (var shot in shots)
+        {
+            while (vm.Language != shot.Lang)
+            {
+                vm.ToggleLanguageCommand.Execute(null);
+            }
+
+            vm.SetTheme(shot.Theme);
+            vm.Step = shot.Step;
+            await Task.Yield();
+
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            frame!.Save(Path.Combine(ShotsDir, shot.Name + ".png"));
+        }
+    }
+
+    /// <summary>An engine that answers from files: the render test never scans.</summary>
+    private sealed class NullEngine : IScanEngine
+    {
+        private readonly ScanOutcome _scan;
+
+        public NullEngine(ScanOutcome scan) => _scan = scan;
+
+        public Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken) =>
+            Task.FromResult(_scan.Volume);
+
+        public Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken) =>
+            Task.FromResult(_scan);
+
+        public Task<ScanOutcome> ExtractAsync(
+            string imagePath,
+            string destination,
+            Action<ScanRecord> onRecord,
+            CancellationToken cancellationToken)
+        {
+            foreach (var record in _scan.Records)
+            {
+                onRecord(record);
+            }
+
+            return Task.FromResult(_scan);
+        }
+
+        public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenseStatus(false, "free"));
     }
 }

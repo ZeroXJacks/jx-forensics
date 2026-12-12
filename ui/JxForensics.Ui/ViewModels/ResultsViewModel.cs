@@ -47,6 +47,22 @@ public sealed class ResultsViewModel : ObservableObject
 
     public Loc Loc => _loc;
 
+    /// <summary>Which grid column the rail sits in: leading edge in either direction.</summary>
+    public int RailColumn { get; private set; }
+
+    public int SideColumn { get; private set; } = 2;
+
+    public void SetDirection(bool rightToLeft)
+    {
+        // Avalonia mirrors grid columns under a right-to-left flow direction, so
+        // the order stays as authored and the framework does the flipping.
+        _ = rightToLeft;
+        RailColumn = 0;
+        SideColumn = 2;
+        Raise(nameof(RailColumn));
+        Raise(nameof(SideColumn));
+    }
+
     public ObservableCollection<RecordRowViewModel> Rows { get; } = new();
 
     public ICommand ToggleFreeCommand { get; }
@@ -108,6 +124,15 @@ public sealed class ResultsViewModel : ObservableObject
     public double PartialFraction => Fraction(_partial);
 
     public double ClaimFraction => Fraction(_overwritten);
+
+    /// <summary>"Selected 1 of 6" in one string, so word order is the translator's, not the layout's.</summary>
+    public string SelectionText => string.Format(
+        CultureInfo.InvariantCulture,
+        "{0} {1} {2} {3}",
+        _loc.SbSelected,
+        _selected is null ? "0" : "1",
+        _loc.SbOf,
+        TotalText);
 
     public string VisibleText => Rows.Count.ToString("N0", CultureInfo.InvariantCulture);
 
@@ -197,7 +222,9 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(HasRecords));
         Raise(nameof(ImageExtentText));
         ApplyFilter();
-        Selected = Rows.FirstOrDefault();
+        // Open on the first record that actually has clusters, so the panel shows a
+        // real position and verdict instead of an empty directory record.
+        Selected = Rows.FirstOrDefault(r => r.HasRuns) ?? Rows.FirstOrDefault();
     }
 
     private double Fraction(int count) => _all.Count == 0 ? 0 : count / (double)_all.Count;

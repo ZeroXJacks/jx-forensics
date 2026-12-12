@@ -1,70 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:JxForensics.Ui.ViewModels"
         x:Class="JxForensics.Ui.MainWindow"
-        Title="{Binding Title}"
-        Width="1100" Height="720"
+        x:DataType="vm:MainWindowViewModel"
+        Title="JX Forensics"
+        Width="1440" Height="900"
+        MinWidth="1180" MinHeight="720"
+        FontFamily="Noto Sans Arabic"
         FlowDirection="{Binding Direction}"
-        Background="#14161A">
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20">
-
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-      <StackPanel Grid.Column="0" Spacing="2">
-        <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" Foreground="#F2F4F7" />
-        <TextBlock Text="{Binding Subtitle}" FontSize="13" Foreground="#98A2B3" />
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-        <Border Background="#1D2430" CornerRadius="6" Padding="10,4">
-          <TextBlock Text="{Binding Edition}" Foreground="#C8D0DC" FontSize="12" />
-        </Border>
-        <Button Content="{Binding LanguageLabel}" Command="{Binding ToggleLanguageCommand}" />
-      </StackPanel>
-    </Grid>
-
-    <Border Grid.Row="1" Background="#2A1D08" BorderBrush="#B7791F" BorderThickness="1"
-            CornerRadius="8" Padding="14,10" Margin="0,0,0,12">
-      <StackPanel Spacing="2">
-        <TextBlock Text="{Binding SafetyTitle}" Foreground="#F6C177" FontWeight="SemiBold" />
-        <TextBlock Text="{Binding SafetyDetail}" Foreground="#D9B37A" FontSize="12" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
-
-    <Grid Grid.Row="2" ColumnDefinitions="280,*">
-      <StackPanel Grid.Column="0" Spacing="10" Margin="0,0,16,0">
-        <Button Content="{Binding OpenLabel}" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch" />
-        <TextBlock Text="{Binding ImagePath}" Foreground="#98A2B3" FontSize="12" TextWrapping="Wrap" />
-        <Button Content="{Binding ScanLabel}" Command="{Binding ScanCommand}" HorizontalAlignment="Stretch" />
-        <Button Content="{Binding ExtractLabel}" Command="{Binding ExtractCommand}" HorizontalAlignment="Stretch" />
-        <TextBlock Text="{Binding Status}" Foreground="#C8D0DC" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" />
-        <TextBlock Text="{Binding Summary}" Foreground="#7F8EA3" FontSize="12" />
-      </StackPanel>
-
-      <Border Grid.Column="1" Background="#1A1D23" CornerRadius="8" Padding="0">
-        <Grid RowDefinitions="Auto,*">
-          <Grid Grid.Row="0" ColumnDefinitions="2*,3*,90,90,3*" ColumnSpacing="12" Margin="12,10">
-            <TextBlock Grid.Column="0" Text="{Binding ColumnName}" Foreground="#7F8EA3" FontSize="11" />
-            <TextBlock Grid.Column="1" Text="{Binding ColumnPath}" Foreground="#7F8EA3" FontSize="11" />
-            <TextBlock Grid.Column="2" Text="{Binding ColumnSize}" Foreground="#7F8EA3" FontSize="11" />
-            <TextBlock Grid.Column="3" Text="{Binding ColumnConfidence}" Foreground="#7F8EA3" FontSize="11" />
-            <TextBlock Grid.Column="4" Text="{Binding ColumnVerdict}" Foreground="#7F8EA3" FontSize="11" />
-          </Grid>
-          <ListBox Grid.Row="1" ItemsSource="{Binding Records}" Background="Transparent">
-            <ListBox.ItemTemplate>
-              <DataTemplate>
-                <Grid ColumnDefinitions="2*,3*,90,90,3*" ColumnSpacing="12" Margin="0,4">
-                  <TextBlock Grid.Column="0" Text="{Binding Name}" Foreground="#E4E7EC" />
-                  <TextBlock Grid.Column="1" Text="{Binding Path}" Foreground="#98A2B3"
-                             FlowDirection="LeftToRight" TextAlignment="Left" />
-                  <TextBlock Grid.Column="2" Text="{Binding SizeText}" Foreground="#C8D0DC"
-                             FlowDirection="LeftToRight" TextAlignment="Left" />
-                  <TextBlock Grid.Column="3" Text="{Binding ConfidenceText}" Foreground="#C8D0DC"
-                             FlowDirection="LeftToRight" TextAlignment="Left" />
-                  <TextBlock Grid.Column="4" Text="{Binding Verdict}" Foreground="#8FB3A6" TextWrapping="Wrap" />
-                </Grid>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-        </Grid>
-      </Border>
-    </Grid>
-  </Grid>
+        Background="{DynamicResource Bg0Brush}">
+  <ContentControl x:Name="Host" />
 </Window>

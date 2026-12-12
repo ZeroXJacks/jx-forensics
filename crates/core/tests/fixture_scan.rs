@@ -235,3 +235,48 @@ fn a_non_ntfs_image_is_refused() {
         "a non-NTFS image must be an error, not a guess"
     );
 }
+
+#[test]
+fn a_record_whose_clusters_were_taken_is_not_written_out() {
+    // The whole point of the verdict: when every cluster belongs to another
+    // file now, extraction must produce nothing rather than another file's
+    // bytes under the deleted file's name.
+    let (_guard, image) = materialise_image();
+    let out = std::env::temp_dir().join(format!("jx-forensics-taken-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+
+    let opts = ScanOptions {
+        extract_dir: Some(out.clone()),
+        ..Default::default()
+    };
+    let report = scan_image(&image, &opts).expect("scan with extraction succeeds");
+    let photo = report
+        .records
+        .iter()
+        .find(|r| r.name == "photo.jpg")
+        .expect("photo.jpg record is reported");
+
+    assert!(
+        photo.clusters_reallocated == photo.clusters_total,
+        "the fixture takes every cluster of photo.jpg: {}/{}",
+        photo.clusters_reallocated,
+        photo.clusters_total
+    );
+    assert!(
+        photo.extracted.is_none(),
+        "nothing is written for a fully overwritten record: {:?}",
+        photo.extracted
+    );
+    assert!(photo.sha256.is_none(), "and no hash is claimed for it");
+    assert!(
+        photo.notes.iter().any(|n| n.contains("not written")),
+        "the note says why: {:?}",
+        photo.notes
+    );
+    assert!(
+        !out.join(format!("{:05}_photo.jpg", photo.mft_record)).exists(),
+        "no file lands on disk for it"
+    );
+
+    let _ = std::fs::remove_dir_all(&out);
+}

@@ -52,6 +52,22 @@ public sealed class SourceViewModel : ObservableObject
 
     public Loc Loc => _loc;
 
+    /// <summary>Which grid column the rail sits in: leading edge in either direction.</summary>
+    public int RailColumn { get; private set; }
+
+    public int SideColumn { get; private set; } = 2;
+
+    public void SetDirection(bool rightToLeft)
+    {
+        // Avalonia mirrors grid columns under a right-to-left flow direction, so
+        // the order stays as authored and the framework does the flipping.
+        _ = rightToLeft;
+        RailColumn = 0;
+        SideColumn = 2;
+        Raise(nameof(RailColumn));
+        Raise(nameof(SideColumn));
+    }
+
     /// <summary>Set by the window: opens the platform file picker.</summary>
     public Func<Task<string?>>? PickImageAsync { get; set; }
 
@@ -78,6 +94,16 @@ public sealed class SourceViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>Apply volume facts that were read elsewhere, so the panel is not blank.</summary>
+    public void ApplyVolume(VolumeInfo? volume)
+    {
+        _volume = volume;
+        RaiseVolume();
+    }
+
+    /// <summary>Set the source without opening it, for the render test.</summary>
+    public void ShowImage(string path) => ImagePath = path;
 
     public string ImageName => string.IsNullOrEmpty(_imagePath)
         ? _loc.SrcTitle

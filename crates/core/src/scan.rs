@@ -8,7 +8,7 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 
 use crate::error::Result;
-use crate::mft::MftReader;
+use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::report::{RecordKind, RecoveryState, RecoveredRecord, RunDetail, VolumeInfo};
 use crate::Image;
@@ -175,16 +175,17 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         let mut extracted = None;
         if let Some(dir) = opts.extract_dir.as_ref() {
             if !rec.is_dir {
-                if let Some((bytes, note)) = extract(&mut reader, &rec)? {
+                let outcome = extract(&mut reader, &rec, bitmap.as_ref())?;
+                if let Some(note) = outcome.note {
+                    notes.push(note);
+                }
+                if let Some(bytes) = outcome.bytes {
                     sha256 = Some(hex::encode(Sha256::digest(&bytes)));
                     std::fs::create_dir_all(dir)?;
                     let safe = sanitize(&fn0.name);
                     let out = dir.join(format!("{:05}_{}", index, safe));
                     std::fs::write(&out, &bytes)?;
                     extracted = Some(out.display().to_string());
-                    if let Some(n) = note {
-                        notes.push(n);
-                    }
                 }
             }
         }
@@ -401,32 +402,121 @@ fn confidence(
     score.min(1.0)
 }
 
+/// What an extraction actually produced.
+///
+/// The bytes are `None` when nothing could honestly be written. A cluster that
+/// now belongs to another file is never read into the output: writing those
+/// bytes would hand the user another file's content under the deleted file's
+/// name, which is the one failure this tool exists to prevent.
+struct ExtractOutcome {
+    bytes: Option<Vec<u8>>,
+    note: Option<String>,
+}
+
 fn extract(
     reader: &mut MftReader<'_>,
     rec: &MftRecord,
-) -> Result<Option<(Vec<u8>, Option<String>)>> {
+    bitmap: Option<&ClusterBitmap>,
+) -> Result<ExtractOutcome> {
     let a = match rec.data() {
         Some(a) => a.clone(),
-        None => return Ok(None),
+        None => {
+            return Ok(ExtractOutcome {
+                bytes: None,
+                note: Some("no $DATA attribute left: nothing extracted".to_string()),
+            })
+        }
     };
     if !a.non_resident {
-        return Ok(Some((a.value.clone(), None)));
+        return Ok(ExtractOutcome {
+            bytes: Some(a.value.clone()),
+            note: None,
+        });
     }
+
     let n = if a.init_size > 0 {
         a.init_size
     } else {
         a.data_size
     };
     if n == 0 {
-        return Ok(Some((Vec::new(), None)));
+        return Ok(ExtractOutcome {
+            bytes: Some(Vec::new()),
+            note: None,
+        });
     }
-    let data = reader.read_vcn_runs(&a.runs, 0, n)?;
-    let note = if (data.len() as u64) < n {
-        Some(format!("short read: {} of {} bytes", data.len(), n))
+
+    let cluster_bytes = reader.boot.cluster_size as u64;
+    let mut out: Vec<u8> = Vec::new();
+    let mut kept = 0u64;
+    let mut taken = 0u64;
+
+    for run in &a.runs {
+        match run.lcn {
+            None => {
+                // a sparse run is a hole: zeros, exactly as the stream defines it
+                out.extend(std::iter::repeat(0u8).take((run.clusters * cluster_bytes) as usize));
+            }
+            Some(lcn) => {
+                // Walk the run and keep only the clusters that are still free, so
+                // a reused cluster is skipped instead of being read out.
+                let mut c = lcn;
+                let end = lcn + run.clusters as i64;
+                while c < end {
+                    let free = match bitmap {
+                        Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
+                        None => true,
+                    };
+                    if free {
+                        let start = c;
+                        while c < end {
+                            let still_free = match bitmap {
+                                Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
+                                None => true,
+                            };
+                            if !still_free {
+                                break;
+                            }
+                            c += 1;
+                        }
+                        let clusters = (c - start) as u64;
+                        let offset = start as u64 * cluster_bytes;
+                        let want = (clusters * cluster_bytes) as usize;
+                        let bytes = reader.image().read_at(offset, want)?;
+                        out.extend_from_slice(&bytes);
+                        kept += clusters;
+                    } else {
+                        taken += 1;
+                        c += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    if out.len() as u64 > n {
+        out.truncate(n as usize);
+    }
+
+    let note = if taken > 0 {
+        Some(format!(
+            "{taken} of {} clusters now belong to another file and were not written; {kept} written",
+            kept + taken
+        ))
+    } else if (out.len() as u64) < n {
+        Some(format!("short read: {} of {} bytes", out.len(), n))
     } else {
         None
     };
-    Ok(Some((data, note)))
+
+    Ok(ExtractOutcome {
+        bytes: if kept == 0 && taken > 0 {
+            None
+        } else {
+            Some(out)
+        },
+        note,
+    })
 }
 
 fn sanitize(name: &str) -> String {

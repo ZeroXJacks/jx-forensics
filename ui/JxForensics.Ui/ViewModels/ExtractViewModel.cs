@@ -62,6 +62,22 @@ public sealed class ExtractViewModel : ObservableObject
 
     public Loc Loc => _loc;
 
+    /// <summary>Which grid column the rail sits in: leading edge in either direction.</summary>
+    public int RailColumn { get; private set; }
+
+    public int SideColumn { get; private set; } = 2;
+
+    public void SetDirection(bool rightToLeft)
+    {
+        // Avalonia mirrors grid columns under a right-to-left flow direction, so
+        // the order stays as authored and the framework does the flipping.
+        _ = rightToLeft;
+        RailColumn = 0;
+        SideColumn = 2;
+        Raise(nameof(RailColumn));
+        Raise(nameof(SideColumn));
+    }
+
     public Func<Task<string?>>? PickDestinationAsync { get; set; }
 
     public ICommand PickCommand { get; }
@@ -86,6 +102,9 @@ public sealed class ExtractViewModel : ObservableObject
             }
         }
     }
+
+    /// <summary>Set the destination without a picker, for the render test.</summary>
+    public void ShowDestination(string path) => Destination = path;
 
     public bool HasDestination => !string.IsNullOrEmpty(_destination);
 
@@ -145,6 +164,9 @@ public sealed class ExtractViewModel : ObservableObject
     public string BytesText => CliScanEngine.FormatBytes(_bytes);
 
     public string TotalText => _total.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>A line that says whether anything has run yet, instead of a fixed hint.</summary>
+    public string LogHint => Log.Count == 0 ? _loc.ExtNothing : string.Empty;
 
     public string ProgressLine => string.Format(
         CultureInfo.InvariantCulture,
@@ -207,7 +229,7 @@ public sealed class ExtractViewModel : ObservableObject
         try
         {
             var outcome = await _engine
-                .ExtractAsync(_imagePath!, _destination!, OnRecord, _cancel.Token)
+                .ExtractAsync(_imagePath!, _destination!, ApplyRecord, _cancel.Token)
                 .ConfigureAwait(true);
             // The stream can miss the last records if the process exits quickly;
             // the JSONL file is the record of what happened, so it fills the rest.
@@ -215,7 +237,7 @@ public sealed class ExtractViewModel : ObservableObject
             {
                 if (Log.All(r => r.Name != record.Name || r.TargetPath != (record.Extracted ?? string.Empty)))
                 {
-                    OnRecord(record);
+                    ApplyRecord(record);
                 }
             }
 
@@ -237,10 +259,14 @@ public sealed class ExtractViewModel : ObservableObject
         }
     }
 
-    private void OnRecord(ScanRecord record)
+    /// <summary>Fold one finished record into the log and the counters.</summary>
+    public void ApplyRecord(ScanRecord record)
     {
         var hasOutput = !string.IsNullOrEmpty(record.Extracted);
         var nothing = record.Recovery is RecoveryState.Directory or RecoveryState.NoData;
+        // An overwritten record is skipped, not failed: the engine refused to write
+        // another file's bytes, which is the correct outcome, not an error.
+        var overwritten = record.Recovery == RecoveryState.Overwritten;
         var row = new LogRowViewModel
         {
             Name = string.IsNullOrEmpty(record.Name) ? _loc.CommonNone : record.Name,
@@ -251,9 +277,9 @@ public sealed class ExtractViewModel : ObservableObject
                 ? (record.Sha256 is null ? string.Empty : record.Sha256![..12])
                 : record.Verdict,
             IsOk = hasOutput,
-            IsFailed = !hasOutput && !nothing,
-            IsSkipped = nothing,
-            StateText = hasOutput ? _loc.ExtStOk : nothing ? _loc.ExtStSkip : _loc.ExtStFail,
+            IsFailed = !hasOutput && !nothing && !overwritten,
+            IsSkipped = nothing || overwritten,
+            StateText = hasOutput ? _loc.ExtStOk : nothing || overwritten ? _loc.ExtStSkip : _loc.ExtStFail,
         };
         Log.Insert(0, row);
         if (hasOutput)
@@ -261,7 +287,7 @@ public sealed class ExtractViewModel : ObservableObject
             _done++;
             _bytes += record.Size;
         }
-        else if (nothing)
+        else if (nothing || overwritten)
         {
             _skipped++;
         }
@@ -284,5 +310,6 @@ public sealed class ExtractViewModel : ObservableObject
         Raise(nameof(BytesText));
         Raise(nameof(TotalText));
         Raise(nameof(ProgressLine));
+        Raise(nameof(LogHint));
     }
 }

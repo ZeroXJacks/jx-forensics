@@ -92,7 +92,7 @@ public sealed class RecordRowViewModel
                 return _loc.CommonNone;
             }
 
-            var perCluster = _volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector);
+            var perCluster = (ulong)Math.Max(1, (int)(_volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector)));
             var sector = (ulong)lcn * perCluster;
             return "0x" + sector.ToString("X8", CultureInfo.InvariantCulture);
         }
@@ -107,7 +107,7 @@ public sealed class RecordRowViewModel
                 return 0;
             }
 
-            var perCluster = _volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector);
+            var perCluster = (ulong)Math.Max(1, (int)(_volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector)));
             ulong total = 0;
             foreach (var run in _record.Runs)
             {
@@ -146,7 +146,7 @@ public sealed class RecordRowViewModel
                 return _loc.CommonNone;
             }
 
-            var perCluster = _volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector);
+            var perCluster = (ulong)Math.Max(1, (int)(_volume.ClusterSize / Math.Max(1, (int)_volume.BytesPerSector)));
             ulong? first = null;
             ulong last = 0;
             foreach (var run in _record.Runs)
@@ -169,9 +169,12 @@ public sealed class RecordRowViewModel
     public string ExtentText =>
         $"{SizeText} · {Sectors.ToString("N0", CultureInfo.InvariantCulture)} {_loc.R2SectorsU}";
 
-    public string LayoutText => RunCount <= 1
-        ? _loc.R2Contig
-        : _loc.Format("r2.frag.n", RunCount.ToString("0", CultureInfo.InvariantCulture));
+    public string LayoutText => RunCount switch
+    {
+        0 => _loc.CommonNone,
+        1 => _loc.R2Contig,
+        _ => _loc.Format("r2.frag.n", RunCount.ToString("0", CultureInfo.InvariantCulture)),
+    };
 
     public string RecordText => "#" + _record.MftRecord.ToString("0", CultureInfo.InvariantCulture);
 

@@ -1,8 +1,10 @@
-using System.Threading.Tasks;
+using System;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
+using JxForensics.Ui.Services;
 using JxForensics.Ui.ViewModels;
+using JxForensics.Ui.Views;
 
 namespace JxForensics.Ui;
 
@@ -10,20 +12,18 @@ public partial class MainWindow : Window
 {
     public MainWindow()
     {
-        InitializeComponent();
-        DataContextChanged += (_, _) => WirePickers();
-        Opened += async (_, _) =>
+        AvaloniaXamlLoader.Load(this);
+        DataContextChanged += (_, _) => Wire();
+        Opened += (_, _) =>
         {
             if (DataContext is MainWindowViewModel vm)
             {
-                await vm.RefreshLicenseAsync();
+                ThemeService.Apply(vm.Theme);
             }
         };
     }
 
-    private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
-
-    private void WirePickers()
+    private void Wire()
     {
         if (DataContext is not MainWindowViewModel vm)
         {
@@ -38,10 +38,8 @@ public partial class MainWindow : Window
                 AllowMultiple = false,
                 FileTypeFilter = new[]
                 {
-                    new FilePickerFileType("Disk images")
-                    {
-                        Patterns = new[] { "*.dd", "*.img", "*.raw", "*.bin" },
-                    },
+                    new FilePickerFileType("Disk images") { Patterns = new[] { "*.dd", "*.img", "*.raw", "*.bin" } },
+                    new FilePickerFileType("All files") { Patterns = new[] { "*" } },
                 },
             });
             return files.Count > 0 ? files[0].TryGetLocalPath() : null;
@@ -56,5 +54,21 @@ public partial class MainWindow : Window
             });
             return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
         };
+
+        vm.LanguageChanged += (_, _) => ShowShell(vm);
+        ShowShell(vm);
+    }
+
+    /// <summary>
+    /// One shell instance per language: the interface re-labels itself by being
+    /// built again from the same view models, so nothing has to listen for a
+    /// language change deep inside a template.
+    /// </summary>
+    private void ShowShell(MainWindowViewModel vm)
+    {
+        if (this.FindControl<ContentControl>("Host") is { } host)
+        {
+            host.Content = new ShellView { DataContext = vm };
+        }
     }
 }

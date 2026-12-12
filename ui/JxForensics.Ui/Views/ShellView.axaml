@@ -27,7 +27,8 @@
             BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1" Padding="16,0">
       <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
 
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center"
+                    FlowDirection="LeftToRight">
           <Path Width="22" Height="17" Stretch="Uniform"
                 Stroke="{DynamicResource InkBrush}" StrokeThickness="1.5"
                 Data="M8.6,1.7 L8.6,11.9 A3.4,3.4 0 0 1 1.8,11.9 M14.6,1.7 L24,18.3 M24,1.7 L14.6,18.3" />
@@ -59,18 +60,44 @@
           <Border BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" CornerRadius="2"
                   Background="{DynamicResource Bg2Brush}" Height="26">
             <StackPanel Orientation="Horizontal">
-              <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
-                      Background="{Binding IsLight, Converter={StaticResource ActiveBg}}"
-                      Foreground="{Binding IsLight, Converter={StaticResource ActiveFg}}"
-                      Content="{Binding Loc.ThemeLight}" FontSize="11" />
-              <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
-                      Background="{Binding IsDark, Converter={StaticResource ActiveBg}}"
-                      Foreground="{Binding IsDark, Converter={StaticResource ActiveFg}}"
-                      Content="{Binding Loc.ThemeDark}" FontSize="11" />
-              <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
-                      Background="{Binding IsHighContrast, Converter={StaticResource ActiveBg}}"
-                      Foreground="{Binding IsHighContrast, Converter={StaticResource ActiveFg}}"
-                      Content="{Binding Loc.ThemeHc}" FontSize="11" />
+              <Panel>
+                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsLight}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
+                        Background="Transparent">
+                  <TextBlock Text="{Binding Loc.ThemeLight}" FontSize="11"
+                             Foreground="{DynamicResource AccentInkBrush}" IsVisible="{Binding IsLight}" />
+                </Button>
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeLight}" FontSize="11"
+                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsDark}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeLight}" FontSize="11"
+                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsHighContrast}" />
+              </Panel>
+              <Panel>
+                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsDark}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeDark}" FontSize="11"
+                        Foreground="{DynamicResource AccentInkBrush}" IsVisible="{Binding IsDark}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeDark}" FontSize="11"
+                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsLight}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeDark}" FontSize="11"
+                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsHighContrast}" />
+              </Panel>
+              <Panel>
+                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsHighContrast}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeHc}" FontSize="11"
+                        Foreground="{DynamicResource AccentInkBrush}" IsVisible="{Binding IsHighContrast}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeHc}" FontSize="11"
+                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsLight}" />
+                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
+                        Background="Transparent" Content="{Binding Loc.ThemeHc}" FontSize="11"
+                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsDark}" />
+              </Panel>
             </StackPanel>
           </Border>
 

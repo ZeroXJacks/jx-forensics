@@ -19,5 +19,5 @@ public sealed class AboutViewModel
 
     public string BuildDate => "2026-12-13";
 
-    public string DeveloperName => _loc.Language == Lang.Arabic ? "إبراهيم زين" : "Ibrahim Zein";
+    public string DeveloperName => Localization.Language == Lang.Arabic ? "إبراهيم زين" : "Ibrahim Zein";
 }

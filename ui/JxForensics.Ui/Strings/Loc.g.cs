@@ -242,6 +242,8 @@ public sealed class Loc
     public string SrcTitle => Localization.T("src.title");
     public string SrcWarnP => Localization.T("src.warn.p");
     public string SrcWarnT => Localization.T("src.warn.t");
+    public string StateDone => Localization.T("state.done");
+    public string StateScanning => Localization.T("state.scanning");
     public string ThemeDark => Localization.T("theme.dark");
     public string ThemeHc => Localization.T("theme.hc");
     public string ThemeLabel => Localization.T("theme.label");

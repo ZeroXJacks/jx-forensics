@@ -48,17 +48,3 @@ public static class Localization
         Changed?.Invoke(null, EventArgs.Empty);
     }
 }
-
-/// <summary>
-/// The binding surface for the table: <c>{Binding Loc[src.title]}</c>. Raises a
-/// change for every index when the language flips, so a live window re-labels
-/// itself instead of being rebuilt.
-/// </summary>
-public sealed class Loc : INotifyPropertyChanged
-{
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public string this[string key] => Localization.T(key);
-
-    public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
-}

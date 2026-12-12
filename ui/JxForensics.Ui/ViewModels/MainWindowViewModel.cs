@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using JxForensics.Ui.Services;
 using JxForensics.Ui.Strings;
@@ -52,6 +53,7 @@ public sealed class MainWindowViewModel : ObservableObject
         SetHighContrastCommand = new RelayCommand(() => SetTheme(ThemeKind.HighContrast));
         ToggleLanguageCommand = new RelayCommand(ToggleLanguage);
         Source.BuildMethods();
+        ApplyDirection();
     }
 
     public Loc Loc => _loc;
@@ -187,7 +189,27 @@ public sealed class MainWindowViewModel : ObservableObject
         Raise(nameof(LanguageLabel));
         Raise(nameof(CaseText));
         Source.BuildMethods();
+        ApplyDirection();
         LanguageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ApplyDirection()
+    {
+        var rtl = _language == Lang.Arabic;
+        Source.SetDirection(rtl);
+        Results.SetDirection(rtl);
+        Extract.SetDirection(rtl);
+    }
+
+    /// <summary>Load a finished scan into the three screens. Used by the app and by the render test.</summary>
+    public void Load(ScanOutcome outcome, string imageName)
+    {
+        ImageName = imageName;
+        Source.ApplyVolume(outcome.Volume);
+        Raise(nameof(CaseText));
+        Results.Load(outcome, imageName);
+        Extract.SetImage(Source.ImagePath);
+        Extract.SetPlan(outcome.Records);
     }
 
     private void OnScanCompleted(object? sender, ScanOutcome outcome)
