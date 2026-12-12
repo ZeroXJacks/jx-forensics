@@ -58,6 +58,7 @@ public class WindowSmokeTests
 
         var frame = window.CaptureRenderedFrame();
         Assert.NotNull(frame);
-        frame!.Save("/tmp/ui-smoke.png");
+        // System temp, not /tmp: this test runs on Windows too.
+        frame!.Save(Path.Combine(Path.GetTempPath(), "ui-smoke.png"));
     }
 }

@@ -29,9 +29,20 @@ fn materialise_image() -> (tempfile_path::TempPath, PathBuf) {
         .read_to_end(&mut bytes)
         .expect("fixture decompresses");
 
+    // One image per call: the tests in this file run in parallel threads of
+    // the same process, so a pid-only name makes them race over one file and
+    // delete it under each other.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let path = std::env::temp_dir().join(format!(
-        "jx-forensics-fixture-{}-{}.img",
+        "jx-forensics-fixture-{}-{}-{}-{}.img",
         std::process::id(),
+        serial,
+        stamp,
         bytes.len()
     ));
     std::fs::write(&path, &bytes).expect("temp image written");

@@ -21,7 +21,7 @@ dotnet test  ui/JxForensics.Ui.Tests/JxForensics.Ui.Tests.csproj -c Release --di
 ```
 
 The UI test is headless (Avalonia.Headless + Skia): it builds the window,
-scans through a stub engine and renders a frame to `/tmp/ui-smoke.png`. It
+scans through a stub engine and renders a frame to `ui-smoke.png` in the system temp directory. It
 catches XAML and binding breakage without a display. On Linux it needs
 `libfontconfig1`.
 
