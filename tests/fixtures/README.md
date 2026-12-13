@@ -3,16 +3,17 @@
 `jx-forensics-fixture.img.gz` is a 16 MB NTFS volume, gzip-compressed, with real
 deletions on it. `expected.jsonl` is the recorded scan result.
 
-Six images live here. The first four sections below cover the ones this
-repository's tests read; the last two are built for the paid component, which is
-not in this tree - nothing here reads them, and the note in their sections says
-so.
+Eight images live here. The sections below cover the ones this repository's
+tests read; two of them are built for the paid component, which is not in this
+tree - nothing here reads those two, and the note in their sections says so.
 
 | Image | Read by a test in this repository? |
 |---|---|
 | `jx-forensics-fixture.img.gz` | yes, `crates/core/tests/fixture_scan.rs` |
 | `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
 | `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
+| `jx-forensics-fat12.img.gz` | yes, `crates/core/tests/fat12_scan.rs` and `fat_probe.rs` |
+| `jx-forensics-fat16.img.gz` | yes, `crates/core/tests/fat16_scan.rs` and `fat_probe.rs` |
 | `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
 | `jx-forensics-chunk.img.gz` | yes, `crates/core/tests/chunk_extract.rs` |
 | `expected-stream.jsonl` | yes: `fixture_scan.rs` compares the whole stream byte for byte |
@@ -209,6 +210,52 @@ cluster, because FAT clears the chain on delete. That assumption is stated in
 every record's notes and it is wrong for a file that was fragmented before
 deletion; this image has no fragmented deleted file, so nothing here tests that
 case either way.
+
+# The FAT12 and FAT16 fixtures
+
+`jx-forensics-fat12.img.gz` is a 1.44 MB volume formatted by `mkfs.fat -F 12`
+and `jx-forensics-fat16.img.gz` is a 16 MB volume formatted by `mkfs.fat -F 16`
+(dosfstools 4.2, 512-byte clusters). They exist because the two widths are not
+FAT32 with a smaller table: the 12-bit slot packs two entries into three bytes,
+the root directory is a fixed region between the FATs and the data area instead
+of a cluster chain, and the width itself is decided by the cluster count.
+
+| Image | Geometry | Root directory |
+|---|---|---|
+| `jx-forensics-fat12.img.gz` | 2,847 clusters of 512 B | 224 entries in 14 sectors |
+| `jx-forensics-fat16.img.gz` | 32,481 clusters of 512 B | 512 entries in 32 sectors |
+
+Both carry the same scenario as the FAT32 image: `HELLO.TXT` (300 bytes),
+`DATA\BIG.BIN` (2,500), `DATA\SUB\NESTED.TXT` (700) and
+`holiday-photo-2026.jpg` (1,200, a long name rebuilt from its orphaned
+long-name entries) are deleted, `VICTIM.DAT` (900) is deleted and then a live
+`TAKER.BIN` takes its clusters, and `KEEP.TXT` stays live. Five deleted entries
+come back on each, four are written byte-exact against the manifests, and the
+taken one is reported overwritten with nothing written.
+
+## How they were made
+
+`tools/fixture/build-fat1216.sh` formats each volume and runs
+`tools/fixture/mkfat.py`, which does what the operating system does: allocate
+clusters in the FAT at that width, write the data, write the directory entry
+and the long-name entries, then delete by setting the first byte of every entry
+to 0xE5 and clearing the chain. The script reads the width back out of the boot
+sector and refuses to build if the volume is not the width it was asked for.
+
+`fsck.fat -n` is the independent check, and it reads the same boot sector from
+its own implementation. It reports no errors on either image.
+
+## What these images do not prove
+
+The contiguous assumption is the same as on FAT32 and is stated the same way in
+every record: neither image has a fragmented deleted file. Nothing here tests a
+FAT12 or FAT16 volume written by Windows, by a camera, or by anything other than
+`mkfs.fat`; the deleted-entry shapes are the ones dosfstools leaves.
+
+Nothing here tests the probe against a boot sector that lies about its own
+geometry. That is covered by the unit tests in `crates/core/src/fat.rs` and by
+`crates/core/tests/fat_probe.rs`, which build such sectors by hand rather than
+committing an image that is deliberately malformed.
 
 # The exFAT fixture
 

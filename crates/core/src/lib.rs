@@ -12,7 +12,7 @@
 pub mod error;
 pub mod ewf;
 pub mod exfat;
-pub mod fat32;
+pub mod fat;
 pub mod license_path;
 pub mod logfile;
 pub mod machine;

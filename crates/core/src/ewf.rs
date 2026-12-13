@@ -3,7 +3,7 @@
 //! An E01 is a container: a chain of sections describing a disk image, with the
 //! image's sectors stored in compressed chunks. This reader opens a single
 //! segment and presents the sectors as one flat byte stream, so everything above
-//! it - the NTFS and FAT32 decoders, the carver - works on an E01 exactly as it
+//! it - the filesystem decoders, the carver - works on an E01 exactly as it
 //! works on a raw `.dd`.
 //!
 //! What it reads: EWF version 1, one segment, zlib chunks (the format's default).

@@ -33,7 +33,7 @@ two are checked against each other on the same image.
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
 | `compressed` | boolean | true when the file's own stream is NTFS-compressed, so its bytes are not written |
 | `extract_refused` | string or null | why content was not extracted when it was not: `compressed: ...` or `encrypted: ...` |
-| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT32 directory entry) or `exfat` (an exFAT entry set) |
+| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT12, FAT16 or FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
 ## Verdict phrases
@@ -155,16 +155,21 @@ without a major version bump. The `type` field is named `type` in JSON even
 though the Rust struct field is `kind`, because `type` is what the first
 implementation emitted.
 
-## FAT32 records
+## FAT records (FAT12, FAT16, FAT32)
 
-The same object carries a FAT32 deleted entry, with these differences, all of
+The same object carries a FAT deleted entry, with these differences, all of
 them visible in the fields rather than implied:
 
-- `path_source` is `fat`;
+- `path_source` is `fat`, and `volume.filesystem` is `fat12`, `fat16` or
+  `fat32`. The width comes from the cluster count, by Microsoft's rule, not
+  from the advisory filesystem-type string in the boot sector;
+- the note codes carry the same width in their prefix (`fat12.`, `fat16.`,
+  `fat32.`), so a consumer that localizes by code does not have to look at the
+  volume to know which sentences apply;
 - `mft_record` holds the directory-entry index inside its directory, because
-  FAT32 has no record table and inventing one would be a fiction;
-- `sequence` is 0: FAT32 entries have no sequence number;
-- `resident` is false: FAT32 stores no content inside a directory entry;
+  FAT has no record table and inventing one would be a fiction;
+- `sequence` is 0: FAT entries have no sequence number;
+- `resident` is false: FAT stores no content inside a directory entry;
 - `created` and `modified` come from the entry's own date and time fields;
 - `notes` always carries the sentence that says the chain was taken as
   contiguous from the first cluster, because FAT clears the chain on delete and
@@ -205,6 +210,7 @@ Codes in this version, all lowercase with a dotted namespace:
 | `fat32.no_first_cluster` | the entry names no first cluster |
 | `fat32.no_size` | the entry records no size |
 | `fat32.chain_assumed_contiguous` | FAT cleared the chain on deletion, so the extent is an assumption |
+| `fat12.*`, `fat16.*` | the same four codes for the other two widths, so a consumer can tell a FAT12 record from a FAT32 one without reading `volume.filesystem` |
 
 A note from the paid stage is free text with no code, which is why the field is
 a list of positions rather than one code per record.

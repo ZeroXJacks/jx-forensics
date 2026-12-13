@@ -13,6 +13,9 @@ been reused, and extracts what is still there. It is not a finished product.
 - It does not recover overwritten data. When the clusters have been handed to
   another file, the tool says so instead of writing out another file's bytes.
 - No live-disk support in the first release. Images only: raw `.dd`/`.img`.
+- On any FAT width, a deleted file's clusters are read as contiguous from its
+  first cluster, because FAT clears the chain on delete. A file that was
+  fragmented before deletion can come back short, and every record says so.
 - Nothing is promised on an SSD with TRIM enabled. TRIM plus garbage
   collection can erase the data before an image is ever taken, and no software
   undoes that.
@@ -23,6 +26,7 @@ been reused, and extracts what is still there. It is not a finished product.
 |---|---|
 | `crates/core` (engine), NTFS | builds, 24 tests pass; on a 14-file deletion test it finds 12 records and writes 11 of them byte-exact, 1 partial, 2 lost to reused records |
 | `crates/core` (engine), FAT32 | 5 tests pass on a real 64 MB `mkfs.vfat` volume: 5 deleted entries found, 4 files written byte-exact, the fifth refused because a live file took its clusters |
+| `crates/core` (engine), FAT12 and FAT16 | 5 tests each on real `mkfs.fat` volumes (`fsck.fat -n` clean): a 1.44 MB floppy at 2,847 clusters for FAT12 and a 16 MB volume at 32,481 for FAT16. 5 deleted entries found on each, 4 files written byte-exact, the fifth refused because a live file took its clusters. The 12-bit slots and the fixed root directory region are read from the volume, not assumed |
 | `crates/core` (engine), exFAT | 5 tests pass on a real 64 MB `mkfs.exfat` volume (`fsck.exfat -n` clean): 4 deleted files found, 3 written byte-exact, the fourth refused because a live file took its clusters. Each record carries the limit on what was read: a contiguous stream's extent comes from the record, a fragmented one's is an assumption |
 | `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL; the paid capabilities are not in this tree |
 | `ui/` (Avalonia) | builds on Linux, 5 tests pass (headless render + extraction verification); lists every record with name, path, size, three timestamps and confidence, and saves through a destination picker whose result is re-hashed on disk |
@@ -32,7 +36,7 @@ been reused, and extracts what is still there. It is not a finished product.
 | `$LogFile` | read, not replayed: 6 tests on a fixture log written by `tools/fixture/mklogfile.py` (2 pages of records, an LSN range, both clients, three `$MFT` changes attributed to records 33, 34 and 35). No log written by Windows has been tested, and `tests/fixtures/README.md` says why |
 | E01 (Expert Witness) | read: 4 tests on a container built by `tools/fixture/mkewf.py` - the same records, hashes and states as the raw FAT32 image, geometry read from the volume section, a damaged chunk refused rather than read. Single segment, EWF v1, zlib chunks only: multi-segment sets, EWF v2 (`LVF`), LZ4 chunks and encrypted segments are refused with a reason |
 | VSS | not built |
-| FAT16, FAT12 | not built: the FAT32 decoder checks the geometry and refuses anything with fewer than 65,525 clusters rather than guessing |
+| FAT width | decided by the cluster count, as Microsoft defines it: under 4,085 clusters is FAT12, under 65,525 is FAT16, above is FAT32. A boot sector whose geometry and shape disagree is refused, not guessed at |
 | exFAT gaps | no directory-tree walk for a *fragmented* deleted directory (its chain is gone too), no `$ATTRIBUTE_LIST` equivalent, no carving of fragmented files. Deleted names beyond the first 15 characters are read from the remaining name entries when they are still there |
 
 The one thing this repository has that a design document does not: a scan of a
@@ -66,7 +70,7 @@ file (contract in `docs/jsonl-contract.md`):
 ## Layout
 
 ```
-crates/core      engine: NTFS ($MFT, $Bitmap, runlists), FAT32 and exFAT (directory entries), extraction
+crates/core      engine: NTFS ($MFT, $Bitmap, runlists), FAT12/FAT16/FAT32 and exFAT (directory entries), extraction
 crates/cli       `jx-forensics` binary
 ui/              Avalonia desktop app (source, results, extraction, about; Arabic RTL + English)
 tests/fixtures   real NTFS images with real deletions, and what each test expects
