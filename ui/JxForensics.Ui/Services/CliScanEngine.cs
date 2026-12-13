@@ -163,8 +163,85 @@ public sealed class CliScanEngine : IScanEngine
         }
     }
 
-    public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
-        Task.FromResult(new LicenseStatus(false, "free edition"));
+    /// <summary>
+    /// Ask the engine what the licence amounts to. This is the screen's only
+    /// source for it: a status invented here would be a second opinion that can
+    /// disagree with the binary the buyer actually runs.
+    /// </summary>
+    public async Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken)
+    {
+        var result = await RunAsync(new[] { "license-info", "--json" }, null, cancellationToken)
+            .ConfigureAwait(false);
+        return ParseLicenceReport(result.StdOut, result.StdErr);
+    }
+
+    /// <summary>
+    /// Read the engine's licence report. Every state the screen can draw comes
+    /// through here, so a state the engine adds later shows as "unknown" rather
+    /// than as a licence.
+    /// </summary>
+    public static LicenceInfo ParseLicenceReport(string? stdout, string? stderr)
+    {
+        if (string.IsNullOrWhiteSpace(stdout))
+        {
+            var why = string.IsNullOrWhiteSpace(stderr)
+                ? "the engine gave no answer"
+                : stderr.Trim();
+            return LicenceInfo.Unasked(why);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(stdout);
+            var root = document.RootElement;
+            var verifier = root.TryGetProperty("verifier", out var v) && v.ValueKind == JsonValueKind.True;
+            var stateText = root.TryGetProperty("state", out var s) ? s.GetString() ?? "" : "";
+            var state = stateText switch
+            {
+                "licensed" => LicenceState.Licensed,
+                "free" => LicenceState.Free,
+                "refused" => LicenceState.Refused,
+                _ => LicenceState.Unknown,
+            };
+            var features = new List<string>();
+            if (root.TryGetProperty("features", out var f) && f.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in f.EnumerateArray())
+                {
+                    var name = item.GetString();
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        features.Add(name);
+                    }
+                }
+            }
+
+            return new LicenceInfo(
+                verifier,
+                state,
+                Edition: ReadString(root, "edition"),
+                Terms: ReadString(root, "terms"),
+                Activated: ReadTime(root, "activated_at"),
+                Expires: ReadTime(root, "expires_at"),
+                Message: ReadString(root, "message"),
+                Features: features);
+        }
+        catch (JsonException)
+        {
+            return LicenceInfo.Unasked("the engine's licence report could not be read");
+        }
+    }
+
+    private static string ReadString(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? ""
+            : "";
+
+    private static DateTimeOffset? ReadTime(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt64(out var seconds)
+            ? DateTimeOffset.FromUnixTimeSeconds(seconds)
+            : null;
 
     public async Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken)
     {
@@ -200,30 +277,20 @@ public sealed class CliScanEngine : IScanEngine
         }
     }
 
-    public async Task<LicenseStatus> ImportLicenceAsync(
+    /// <summary>
+    /// Hand the file to the engine, which verifies it and only then writes it
+    /// where it looks on the next start. The app used to copy the file into its
+    /// own folder while the engine read a different one, so an import could
+    /// "succeed" and change nothing.
+    /// </summary>
+    public async Task<LicenceInfo> ImportLicenceAsync(
         string path,
         CancellationToken cancellationToken)
     {
-        // The file is copied where the engine reads it, then the engine verifies
-        // it: the copy is not evidence that the licence is valid.
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "JxForensics");
-        Directory.CreateDirectory(folder);
-        var target = Path.Combine(folder, "licence.license");
-        File.Copy(path, target, overwrite: true);
-
-        var result = await RunAsync(new[] { "license-info", "--json" }, null, cancellationToken)
+        var result = await RunAsync(
+                new[] { "license-install", path, "--json" }, null, cancellationToken)
             .ConfigureAwait(false);
-        if (result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StdOut))
-        {
-            return new LicenseStatus(true, result.StdOut);
-        }
-
-        // Nothing was granted. Put the folder back the way it was rather than
-        // leaving a file the engine will read on the next start.
-        File.Delete(target);
-        return new LicenseStatus(false, result.StdErr ?? "licence did not verify");
+        return ParseLicenceReport(result.StdOut, result.StdErr);
     }
 
     private static List<CarvedItem> ReadCarvedJsonl(string path)

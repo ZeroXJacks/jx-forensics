@@ -32,6 +32,31 @@
         </StackPanel>
       </Border>
 
+      <!-- A licence file was found and refused. The engine's own sentence, as it
+           wrote it: it names what failed and what to do next. -->
+      <Border IsVisible="{Binding ShowRefusal}" Background="{DynamicResource Bg1Brush}"
+              BorderBrush="{DynamicResource SpotBrush}" BorderThickness="1"
+              CornerRadius="3" Padding="16">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding Loc.LicRefused}" FontSize="15" LineHeight="24" FontWeight="SemiBold"
+                     Foreground="{DynamicResource SpotBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding RefusalText}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Ink2Brush}" />
+        </StackPanel>
+      </Border>
+
+      <!-- The engine could not be asked about the licence at all. -->
+      <Border IsVisible="{Binding ShowEngineUnknown}" Background="{DynamicResource Bg1Brush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+              CornerRadius="3" Padding="16">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding Loc.LicUnknown}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
+                     Foreground="{DynamicResource SpotBrush}" />
+          <TextBlock Text="{Binding EngineUnknownText}" FontSize="12" LineHeight="20" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Ink2Brush}" />
+        </StackPanel>
+      </Border>
+
       <!-- State A: no licence yet. This is day one. -->
       <Border IsVisible="{Binding ShowStateA}" Background="{DynamicResource Bg1Brush}"
               BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
@@ -72,8 +97,10 @@
           <TextBlock Text="{Binding Loc.LicThisLicensed}" FontSize="13" LineHeight="22"
                      Foreground="{DynamicResource SpotBrush}" />
           <TextBlock Text="{Binding ActivatedText}" FontSize="13" LineHeight="22"
-                     Foreground="{DynamicResource Ink2Brush}" />
+                     IsVisible="{Binding HasActivated}" Foreground="{DynamicResource Ink2Brush}" />
           <TextBlock Text="{Binding Loc.LicValidFor}" FontSize="13" LineHeight="22"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <TextBlock Text="{Binding ExpiresText}" FontSize="13" LineHeight="22"
                      Foreground="{DynamicResource Ink2Brush}" />
           <Button Classes="secondary" Content="{Binding Loc.LicImportDifferent}"
                   Command="{Binding ImportCommand}" IsVisible="{Binding CanImport}"

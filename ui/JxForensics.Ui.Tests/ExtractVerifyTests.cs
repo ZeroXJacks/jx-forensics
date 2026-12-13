@@ -31,14 +31,14 @@ public class ExtractVerifyTests
             Action<ScanRecord> onRecord,
             CancellationToken cancellationToken) => Task.FromResult(new ScanOutcome(null, Array.Empty<ScanRecord>(), null));
 
-        public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new LicenseStatus(false, string.Empty));
+        public Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
 
         public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
             Task.FromResult<MachineCodeInfo?>(null);
 
-        public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
-            Task.FromResult(new LicenseStatus(false, string.Empty));
+        public Task<LicenceInfo> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
     }
 
     private static (ExtractViewModel Vm, string Dir) Screen()

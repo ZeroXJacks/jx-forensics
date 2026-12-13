@@ -147,11 +147,14 @@ public sealed class Loc
     public string LicCopy => Localization.T("lic.copy");
     public string LicEditionCommercial => Localization.T("lic.edition.commercial");
     public string LicEditionPersonal => Localization.T("lic.edition.personal");
+    public string LicExpires => Localization.T("lic.expires");
     public string LicFacts => Localization.T("lic.facts");
     public string LicFreebuild => Localization.T("lic.freebuild");
     public string LicImport => Localization.T("lic.import");
     public string LicImportDifferent => Localization.T("lic.importDifferent");
     public string LicMachine => Localization.T("lic.machine");
+    public string LicNeverExpires => Localization.T("lic.neverExpires");
+    public string LicRefused => Localization.T("lic.refused");
     public string LicStateA => Localization.T("lic.stateA");
     public string LicStep1 => Localization.T("lic.step1");
     public string LicStep2 => Localization.T("lic.step2");
@@ -159,6 +162,7 @@ public sealed class Loc
     public string LicTermsPersonal => Localization.T("lic.terms.personal");
     public string LicThisLicensed => Localization.T("lic.thisLicensed");
     public string LicTitle => Localization.T("lic.title");
+    public string LicUnknown => Localization.T("lic.unknown");
     public string LicValidFor => Localization.T("lic.validFor");
     public string LicWeak => Localization.T("lic.weak");
     public string MCarve => Localization.T("m.carve");

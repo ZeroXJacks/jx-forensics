@@ -265,15 +265,15 @@ public class WindowSmokeTests
             return Task.FromResult(_scan);
         }
 
-        public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new LicenseStatus(false, "free"));
+        public Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
 
         public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
             Task.FromResult<MachineCodeInfo?>(
                 new MachineCodeInfo("UPRO1-01234567-89ABCDEF-01234567", 2, 4));
 
-        public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
-            Task.FromResult(new LicenseStatus(false, "free"));
+        public Task<LicenceInfo> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
     }
 
     /// <summary>
@@ -301,14 +301,14 @@ public class WindowSmokeTests
             CancellationToken cancellationToken) =>
             Task.FromResult(new ScanOutcome(null, Array.Empty<ScanRecord>(), null));
 
-        public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(new LicenseStatus(false, string.Empty));
+        public Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
 
         public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
             Task.FromResult(_code);
 
-        public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
-            Task.FromResult(new LicenseStatus(false, string.Empty));
+        public Task<LicenceInfo> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
     }
 
     /// <summary>

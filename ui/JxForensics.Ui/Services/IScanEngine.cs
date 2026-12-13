@@ -11,7 +11,51 @@ public sealed record ScanOutcome(
     IReadOnlyList<ScanRecord> Records,
     IReadOnlyList<CarvedItem>? Carved = null);
 
-public sealed record LicenseStatus(bool IsPro, string Text);
+/// <summary>What the engine says about the licence in hand.</summary>
+public enum LicenceState
+{
+    /// <summary>The engine could not be asked, or gave no answer to read.</summary>
+    Unknown,
+
+    /// <summary>No licence loaded. A paid build can import one; a free one cannot.</summary>
+    Free,
+
+    /// <summary>A licence verified for this computer.</summary>
+    Licensed,
+
+    /// <summary>A licence file was found and refused: edited, expired, or another machine's.</summary>
+    Refused,
+}
+
+/// <summary>
+/// The engine's account of the licence, drawn as it stands.
+///
+/// <paramref name="Verifier"/> and <paramref name="State"/> answer two different
+/// questions and the screen needs both: whether this executable can verify a
+/// licence at all, and what the licence in hand amounts to. A paid build with no
+/// licence is verifier: true, state: Free, which is what makes the import button
+/// live instead of leaving a paying buyer on a dead screen.
+/// </summary>
+public sealed record LicenceInfo(
+    bool Verifier,
+    LicenceState State,
+    string Edition = "",
+    string Terms = "",
+    DateTimeOffset? Activated = null,
+    DateTimeOffset? Expires = null,
+    string Message = "",
+    IReadOnlyList<string>? Features = null)
+{
+    public bool IsLicensed => State == LicenceState.Licensed;
+
+    public bool IsRefused => State == LicenceState.Refused;
+
+    public bool IsUnknown => State == LicenceState.Unknown;
+
+    /// <summary>The engine could not be asked at all.</summary>
+    public static LicenceInfo Unasked(string message) =>
+        new(false, LicenceState.Unknown, Message: message);
+}
 
 /// <summary>
 /// What the engine says about this computer's code: the code itself, and how
@@ -42,14 +86,17 @@ public interface IScanEngine
         Action<ScanRecord> onRecord,
         CancellationToken cancellationToken);
 
-    Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken);
+    /// <summary>What the engine reports about the licence, for the screen.</summary>
+    Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken);
 
     /// <summary>This computer's machine code, as the engine computes it.</summary>
     Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Store an imported licence file where the engine looks for it and verify
-    /// it there. A licence that does not verify is not a licence.
+    /// Ask the engine to install a licence file where it looks for it, and to say
+    /// what that file grants. The engine verifies first and writes second, so a
+    /// refused file leaves nothing behind and its refusal comes back as the
+    /// answer rather than as an exception.
     /// </summary>
-    Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken);
+    Task<LicenceInfo> ImportLicenceAsync(string path, CancellationToken cancellationToken);
 }

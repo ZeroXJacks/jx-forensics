@@ -16,6 +16,12 @@ NEW = {
     "r2.free": ("بيانات حرة", "data still free"),
     "r2.part": ("قطاعات مجزّأة", "sectors partly taken"),
     "r2.claim": ("مكتوب فوقها", "written over"),
+    "lic.refused": ("الملف اللي اخترته مش مقبول", "That licence file was not accepted"),
+    "lic.unknown": (
+        "مقدرناش نسأل المحرك عن حالة الترخيص.",
+        "The engine could not be asked about the licence."),
+    "lic.expires": ("بينتهي في: {0}", "Expires: {0}"),
+    "lic.neverExpires": ("بلا تاريخ انتهاء", "No expiry"),
     "m.usn": ("MFT + USN", "MFT + USN"),
     "rec.path.usn": ("المسار من سجل التغييرات", "Path from the change journal"),
     "rec.path.usn.d": (

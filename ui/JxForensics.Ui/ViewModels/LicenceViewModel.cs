@@ -30,11 +30,8 @@ public sealed class LicenceViewModel : ObservableObject
     private string _machineCode = string.Empty;
     private int _facts;
     private bool _codeFailed;
-    private bool _freeBuild = true;
     private bool _copied;
-    private bool _hasLicence;
-    private string _edition = "personal";
-    private string _activated = string.Empty;
+    private LicenceInfo _info = new(false, LicenceState.Unknown);
 
     public LicenceViewModel(IScanEngine engine, Loc loc)
     {
@@ -71,23 +68,57 @@ public sealed class LicenceViewModel : ObservableObject
     /// </summary>
     public bool WeakCode => _facts > 0 && _facts < 2;
 
-    public bool FreeBuild => _freeBuild;
+    /// <summary>This build carries a licence verifier, so a file can be imported.</summary>
+    public bool FreeBuild => !_info.Verifier && !_info.IsUnknown;
 
-    public bool CanImport => !_freeBuild;
+    /// <summary>
+    /// Import is offered whenever the build can verify a licence, not only when
+    /// one is already loaded. Gating it on "a licence is active" is what left a
+    /// paid buyer on a dead screen saying "free edition".
+    /// </summary>
+    public bool CanImport => _info.Verifier;
 
-    public bool ShowStateA => !_hasLicence;
+    public bool ShowStateA => !_info.IsLicensed;
 
-    public bool HasLicence => _hasLicence;
+    public bool HasLicence => _info.IsLicensed;
+
+    /// <summary>A licence file was found and refused. The engine's sentence is
+    /// shown as it wrote it: it names what failed and what to do next.</summary>
+    public bool ShowRefusal => _info.IsRefused && _info.Message.Length > 0;
+
+    public string RefusalText => _info.Message;
+
+    /// <summary>The engine could not be asked about the licence at all.</summary>
+    public bool ShowEngineUnknown => _info.IsUnknown;
+
+    public string EngineUnknownText => _info.Message;
 
     public string CopyLabel => _copied ? Localization.T("lic.copied") : Localization.T("lic.copy");
 
     public string EditionText =>
-        _edition == "commercial" ? Localization.T("lic.edition.commercial") : Localization.T("lic.edition.personal");
+        _info.Edition == "commercial"
+            ? Localization.T("lic.edition.commercial")
+            : Localization.T("lic.edition.personal");
 
-    public string TermsText =>
-        _edition == "commercial" ? Localization.T("lic.terms.commercial") : Localization.T("lic.terms.personal");
+    public string TermsText => _info.Terms.Length > 0
+        ? _info.Terms
+        : _info.Edition == "commercial"
+            ? Localization.T("lic.terms.commercial")
+            : Localization.T("lic.terms.personal");
 
-    public string ActivatedText => _loc.Format("lic.activated", _activated);
+    /// <summary>When the licence was issued, from the licence itself.</summary>
+    public string ActivatedText => _info.Activated is { } when
+        ? _loc.Format("lic.activated", FormatDate(when))
+        : string.Empty;
+
+    public bool HasActivated => _info.Activated is not null;
+
+    /// <summary>An expiry line, when the licence has one. Perpetual licences say
+    /// nothing rather than inventing a date.</summary>
+    public string ExpiresText => _info.Expires is { } when
+        ? _loc.Format("lic.expires", FormatDate(when))
+        : Localization.T("lic.neverExpires");
+
 
     public async Task LoadAsync()
     {
@@ -99,14 +130,8 @@ public sealed class LicenceViewModel : ObservableObject
             _facts = code.Components;
         }
 
-        var status = await _engine.LicenseStatusAsync(CancellationToken.None).ConfigureAwait(true);
-        _freeBuild = !status.IsPro;
-        Raise(nameof(MachineCode));
-        Raise(nameof(HasMachineCode));
-        Raise(nameof(CodeFailed));
-        Raise(nameof(WeakCode));
-        Raise(nameof(FreeBuild));
-        Raise(nameof(CanImport));
+        _info = await _engine.LicenseStatusAsync(CancellationToken.None).ConfigureAwait(true);
+        RaiseAll();
     }
 
     public void MarkCopied()
@@ -128,22 +153,32 @@ public sealed class LicenceViewModel : ObservableObject
             return;
         }
 
-        var status = await _engine.ImportLicenceAsync(picked, CancellationToken.None).ConfigureAwait(true);
-        if (!status.IsPro)
-        {
-            // The file did not verify, or this build cannot verify it. Either
-            // way the screen stays where it was; a licence that does not verify
-            // is not a licence.
-            return;
-        }
+        // The engine verifies and installs in one step, and answers with what the
+        // file amounts to. A refusal is an answer, not an exception: the screen
+        // shows the sentence the engine wrote instead of silently staying put.
+        _info = await _engine.ImportLicenceAsync(picked, CancellationToken.None).ConfigureAwait(true);
+        RaiseAll();
+    }
 
-        _hasLicence = true;
-        _activated = FormatDate(DateTimeOffset.Now);
+    private void RaiseAll()
+    {
+        Raise(nameof(MachineCode));
+        Raise(nameof(HasMachineCode));
+        Raise(nameof(CodeFailed));
+        Raise(nameof(WeakCode));
+        Raise(nameof(FreeBuild));
+        Raise(nameof(CanImport));
         Raise(nameof(ShowStateA));
         Raise(nameof(HasLicence));
+        Raise(nameof(ShowRefusal));
+        Raise(nameof(RefusalText));
+        Raise(nameof(ShowEngineUnknown));
+        Raise(nameof(EngineUnknownText));
         Raise(nameof(EditionText));
         Raise(nameof(TermsText));
         Raise(nameof(ActivatedText));
+        Raise(nameof(HasActivated));
+        Raise(nameof(ExpiresText));
     }
 
     /// <summary>Dates as the screen's contract writes them: 13 ديسمبر 2026.</summary>
