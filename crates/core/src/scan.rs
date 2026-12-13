@@ -126,6 +126,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         mft_runs: reader.mft_runs.len(),
         volume_serial: reader.boot.serial,
         clusters_allocated: bitmap.as_ref().map(|b| b.allocated_count()),
+        filesystem: "ntfs".to_string(),
     };
 
     // The paid stage reads the journal once, before the record loop: replaying

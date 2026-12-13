@@ -236,4 +236,8 @@ pub struct VolumeInfo {
     pub mft_runs: usize,
     pub volume_serial: u64,
     pub clusters_allocated: Option<u64>,
+    /// Which decoder read this volume: `ntfs` or `fat32`. The interface uses it
+    /// for wording, so a FAT32 directory entry is never called an MFT record.
+    #[serde(default)]
+    pub filesystem: String,
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Text.Json.Serialization;
 
 namespace JxForensics.Ui.Models;
@@ -26,6 +27,11 @@ public sealed class VolumeInfo
     [JsonPropertyName("volume_serial")] public ulong VolumeSerial { get; set; }
 
     [JsonPropertyName("clusters_allocated")] public ulong? ClustersAllocated { get; set; }
+
+    /// <summary>ntfs or fat32: which decoder read the volume.</summary>
+    [JsonPropertyName("filesystem")] public string Filesystem { get; set; } = "ntfs";
+
+    public bool IsFat => string.Equals(Filesystem, "fat32", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What the paid stage can do in this build, and why when it cannot.</summary>
     [JsonPropertyName("pro")] public ProStages? Pro { get; set; }

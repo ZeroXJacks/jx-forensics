@@ -13,9 +13,7 @@
         <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*">
           <TextBlock Grid.Column="0" Text="{Binding ScopeText}" Classes="mono" FontSize="10.5"
                      Foreground="{DynamicResource Ink2Brush}" />
-          <TextBlock Grid.Column="1" Text=" · NTFS · " Classes="mono" FontSize="10.5"
-                     Foreground="{DynamicResource Ink3Brush}" />
-          <TextBlock Grid.Column="2" Text="{Binding TotalText}" Classes="mono" FontSize="10.5"
+          <TextBlock Grid.Column="2" Text="{Binding TotalText}" Classes="mono" FontSize="10.5" Margin="8,0,4,0"
                      Foreground="{DynamicResource Ink2Brush}" />
           <TextBlock Grid.Column="3" Text="{Binding Loc.R2Records}" FontSize="10.5"
                      Foreground="{DynamicResource Ink3Brush}" />
@@ -347,7 +345,7 @@
                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
             </Grid>
             <Grid ColumnDefinitions="84,*" Height="24">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Record}" Classes="k" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="0" Text="{Binding SelectedRecordLabel}" Classes="k" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedRecord}" Classes="mono" FontSize="10.5"
                          VerticalAlignment="Center" />
             </Grid>
@@ -401,7 +399,7 @@
                     <TextBlock Grid.Column="1" Text="{Binding SelectedModified}" Classes="mono" FontSize="10"
                                VerticalAlignment="Center" HorizontalAlignment="Right" />
                   </Grid>
-                  <Grid ColumnDefinitions="*,Auto" Height="22">
+                  <Grid ColumnDefinitions="*,Auto" Height="22" IsVisible="{Binding SelectedHasMftChanged}">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.RecKMft}" Classes="k" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding SelectedMftChanged}" Classes="mono" FontSize="10"
                                VerticalAlignment="Center" HorizontalAlignment="Right" />

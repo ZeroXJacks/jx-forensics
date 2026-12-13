@@ -300,14 +300,29 @@ public sealed class SourceViewModel : ObservableObject
     public void BuildMethods()
     {
         Methods.Clear();
+        // Which method is available depends on the filesystem that was actually
+        // read: an MFT row on a FAT32 volume would be a claim about a table that
+        // does not exist there.
+        var fat = Volume?.IsFat ?? false;
         Methods.Add(new MethodRowViewModel
         {
-            Name = _loc.MMft,
-            Symbol = "$MFT",
-            Description = _loc.SrcMMftD,
+            Name = fat ? _loc.MFat : _loc.MMft,
+            Symbol = fat ? "FAT" : "$MFT",
+            Description = fat ? _loc.SrcMFatD : _loc.SrcMMftD,
             IsAvailable = true,
             StatusText = _loc.SrcMReady,
         });
+        if (fat)
+        {
+            Methods.Add(new MethodRowViewModel
+            {
+                Name = _loc.MMft,
+                Symbol = "$MFT",
+                Description = _loc.SrcMMftD,
+                IsAvailable = false,
+                StatusText = _loc.SrcMUnavailable,
+            });
+        }
         foreach (var (name, symbol, description) in new[]
                  {
                      (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD),

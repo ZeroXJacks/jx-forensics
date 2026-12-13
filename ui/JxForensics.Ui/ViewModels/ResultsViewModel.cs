@@ -233,7 +233,9 @@ public sealed class ResultsViewModel : ObservableObject
     /// table answered for everything.
     /// </summary>
     public string MethodSummaryText =>
-        Rows.Any(r => r.PathFromJournal) ? _loc.MUsn : _loc.MMft;
+        (_volume?.IsFat ?? false) ? _loc.MFat
+        : Rows.Any(r => r.PathFromJournal) ? _loc.MUsn
+        : _loc.MMft;
 
     // --- selected record, for the panel on the right -------------------------
 
@@ -277,6 +279,15 @@ public sealed class ResultsViewModel : ObservableObject
 
     public bool SelectedHasNotes => !string.IsNullOrEmpty(_selected?.NotesText);
 
+    /// <summary>"Record" for an MFT record, "Entry" for a FAT32 directory entry.</summary>
+    public string SelectedRecordLabel =>
+        (_selected?.PathFromFat ?? false) ? _loc.RecEntry : _loc.R2Rec;
+
+    /// <summary>The contiguous-extent assumption, shown only for a FAT32 record.</summary>
+    public string SelectedChainNote => _selected?.ChainNote ?? string.Empty;
+
+    public bool SelectedHasChainNote => !string.IsNullOrEmpty(_selected?.ChainNote);
+
     public string SelectedCreated => _selected?.CreatedText ?? _loc.CommonNone;
 
     public string SelectedModified => _selected?.ModifiedText ?? _loc.CommonNone;
@@ -284,6 +295,10 @@ public sealed class ResultsViewModel : ObservableObject
     public string SelectedMftChanged => _selected?.MftChangedText ?? _loc.CommonNone;
 
     public bool SelectedHasTimestamps => _selected?.HasTimestamps ?? false;
+
+    /// <summary>FAT32 entries have no record-change time, so the row is hidden.</summary>
+    public bool SelectedHasMftChanged =>
+        !string.IsNullOrEmpty(_selected?.Record.MftChanged);
 
     /// <summary>Alternate data streams of the selected record, if it has any.</summary>
     public IReadOnlyList<StreamRowViewModel> SelectedStreams =>
@@ -302,6 +317,9 @@ public sealed class ResultsViewModel : ObservableObject
     public IReadOnlyList<Controls.RunSpan> SelectedRuns => _selected?.Runs ?? Array.Empty<Controls.RunSpan>();
 
     public string SelectedAddress => _selected?.Address ?? _loc.CommonNone;
+
+    /// <summary>NTFS or FAT32, from the volume the engine reported.</summary>
+    public string FilesystemText => (_volume?.IsFat ?? false) ? _loc.MFat : "NTFS";
 
     public string ImageExtentText => _volume is null
         ? _loc.CommonNone
@@ -357,7 +375,7 @@ public sealed class ResultsViewModel : ObservableObject
 
         _scope = _volume is null
             ? imageName
-            : $"{imageName} · NTFS · {CliScanEngine.FormatBytes(_volume.ImageSize)}";
+            : $"{imageName} · {FilesystemText} · {CliScanEngine.FormatBytes(_volume.ImageSize)}";
         Raise(nameof(ScopeText));
         Raise(nameof(TotalText));
         Raise(nameof(FreeText));
@@ -434,10 +452,14 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(SelectedAction));
         Raise(nameof(SelectedNotes));
         Raise(nameof(SelectedHasNotes));
+        Raise(nameof(SelectedRecordLabel));
+        Raise(nameof(SelectedChainNote));
+        Raise(nameof(SelectedHasChainNote));
         Raise(nameof(SelectedCreated));
         Raise(nameof(SelectedModified));
         Raise(nameof(SelectedMftChanged));
         Raise(nameof(SelectedHasTimestamps));
+        Raise(nameof(SelectedHasMftChanged));
         Raise(nameof(SelectedStreams));
         Raise(nameof(SelectedHasStreams));
         Raise(nameof(SelectedHasRefused));

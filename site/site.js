@@ -37,6 +37,7 @@ var STR = {
     "hero.kicker": "استرداد من صور الأقراص",
     "hero.h1": "يستعيد الملفات المحذوفة من صورة قرص، ويقول قبل الاستخراج إن كانت بيانات الملف قد كُتب عليها.",
     "hero.p": "تُفتح الصورة للقراءة فقط، ويحمل كل سجل موضعه في الصورة، ويُعلن ما فُقد قبل أن يُطلب منك الاختيار.",
+    "hero.formats": "يقرأ صور NTFS و FAT32.",
     "hero.cta.free": "تحميل الإصدار المجاني",
     "hero.cta.free.win": "تحميل الإصدار المجاني (Windows)",
     "hero.cta.paid": "الإصدار المدفوع",
@@ -67,6 +68,8 @@ var STR = {
     "l.2.d": "الإصدار الأول يفتح صور أقراص فقط. القرص الذي يعمل عليه النظام لا يُلمس، والمصدر لا يكون وجهة في أي خطوة.",
     "l.3.t": "لا يَعِد بشيء على قرص SSD مع TRIM مفعّل",
     "l.3.d": "مع TRIM قد تُمسح القطاعات في القرص قبل أن تُقرأ، فلا يبقى ما يُسترد. لا ادّعاء بغير ذلك.",
+    "l.4.t": "على FAT32 المدى افتراض، لا سجل",
+    "l.4.d": "FAT يمسح سلسلة العناقيد عند الحذف، فيُقرأ الملف متتاليًا من أول عنقود. ملف كان متقطعًا قبل الحذف قد يرجع ناقصًا، وكل سجل يقول ذلك في ملاحظاته. exFAT وFAT16 غير مدعومين.",
 
     "s.label": "الشاشات",
     "s.h2": "ثلاث شاشات، من المصدر إلى الاستخراج",
@@ -151,6 +154,7 @@ var STR = {
     "hero.kicker": "Recovery from disk images",
     "hero.h1": "It recovers deleted files from a disk image, and says before extraction whether that file's data has already been overwritten.",
     "hero.p": "The image opens read-only. Every record carries its own position in the image, and what was lost is declared before you are asked to choose.",
+    "hero.formats": "It reads NTFS and FAT32 disk images.",
     "hero.cta.free": "Download the free edition",
     "hero.cta.free.win": "Download the free edition for Windows",
     "hero.cta.paid": "Paid edition",
@@ -181,6 +185,8 @@ var STR = {
     "l.2.d": "The first release opens disk images only. The disk the system runs from is never touched, and the source is never a destination at any step.",
     "l.3.t": "It promises nothing on an SSD with TRIM enabled",
     "l.3.d": "With TRIM on, the drive may erase those sectors before they are ever read, and nothing is left to recover. No claim beyond that.",
+    "l.4.t": "On FAT32 the extent is an assumption, not a record",
+    "l.4.d": "FAT clears the cluster chain on delete, so a deleted file is read as contiguous from its first cluster. A file that was fragmented before deletion can come back short, and every record says so in its notes. exFAT and FAT16 are not supported.",
 
     "s.label": "Screens",
     "s.h2": "Three screens, from source to extraction",

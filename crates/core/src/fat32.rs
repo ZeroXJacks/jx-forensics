@@ -459,6 +459,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         mft_runs: 0,
         volume_serial: boot.serial as u64,
         clusters_allocated: Some(live.len() as u64),
+        filesystem: "fat32".to_string(),
     };
 
     let mut records: Vec<RecoveredRecord> = Vec::new();
