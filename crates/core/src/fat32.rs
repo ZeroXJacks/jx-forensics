@@ -445,7 +445,9 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     let boot = reader.boot.clone();
     let live = reader.live_clusters()?;
     let cluster_bytes = boot.cluster_bytes();
-    let image_size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    // The size of the volume the engine sees: for an image inside an E01
+    // container that is the disk it holds, not the container file's size.
+    let image_size = reader.image.len();
 
     let volume = VolumeInfo {
         path: path.display().to_string(),

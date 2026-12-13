@@ -38,7 +38,7 @@ public partial class MainWindow : Window
                 AllowMultiple = false,
                 FileTypeFilter = new[]
                 {
-                    new FilePickerFileType("Disk images") { Patterns = new[] { "*.dd", "*.img", "*.raw", "*.bin" } },
+                    new FilePickerFileType("Disk images") { Patterns = new[] { "*.dd", "*.img", "*.raw", "*.bin", "*.e01", "*.E01" } },
                     new FilePickerFileType("All files") { Patterns = new[] { "*" } },
                 },
             });

@@ -10,6 +10,7 @@
 //! against each other on the same image.
 
 pub mod error;
+pub mod ewf;
 pub mod fat32;
 pub mod logfile;
 pub mod mft;
@@ -32,26 +33,42 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-/// A read-only raw disk image.
+/// A read-only disk image, raw or inside an E01 container.
 ///
 /// There is no write path in this type at all. That is the image-first rule
 /// expressed as an API: the recovery engine cannot modify the source even by
 /// accident.
 pub struct Image {
-    file: File,
+    source: Source,
     len: u64,
     path: PathBuf,
 }
 
+enum Source {
+    Raw(File),
+    Ewf(Box<ewf::Ewf>),
+}
+
 impl Image {
     pub fn open(path: &Path) -> Result<Self> {
+        // An E01 is a container, not a filesystem: unwrap it here so every
+        // decoder above this line sees the same flat byte stream.
+        if ewf::is_ewf(path)? {
+            let container = ewf::Ewf::open(path)?;
+            let len = container.len();
+            return Ok(Self {
+                source: Source::Ewf(Box::new(container)),
+                len,
+                path: path.to_path_buf(),
+            });
+        }
         let file = File::open(path).map_err(|e| Error::Open {
             path: path.display().to_string(),
             source: e,
         })?;
         let len = file.metadata()?.len();
         Ok(Self {
-            file,
+            source: Source::Raw(file),
             len,
             path: path.to_path_buf(),
         })
@@ -77,9 +94,14 @@ impl Image {
                 got: self.len.saturating_sub(offset) as usize,
             });
         }
-        self.file.seek(SeekFrom::Start(offset))?;
-        let mut buf = vec![0u8; len];
-        self.file.read_exact(&mut buf)?;
-        Ok(buf)
+        match &mut self.source {
+            Source::Raw(file) => {
+                file.seek(SeekFrom::Start(offset))?;
+                let mut buf = vec![0u8; len];
+                file.read_exact(&mut buf)?;
+                Ok(buf)
+            }
+            Source::Ewf(container) => container.read_at(offset, len),
+        }
     }
 }

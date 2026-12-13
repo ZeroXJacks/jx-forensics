@@ -68,7 +68,10 @@ MFT record cannot be overwritten without the record itself being reused.
   record number and byte offset it names. It does not replay the log, and
   nothing in this crate repairs a volume: replay is what makes a log
   authoritative for the volume's state, and that is its own project.
-- No VSS, no E01, no FAT.
+- No VSS.
+- No E01 beyond the one shape `crate::ewf` reads: a single segment, EWF version
+  1, zlib chunks. A split set, version 2 (`LVF`), LZ4 chunks or an encrypted
+  segment is refused with the reason, not partially read.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.
 - No licensing code. This is the free edition; the paid features and their

@@ -238,3 +238,31 @@ not contain - redo and undo arrays for several clients, the client restart and
 end-of-record entries, and LSNs that wrap - and the reader could still be wrong
 about any of them. The evidence that would settle it is a `$LogFile` taken from a
 Windows volume, which needs the same Windows machine the VSS work is waiting on.
+
+## `jx-forensics-fat32.e01`: the FAT32 volume in an Expert Witness container
+
+The committed FAT32 image, wrapped by `tools/fixture/mkewf.py` in a real EWF
+version 1 container: the `EVF` signature, section descriptors with Adler-32
+checksums, a `volume` section carrying the geometry, the image split into 2048
+compressed chunks of 64 sectors, a `table` section pointing at them, and a `done`
+section. 130,989 bytes for 64 MiB of volume.
+
+`crates/core/tests/ewf_scan.rs` scans this container and the raw image and
+compares what comes back record for record: the same five deleted entries, the
+same SHA-256 per record, the same states. It also checks the geometry the reader
+takes from the volume section, that a raw image is not mistaken for a container,
+and that a container with one damaged chunk fails loudly instead of being read as
+zeros.
+
+### What this image does not prove
+
+The container was written by this repository's own script. No tool here writes
+E01 otherwise: `ewfacquire` is not installed, and the point of the test is the
+reader, not the writer.
+
+A container written by EnCase, FTK Imager or `ewfacquire` carries section types
+and options this image does not: `header2`, `digest`, `hash`, `error2`, `data`
+and, for a split set, `next` with the segment numbering. The reader walks the
+section chain and only looks at the sections it needs, so it should survive those
+- but "should" is not a test, and none of them is in this image. The evidence
+that would settle it is an E01 produced by one of those tools.

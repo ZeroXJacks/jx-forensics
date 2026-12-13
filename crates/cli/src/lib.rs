@@ -37,7 +37,7 @@ pub struct Cli {
 enum Command {
     /// Scan an image for deleted MFT records.
     Scan {
-        /// Raw NTFS image (.dd/.img). Never written to.
+        /// Disk image: raw (.dd/.img/.raw) or a single-segment .E01. Never written to.
         image: PathBuf,
         /// Write the JSONL result stream here, or `-` for stdout.
         #[arg(long)]
@@ -73,7 +73,7 @@ enum Command {
     },
     /// Print what the image is, without scanning records.
     Info {
-        /// Raw NTFS image (.dd/.img). Never written to.
+        /// Disk image: raw (.dd/.img/.raw) or a single-segment .E01. Never written to.
         image: PathBuf,
         /// Print the volume facts as one JSON object instead of a table.
         #[arg(long)]
