@@ -84,13 +84,16 @@
             </StackPanel>
           </Border>
 
-          <Border Classes="segwrap" VerticalAlignment="Center" Margin="10,0,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="seg" Classes.on="{Binding IsArabic}" Content="العربي"
-                      Command="{Binding SetArabicCommand}" />
-              <Button Classes="seg" Classes.on="{Binding IsEnglish}" Content="English"
-                      Command="{Binding SetEnglishCommand}" />
-            </StackPanel>
+          <Border Classes="segwrap" VerticalAlignment="Center" Margin="10,0,0,0" Padding="2">
+            <ComboBox x:Name="LangPicker" MinWidth="118" VerticalAlignment="Center"
+                      ItemsSource="{Binding Languages}"
+                      SelectedItem="{Binding SelectedLanguage}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LanguageOption">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
           </Border>
         </StackPanel>
       </Grid>

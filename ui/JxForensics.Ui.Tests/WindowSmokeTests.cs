@@ -197,6 +197,47 @@ public class WindowSmokeTests
         }
     }
 
+    /// <summary>
+    /// Every language, on the two screens that carry the most text: the results
+    /// table with its headers and the licence screen with its cards. A missing
+    /// translation, a truncated header or a line running out of a card shows up
+    /// here rather than in front of a buyer.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Every_language_renders_the_results_and_the_licence_screen()
+    {
+        Directory.CreateDirectory(ShotsDir);
+
+        foreach (var lang in Localization.All)
+        {
+            var scan = LoadOutcome(ScanJsonl, VolumeJson);
+            var vm = new MainWindowViewModel(new NullEngine(scan));
+            vm.Load(scan, "case-0412-laptop.dd");
+            vm.SelectedLanguage = vm.Languages.First(o => o.Lang == lang);
+            vm.SetTheme(ThemeKind.Light);
+
+            var window = new MainWindow { DataContext = vm, Width = 1440, Height = 900 };
+            window.Show();
+            await Task.Yield();
+
+            var code = Localization.Code(lang);
+
+            vm.Step = Step.Results;
+            await Task.Delay(150);
+            var results = window.CaptureRenderedFrame();
+            Assert.NotNull(results);
+            results!.Save(Path.Combine(ShotsDir, $"lang-{code}-results.png"));
+
+            vm.Step = Step.Licence;
+            await Task.Delay(250);
+            var licence = window.CaptureRenderedFrame();
+            Assert.NotNull(licence);
+            licence!.Save(Path.Combine(ShotsDir, $"lang-{code}-licence.png"));
+
+            window.Close();
+        }
+    }
+
     /// <summary>An engine that answers from files: the render test never scans.</summary>
     private sealed class NullEngine : IScanEngine
     {

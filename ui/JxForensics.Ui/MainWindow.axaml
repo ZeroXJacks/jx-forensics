@@ -6,7 +6,7 @@
         Title="JX Forensics"
         Width="1440" Height="900"
         MinWidth="1180" MinHeight="720"
-        FontFamily="Noto Sans Arabic"
+        FontFamily="{Binding UiFontFamily}"
         FlowDirection="{Binding Direction}"
         Background="{DynamicResource Bg0Brush}">
   <ContentControl x:Name="Host" />

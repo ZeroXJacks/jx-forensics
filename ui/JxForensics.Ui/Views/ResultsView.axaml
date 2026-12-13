@@ -85,42 +85,42 @@
 
               <TextBlock Text="{Binding Loc.FStatus}" Classes="label" Margin="0,18,0,4" />
 
-              <Button Classes="quiet" Height="32" Padding="0" HorizontalContentAlignment="Stretch"
+              <Button Classes="quiet" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
                       Command="{Binding ToggleFreeCommand}">
                 <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10">
                   <Border Grid.Column="0" Classes="cbx" VerticalAlignment="Center">
                     <Border Background="{DynamicResource AccentBrush}" CornerRadius="1" Margin="2.5"
                             IsVisible="{Binding ShowFree}" />
                   </Border>
-                  <TextBlock Grid.Column="1" Text="{Binding Loc.R2Free}" FontSize="12.5"
+                  <TextBlock Grid.Column="1" Text="{Binding Loc.R2Free}" FontSize="12.5" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Text="{Binding FreeText}" Classes="data-s"
                              VerticalAlignment="Center" />
                 </Grid>
               </Button>
 
-              <Button Classes="quiet" Height="32" Padding="0" HorizontalContentAlignment="Stretch"
+              <Button Classes="quiet" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
                       Command="{Binding TogglePartialCommand}">
                 <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10">
                   <Border Grid.Column="0" Classes="cbx" VerticalAlignment="Center">
                     <Border Background="{DynamicResource AccentBrush}" CornerRadius="1" Margin="2.5"
                             IsVisible="{Binding ShowPartial}" />
                   </Border>
-                  <TextBlock Grid.Column="1" Text="{Binding Loc.R2Part}" FontSize="12.5"
+                  <TextBlock Grid.Column="1" Text="{Binding Loc.R2Part}" FontSize="12.5" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Text="{Binding PartialText}" Classes="data-s"
                              VerticalAlignment="Center" />
                 </Grid>
               </Button>
 
-              <Button Classes="quiet" Height="32" Padding="0" HorizontalContentAlignment="Stretch"
+              <Button Classes="quiet" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
                       Command="{Binding ToggleOverwrittenCommand}">
                 <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10">
                   <Border Grid.Column="0" Classes="cbx" VerticalAlignment="Center">
                     <Border Background="{DynamicResource AccentBrush}" CornerRadius="1" Margin="2.5"
                             IsVisible="{Binding ShowOverwritten}" />
                   </Border>
-                  <TextBlock Grid.Column="1" Text="{Binding Loc.R2Claim}" FontSize="12.5"
+                  <TextBlock Grid.Column="1" Text="{Binding Loc.R2Claim}" FontSize="12.5" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Text="{Binding ClaimText}" Classes="data-s"
                              VerticalAlignment="Center" />
@@ -332,34 +332,34 @@
           </StackPanel>
 
           <StackPanel Grid.Row="2" Margin="16,0,16,8" Spacing="0" IsVisible="{Binding ShowRecordPanel}">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="26">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Sectors}" Classes="label" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Sectors}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedSectorRange}" Classes="mono" FontSize="11"
-                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                         VerticalAlignment="Center" TextWrapping="Wrap"
                          HorizontalAlignment="Left" />
             </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="26">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Extent}" Classes="label" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Extent}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedExtent}" FontSize="11.5"
                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" HorizontalAlignment="Left" />
             </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="26">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Layout}" Classes="label" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Layout}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedLayout}" FontSize="11.5"
                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
                          HorizontalAlignment="Left" />
             </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="26">
-              <TextBlock Grid.Column="0" Text="{Binding SelectedRecordLabel}" Classes="label" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
+              <TextBlock Grid.Column="0" Text="{Binding SelectedRecordLabel}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedRecord}" Classes="mono" FontSize="11"
                          VerticalAlignment="Center" HorizontalAlignment="Left" />
             </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" Height="26">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Owner}" Classes="label" VerticalAlignment="Center" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Owner}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Text="{Binding SelectedOwner}" FontSize="11.5"
                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
-                         HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" />
+                         HorizontalAlignment="Left" TextWrapping="Wrap" />
             </Grid>
           </StackPanel>
 

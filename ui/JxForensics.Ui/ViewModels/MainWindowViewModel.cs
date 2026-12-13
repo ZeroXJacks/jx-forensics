@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using JxForensics.Ui.Services;
@@ -32,7 +34,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private Loc _loc = new();
     private Step _step = Step.Source;
     private ThemeKind _theme = ThemeKind.Light;
-    private Lang _language = Lang.Arabic;
+    private Lang _language = Localization.FromCode(UiSettings.Load().Language);
+    private LanguageOption? _selectedLanguage;
     private string _imageName = string.Empty;
 
     public MainWindowViewModel(IScanEngine? engine = null)
@@ -66,9 +69,14 @@ public sealed class MainWindowViewModel : ObservableObject
         SetLightCommand = new RelayCommand(() => SetTheme(ThemeKind.Light));
         SetDarkCommand = new RelayCommand(() => SetTheme(ThemeKind.Dark));
         SetHighContrastCommand = new RelayCommand(() => SetTheme(ThemeKind.HighContrast));
+        // The picker's own instances, kept so the ComboBox's selected item is
+        // the same object it was given.
+        Languages = Localization.All
+            .Select(l => new LanguageOption(l, Localization.NativeName(l)))
+            .ToList();
+        _selectedLanguage = Languages.First(o => o.Lang == _language);
+        Localization.Set(_language);
         ToggleLanguageCommand = new RelayCommand(ToggleLanguage);
-        SetArabicCommand = new RelayCommand(() => SetLanguage(Lang.Arabic));
-        SetEnglishCommand = new RelayCommand(() => SetLanguage(Lang.English));
         Source.BuildMethods();
         ApplyDirection();
     }
@@ -111,9 +119,24 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public ICommand ToggleLanguageCommand { get; }
 
-    public ICommand SetArabicCommand { get; }
+    /// <summary>The picker's options: each language in its own name.</summary>
+    public IReadOnlyList<LanguageOption> Languages { get; }
 
-    public ICommand SetEnglishCommand { get; }
+    public LanguageOption? SelectedLanguage
+    {
+        get => _selectedLanguage;
+        set
+        {
+            if (value is not null && value.Lang != _language)
+            {
+                SetLanguage(value.Lang);
+            }
+        }
+    }
+
+    /// <summary>The face this language needs. Inter has no Chinese, so Chinese
+    /// asks for a system CJK face; Arabic keeps the face it shipped with.</summary>
+    public string UiFontFamily => Localization.FontFamily(_language);
 
     public Step Step
     {
@@ -193,7 +216,7 @@ public sealed class MainWindowViewModel : ObservableObject
     public Avalonia.Media.FlowDirection Direction =>
         _language == Lang.Arabic ? Avalonia.Media.FlowDirection.RightToLeft : Avalonia.Media.FlowDirection.LeftToRight;
 
-    public string LanguageLabel => _language == Lang.Arabic ? "English" : "العربية";
+    public string LanguageLabel => Localization.NativeName(_language);
 
     public void SetTheme(ThemeKind theme)
     {
@@ -231,6 +254,11 @@ public sealed class MainWindowViewModel : ObservableObject
         Raise(nameof(IsEnglish));
         Raise(nameof(Direction));
         Raise(nameof(LanguageLabel));
+        _selectedLanguage = Languages.FirstOrDefault(o => o.Lang == lang);
+        Raise(nameof(SelectedLanguage));
+        Raise(nameof(UiFontFamily));
+        // The choice outlives the process: next start reads it back.
+        new UiSettings { Language = Localization.Code(lang) }.Save();
         Raise(nameof(CaseText));
         Source.BuildMethods();
         ApplyDirection();
@@ -266,3 +294,6 @@ public sealed class MainWindowViewModel : ObservableObject
         Step = Step.Results;
     }
 }
+
+/// <summary>One row of the language picker.</summary>
+public sealed record LanguageOption(Lang Lang, string Name);

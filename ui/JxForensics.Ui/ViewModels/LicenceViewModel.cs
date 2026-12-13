@@ -150,5 +150,5 @@ public sealed class LicenceViewModel : ObservableObject
     public static string FormatDate(DateTimeOffset when) =>
         Localization.Language == Lang.Arabic
             ? $"{when.Day} {ArabicMonths[when.Month - 1]} {when.Year}"
-            : when.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+            : when.ToString("d MMM yyyy", Localization.Culture(Localization.Language));
 }
