@@ -1,13 +1,14 @@
 //! The scan: find deleted records, rebuild their paths, judge their clusters,
 //! extract what can be extracted.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::logfile::replay::{AppliedChange, ReplayMode, ReplayOutcome, ReplaySummary};
 use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::pro::{JournalResolver, ProStage, ProStatus};
@@ -45,6 +46,10 @@ pub struct ScanOptions {
     pub pro: Option<Arc<dyn ProStage>>,
     /// What to report about the paid stage, with the reason when it is absent.
     pub pro_status: ProStatus,
+    /// Apply the volume's `$LogFile` before the scan, in memory, in this
+    /// direction. `None` means the log is only reported, not applied, which is
+    /// what every scan did before replay existed.
+    pub replay: Option<ReplayMode>,
 }
 
 impl std::fmt::Debug for ScanOptions {
@@ -57,6 +62,7 @@ impl std::fmt::Debug for ScanOptions {
             .field("stream_records", &self.stream_records)
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
+            .field("replay", &self.replay)
             .finish()
     }
 }
@@ -75,6 +81,10 @@ pub struct ScanReport {
     pub pro: ProStatus,
     /// What the volume's `$LogFile` held, when it was read.
     pub logfile: Option<crate::logfile::LogFileSummary>,
+    /// What a `$LogFile` replay did, when one was asked for. A refused replay
+    /// never reaches a report: the scan fails instead, because a report that
+    /// looks replayed but is not is worse than no report.
+    pub logreplay: Option<ReplaySummary>,
 }
 
 impl ScanReport {
@@ -125,6 +135,28 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     let mut reader = MftReader::open(&mut img)?;
     let bitmap = reader.load_bitmap()?;
 
+    // A replay runs before the record loop, so every later read of a record
+    // sees the bytes the log says it should have. A refused replay is an
+    // error: the caller asked for the log to be applied, and a scan that
+    // quietly ran without it would read as a replay that found nothing.
+    let mut replay_summary: Option<ReplaySummary> = None;
+    let mut replay_evidence: Option<(ReplayMode, BTreeMap<u32, AppliedChange>)> = None;
+    if let Some(mode) = opts.replay {
+        match crate::logfile::replay::run(&mut reader, mode, 64 * 1024 * 1024)? {
+            ReplayOutcome::Applied(replay) => {
+                replay_evidence = Some((mode, replay.evidence.clone()));
+                reader.set_overlay(replay.view.clone());
+                replay_summary = Some(replay.summary);
+            }
+            ReplayOutcome::Refused(replay) => {
+                return Err(Error::Other(format!(
+                    "the $LogFile replay refused: {}",
+                    replay.summary.refused.unwrap_or_default()
+                )));
+            }
+        }
+    }
+
     let volume = VolumeInfo {
         path: path.display().to_string(),
         image_size: reader.image().len(),
@@ -165,6 +197,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 &probe,
                 bitmap.as_ref(),
                 resolver.as_deref(),
+                replay_evidence.as_ref(),
                 index,
             )? {
                 order.push((rec.path.clone(), rec.mft_record));
@@ -180,6 +213,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             opts,
             bitmap.as_ref(),
             resolver.as_deref(),
+            replay_evidence.as_ref(),
             index,
         )?
         else {
@@ -207,6 +241,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carve: None,
         pro: opts.pro_status.clone(),
         logfile: None,
+        logreplay: replay_summary,
     };
     // The metadata log is read after the records: it is evidence about changes
     // to records this scan has already reported, not a source of new ones.
@@ -239,6 +274,7 @@ fn build_record(
     opts: &ScanOptions,
     bitmap: Option<&ClusterBitmap>,
     resolver: Option<&dyn JournalResolver>,
+    replay: Option<&(ReplayMode, BTreeMap<u32, AppliedChange>)>,
     index: u32,
 ) -> Result<Option<RecoveredRecord>> {
     if index < FIRST_USER_RECORD && !opts.include_metadata {
@@ -248,7 +284,12 @@ fn build_record(
         Some(r) => r,
         None => return Ok(None),
     };
-    if rec.torn || rec.in_use || rec.filenames.is_empty() {
+    // A record the log changed is reported even when it reads as in use on the
+    // volume: the undo direction puts a deallocated record back the way it was,
+    // and that restored record is exactly what a deletion left behind.
+    let replay_here = replay
+        .and_then(|(mode, evidence)| evidence.get(&index).map(|change| (*mode, change.clone())));
+    if rec.torn || rec.filenames.is_empty() || (rec.in_use && replay_here.is_none()) {
         return Ok(None);
     }
     let fn0 = match rec.primary_name() {
@@ -518,6 +559,11 @@ fn build_record(
         streams,
         compressed,
         extract_refused,
+        replay: replay_here.map(|(mode, change)| crate::report::ReplayEvidence {
+            mode: mode.as_str().to_string(),
+            lsn: change.lsn,
+            operation: change.operation,
+        }),
     }))
 }
 /// Rebuild a record's path from parent references.
