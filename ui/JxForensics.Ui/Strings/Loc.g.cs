@@ -142,6 +142,7 @@ public sealed class Loc
     public string KState => Localization.T("k.state");
     public string LangLabel => Localization.T("lang.label");
     public string MCarve => Localization.T("m.carve");
+    public string MExfat => Localization.T("m.exfat");
     public string MFat => Localization.T("m.fat");
     public string MMft => Localization.T("m.mft");
     public string MTrinity => Localization.T("m.trinity");
@@ -270,6 +271,7 @@ public sealed class Loc
     public string SrcKSerial => Localization.T("src.k.serial");
     public string SrcKSize => Localization.T("src.k.size");
     public string SrcMCarveD => Localization.T("src.m.carve.d");
+    public string SrcMExfatD => Localization.T("src.m.exfat.d");
     public string SrcMFatD => Localization.T("src.m.fat.d");
     public string SrcMMftD => Localization.T("src.m.mft.d");
     public string SrcMReady => Localization.T("src.m.ready");

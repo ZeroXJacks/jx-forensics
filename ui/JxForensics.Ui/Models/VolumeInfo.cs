@@ -28,10 +28,19 @@ public sealed class VolumeInfo
 
     [JsonPropertyName("clusters_allocated")] public ulong? ClustersAllocated { get; set; }
 
-    /// <summary>ntfs or fat32: which decoder read the volume.</summary>
+    /// <summary>ntfs, fat32 or exfat: which decoder read the volume.</summary>
     [JsonPropertyName("filesystem")] public string Filesystem { get; set; } = "ntfs";
 
     public bool IsFat => string.Equals(Filesystem, "fat32", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsExfat => string.Equals(Filesystem, "exfat", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// A filesystem whose deleted files are directory entries rather than table
+    /// records: FAT32 and exFAT. The panel wording follows this, so an exFAT
+    /// entry is never called an MFT record.
+    /// </summary>
+    public bool IsEntrySet => IsFat || IsExfat;
 
     /// <summary>What the paid stage can do in this build, and why when it cannot.</summary>
     [JsonPropertyName("pro")] public ProStages? Pro { get; set; }

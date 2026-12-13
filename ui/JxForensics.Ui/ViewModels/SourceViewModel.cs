@@ -304,15 +304,16 @@ public sealed class SourceViewModel : ObservableObject
         // read: an MFT row on a FAT32 volume would be a claim about a table that
         // does not exist there.
         var fat = Volume?.IsFat ?? false;
+        var exfat = Volume?.IsExfat ?? false;
         Methods.Add(new MethodRowViewModel
         {
-            Name = fat ? _loc.MFat : _loc.MMft,
-            Symbol = fat ? "FAT" : "$MFT",
-            Description = fat ? _loc.SrcMFatD : _loc.SrcMMftD,
+            Name = fat ? _loc.MFat : exfat ? _loc.MExfat : _loc.MMft,
+            Symbol = fat ? "FAT" : exfat ? "exFAT" : "$MFT",
+            Description = fat ? _loc.SrcMFatD : exfat ? _loc.SrcMExfatD : _loc.SrcMMftD,
             IsAvailable = true,
             StatusText = _loc.SrcMReady,
         });
-        if (fat)
+        if (fat || exfat)
         {
             Methods.Add(new MethodRowViewModel
             {

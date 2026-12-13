@@ -52,6 +52,13 @@ NEW = {
     "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
     "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
     "m.fat": ("FAT32", "FAT32"),
+    "m.exfat": ("exFAT", "exFAT"),
+    "src.m.exfat.d": (
+        "مُدخلات المجلد المحذوفة في exFAT. السجل نفسه يقول إن كان الملف متتاليًا؛ "
+        "ولو كان مجزّأً فالمدى افتراض مكتوب، لا سجل.",
+        "Deleted exFAT entry sets. The record itself says whether the file was one "
+        "contiguous extent; for a fragmented file the extent is a stated assumption, "
+        "not a record."),
     "rec.entry": ("المُدخل", "Entry"),
     "src.m.fat.d": ("مُدخلات المجلد المحذوفة في FAT32، والاسم الطويل يُعاد بناؤه من بقايا الحذف.", "Deleted FAT32 directory entries; the long name is rebuilt from what the deletion left behind."),
     "rec.fat.chain": ("السلسلة في FAT مُسحت عند الحذف، فالمدى مأخوذ متتاليًا من أول عنقود. هذا افتراض مكتوب، لا سجل.", "The chain was cleared in FAT on delete, so the extent is taken as contiguous from the first cluster. That is a stated assumption, not a record."),

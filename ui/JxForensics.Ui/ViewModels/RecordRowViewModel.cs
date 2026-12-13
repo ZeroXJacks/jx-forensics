@@ -43,11 +43,22 @@ public sealed class RecordRowViewModel
     /// change journal says so, because that is a different claim from one the
     /// table could make on its own.
     /// </summary>
-    public string MethodText => PathFromFat ? _loc.MFat : PathFromJournal ? _loc.MUsn : _loc.MMft;
+    public string MethodText =>
+        PathFromFat ? _loc.MFat
+        : PathFromExfat ? _loc.MExfat
+        : PathFromJournal ? _loc.MUsn
+        : _loc.MMft;
 
     /// <summary>A FAT32 entry, so the panel says "entry" and not "MFT record".</summary>
     public bool PathFromFat =>
         string.Equals(_record.PathSource, "fat", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>An exFAT entry set, for the same reason.</summary>
+    public bool PathFromExfat =>
+        string.Equals(_record.PathSource, "exfat", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Either directory-entry filesystem.</summary>
+    public bool PathFromEntrySet => PathFromFat || PathFromExfat;
 
     /// <summary>The contiguous-extent sentence, for a FAT32 record only.</summary>
     public string ChainNote => PathFromFat ? _loc.RecFatChain : string.Empty;

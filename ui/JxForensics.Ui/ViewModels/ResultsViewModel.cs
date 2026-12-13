@@ -234,6 +234,7 @@ public sealed class ResultsViewModel : ObservableObject
     /// </summary>
     public string MethodSummaryText =>
         (_volume?.IsFat ?? false) ? _loc.MFat
+        : (_volume?.IsExfat ?? false) ? _loc.MExfat
         : Rows.Any(r => r.PathFromJournal) ? _loc.MUsn
         : _loc.MMft;
 
@@ -279,11 +280,17 @@ public sealed class ResultsViewModel : ObservableObject
 
     public bool SelectedHasNotes => !string.IsNullOrEmpty(_selected?.NotesText);
 
-    /// <summary>"Record" for an MFT record, "Entry" for a FAT32 directory entry.</summary>
+    /// <summary>
+    /// "Record" for an MFT record, "Entry" for a FAT32 or exFAT directory entry.
+    /// </summary>
     public string SelectedRecordLabel =>
-        (_selected?.PathFromFat ?? false) ? _loc.RecEntry : _loc.R2Rec;
+        (_selected?.PathFromEntrySet ?? false) ? _loc.RecEntry : _loc.R2Rec;
 
-    /// <summary>The contiguous-extent assumption, shown only for a FAT32 record.</summary>
+    /// <summary>
+    /// The contiguous-extent assumption, shown only for a FAT32 record: an exFAT
+    /// record carries its own sentence in its notes, because the record says
+    /// whether the stream was contiguous or fragmented.
+    /// </summary>
     public string SelectedChainNote => _selected?.ChainNote ?? string.Empty;
 
     public bool SelectedHasChainNote => !string.IsNullOrEmpty(_selected?.ChainNote);
@@ -319,7 +326,10 @@ public sealed class ResultsViewModel : ObservableObject
     public string SelectedAddress => _selected?.Address ?? _loc.CommonNone;
 
     /// <summary>NTFS or FAT32, from the volume the engine reported.</summary>
-    public string FilesystemText => (_volume?.IsFat ?? false) ? _loc.MFat : "NTFS";
+    public string FilesystemText =>
+        (_volume?.IsFat ?? false) ? _loc.MFat
+        : (_volume?.IsExfat ?? false) ? _loc.MExfat
+        : "NTFS";
 
     public string ImageExtentText => _volume is null
         ? _loc.CommonNone
