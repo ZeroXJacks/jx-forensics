@@ -177,6 +177,7 @@ NEW = {
     "lic.step2": ("سيصلك ملف ترخيص. استورده من هنا.", "You will get a licence file back. Import it here."),
     "lic.import": ("استيراد ملف ترخيص…", "Import licence file…"),
     "lic.freebuild": ("النسخة المجانية: لا يوجد تحقق من الترخيص فيها، فالاستيراد غير متاح.", "Free edition: there is no licence verification in it, so import is not available."),
+    "lic.freebuild.heading": ("لا يمكن تفعيل ترخيص في هذه النسخة", "A licence cannot be activated in this build"),
     "lic.edition.personal": ("النسخة: شخصي", "Edition: Personal"),
     "lic.edition.commercial": ("النسخة: تجاري", "Edition: Commercial"),
     "lic.terms.personal": ("شخصي: لشخص واحد على أجهزته، وليس للعمل أو أي استخدام مدفوع.", "personal: one person, on their own machines, no business or paid-work use"),

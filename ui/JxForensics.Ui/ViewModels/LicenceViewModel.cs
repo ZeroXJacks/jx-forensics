@@ -78,6 +78,13 @@ public sealed class LicenceViewModel : ObservableObject
     /// </summary>
     public bool CanImport => _info.Verifier;
 
+    /// <summary>
+    /// The heading for a build that cannot take a licence at all. The free
+    /// edition used to open with "you need a licence file for this computer",
+    /// which invites a file that build can never accept.
+    /// </summary>
+    public bool NeedsLicenceHeading => !FreeBuild;
+
     public bool ShowStateA => !_info.IsLicensed;
 
     public bool HasLicence => _info.IsLicensed;
@@ -207,6 +214,7 @@ public sealed class LicenceViewModel : ObservableObject
         Raise(nameof(CodeFailed));
         Raise(nameof(WeakCode));
         Raise(nameof(FreeBuild));
+        Raise(nameof(NeedsLicenceHeading));
         Raise(nameof(CanImport));
         Raise(nameof(ShowStateA));
         Raise(nameof(HasLicence));
