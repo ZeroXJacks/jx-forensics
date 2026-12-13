@@ -22,10 +22,11 @@ been reused, and extracts what is still there. It is not a finished product.
 | Part | State |
 |---|---|
 | `crates/core` (engine) | builds, 10 tests pass, recovers 10 of 11 intact files byte-exact on the reference image |
-| `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL, gates Pro commands |
+| `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL; the paid capabilities are not in this tree |
 | `ui/` (Avalonia) | builds on Linux, headless render test passes, one screen |
 | CI | written for Linux and Windows, **not run yet**: no repository to push to |
-| `$UsnJrnl`, `$LogFile`, VSS, carving, E01, FAT | not built |
+| `$UsnJrnl`, carving | built, in the paid component, not in this repository |
+| `$LogFile`, VSS, E01, FAT | not built |
 
 The one thing this repository has that a design document does not: a scan of a
 real NTFS volume, with real deletions, that returns real files.
@@ -79,10 +80,19 @@ docs             architecture, output contract, build notes
 
 ## Edition
 
-This is the free edition, and it is the whole engine: `scan.mft`, single-file
-recovery, extraction and the CLI, with no license file and no network. The paid
-edition adds `scan.usnjrnl`, `scan.vss`, `scan.carve`, `recover.batch` and
-`export.audit-log`; that code is not in this repository.
+This is the free edition, and it is the whole engine: `$MFT` record scanning,
+path rebuild from parent references, cluster verdicts, extraction and the CLI,
+with no licence file and no network.
+
+The paid capabilities - `$UsnJrnl` path reconstruction and free-space carving -
+are not in this tree in any form: no module, no flag that reaches code, no
+feature that would compile them in. They live in a separate component that
+depends on this crate and is built outside this repository; the seam is
+`crates/core/src/pro.rs`, and the free binary implements nothing there.
+
+A build without that component reports the journal and carve sections as
+unavailable, with the reason, and exits 2 if you explicitly ask for carving. It
+never lets an empty section pass for "the volume had nothing".
 
 The free build is not a demo. Gating the recovery core would make the free
 edition useless, and the free edition is what earns trust.

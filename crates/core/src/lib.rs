@@ -9,23 +9,22 @@
 //! field. That is deliberate: the Python tool and this crate are checked
 //! against each other on the same image.
 
-pub mod carve;
 pub mod error;
 pub mod mft;
 pub mod ntfs;
+pub mod pro;
 pub mod report;
 pub mod scan;
 pub mod timefmt;
-pub mod usn;
-pub mod usn_source;
 
-pub use carve::{carve, CarveOptions, CarveResult};
 pub use error::{Error, Result};
 pub use mft::{ClusterBitmap, MftReader};
+pub use pro::{
+    Capability, JournalLookup, JournalResolver, ProFactory, ProRefusal, ProRequest, ProStage,
+    ProStatus,
+};
 pub use report::{DataRun, RecordKind, RecoveredRecord, VolumeInfo};
 pub use scan::{scan_image, ScanOptions, ScanReport};
-pub use usn::{Journal, UsnRecord};
-pub use usn_source::{read_journal, JournalRead};
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

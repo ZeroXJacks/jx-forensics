@@ -7,16 +7,14 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use crate::carve::{self, CarveOptions};
 use crate::error::Result;
 use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
+use crate::pro::{JournalResolver, ProStage, ProStatus};
 use crate::report::{
     CarveSummary, CarvedItem, JournalEvidence, JournalSummary, RecordKind, RecoveredRecord,
     RecoveryState, RunDetail, VolumeInfo,
 };
-use crate::usn;
-use crate::usn_source;
 use crate::Image;
 
 /// A sink the caller hands the scan so it can show work as it happens, record by
@@ -37,14 +35,11 @@ pub struct ScanOptions {
     pub skip_dirs: bool,
     /// Called once per record, as it is finished, in scan order.
     pub on_record: Option<RecordSink>,
-    /// Read `$UsnJrnl:$J` and use it to rebuild paths and rename history.
-    pub use_journal: bool,
-    /// Cap on how much of `$J` to read, in bytes. 0 means no cap.
-    pub journal_max_bytes: u64,
-    /// Carve files out of free space when no record is left to name them.
-    pub carve: bool,
-    /// Cap on how much free space the carve pass reads, in bytes.
-    pub carve_max_bytes: u64,
+    /// The paid stage, when this build has one and the licence allowed it.
+    /// `None` means the paid code is not in this executable at all.
+    pub pro: Option<Arc<dyn ProStage>>,
+    /// What to report about the paid stage, with the reason when it is absent.
+    pub pro_status: ProStatus,
 }
 
 impl Default for ScanOptions {
@@ -55,10 +50,8 @@ impl Default for ScanOptions {
             min_confidence: None,
             skip_dirs: false,
             on_record: None,
-            use_journal: true,
-            journal_max_bytes: 64 * 1024 * 1024,
-            carve: false,
-            carve_max_bytes: carve::DEFAULT_MAX_BYTES,
+            pro: None,
+            pro_status: ProStatus::not_in_this_build(),
         }
     }
 }
@@ -71,10 +64,7 @@ impl std::fmt::Debug for ScanOptions {
             .field("min_confidence", &self.min_confidence)
             .field("skip_dirs", &self.skip_dirs)
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
-            .field("use_journal", &self.use_journal)
-            .field("journal_max_bytes", &self.journal_max_bytes)
-            .field("carve", &self.carve)
-            .field("carve_max_bytes", &self.carve_max_bytes)
+            .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
             .finish()
     }
 }
@@ -89,6 +79,8 @@ pub struct ScanReport {
     pub carved: Vec<CarvedItem>,
     /// What the carve pass covered.
     pub carve: Option<CarveSummary>,
+    /// Whether the paid stage ran, and why not when it did not.
+    pub pro: ProStatus,
 }
 
 impl ScanReport {
@@ -145,28 +137,14 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         clusters_allocated: bitmap.as_ref().map(|b| b.allocated_count()),
     };
 
-    // The journal is read once, before the record loop: replaying it per record
-    // would re-parse the same megabyte a few hundred times.
-    let journal_read = if opts.use_journal {
-        usn_source::read_journal(&mut reader, opts.journal_max_bytes)?
-    } else {
-        None
+    // The paid stage reads the journal once, before the record loop: replaying
+    // it per record would re-parse the same megabyte a few hundred times. With
+    // no stage there is no journal, and the report says why.
+    let resolver: Option<Box<dyn JournalResolver>> = match opts.pro.as_ref() {
+        Some(stage) => stage.open_journal(&mut reader)?,
+        None => None,
     };
-    let journal_summary = journal_read.as_ref().map(|jr| {
-        let window = jr.journal.window();
-        JournalSummary {
-            record_in_mft: jr.record,
-            records: jr.journal.len() as u64,
-            stream_size: jr.stream_size,
-            bytes_read: jr.bytes_read,
-            capped: jr.capped,
-            first_usn: window.as_ref().map(|w| w.0),
-            last_usn: window.as_ref().map(|w| w.1),
-            first_time: window.as_ref().and_then(|w| w.2.clone()),
-            last_time: window.as_ref().and_then(|w| w.3.clone()),
-            deletions: jr.journal.deletions().len() as u64,
-        }
-    });
+    let journal_summary = resolver.as_ref().map(|r| r.summary());
 
     let mut records = Vec::new();
     for index in 0..reader.record_count {
@@ -197,13 +175,11 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         let mut path_str = mft_path.clone();
         let mut path_source = Some("mft".to_string());
         let mut evidence: Option<JournalEvidence> = None;
-        if let Some(jr) = journal_read.as_ref() {
-            let resolved = jr.journal.deleted_path(frn);
-            let delete_rec = jr.journal.deleted_record(frn);
-            if let Some(rp) = resolved.as_ref() {
+        if let Some(journal) = resolver.as_deref() {
+            if let Some(hit) = journal.lookup(frn) {
                 let mft_lost = mft_path.contains("<?");
-                if rp.complete {
-                    path_str = rp.path.clone();
+                if hit.complete {
+                    path_str = hit.path;
                     path_source = Some("usn".to_string());
                     if mft_lost {
                         notes.push(
@@ -213,7 +189,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                         );
                     }
                 } else if mft_lost {
-                    path_str = rp.path.clone();
+                    path_str = hit.path;
                     path_source = Some("usn-partial".to_string());
                     notes.push(
                         "change journal resolved only part of the path; the rest of the parent \
@@ -221,25 +197,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                             .to_string(),
                     );
                 }
-                evidence = Some(JournalEvidence {
-                    record: usn::record_number(frn),
-                    sequence: usn::sequence_number(frn),
-                    usn: delete_rec
-                        .map(|r| r.usn)
-                        .or_else(|| rp.used.last().map(|u| u.usn))
-                        .unwrap_or(0),
-                    deleted_at: delete_rec.and_then(|r| r.timestamp_string()),
-                    reasons: delete_rec
-                        .map(|r| {
-                            r.reason_words()
-                                .into_iter()
-                                .map(|w| w.to_string())
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    names: rp.history.clone(),
-                    path_complete: rp.complete,
-                });
+                evidence = Some(hit.evidence);
             }
         }
 
@@ -378,53 +336,25 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
 
     // Carving runs last and only over free clusters: a cluster another file
     // owns is that file's, and reading it as a carved candidate would be a
-    // claim the image cannot support.
-    let mut carved = Vec::new();
-    let mut carve_summary = None;
-    if opts.carve {
-        if let Some(bitmap) = bitmap.as_ref() {
-            let carve_opts = CarveOptions {
-                max_bytes: opts.carve_max_bytes,
-                ..Default::default()
-            };
-            let outcome = carve::carve(&mut reader, bitmap, &carve_opts)?;
-            carved = outcome.items;
-            if let Some(dir) = opts.extract_dir.as_ref() {
-                let target = dir.join("carved");
-                for item in carved.iter_mut().filter(|i| i.complete) {
-                    if let Ok(bytes) = reader.image().read_at(item.offset, item.size as usize) {
-                        std::fs::create_dir_all(&target)?;
-                        let name = format!(
-                            "carved_{:012}_{}.{}",
-                            item.offset,
-                            &item.sha256.clone().unwrap_or_default()[..8],
-                            item.kind
-                        );
-                        let path = target.join(name);
-                        std::fs::write(&path, &bytes)?;
-                        item.extracted = Some(path.display().to_string());
-                    }
-                }
-            }
-            carve_summary = Some(CarveSummary {
-                free_clusters: outcome.free_clusters,
-                free_bytes: outcome.free_bytes,
-                bytes_scanned: outcome.bytes_scanned,
-                runs_scanned: outcome.runs_scanned,
-                capped: outcome.capped,
-                found: carved.len() as u64,
-                complete: carved.iter().filter(|i| i.complete).count() as u64,
-            });
-        }
-    }
-
-    Ok(ScanReport {
+    // claim the image cannot support. The pass itself lives in the paid
+    // component; the free build never compiles that call.
+    let mut report = ScanReport {
         volume,
         records,
         journal: journal_summary,
-        carved,
-        carve: carve_summary,
-    })
+        carved: Vec::new(),
+        carve: None,
+        pro: opts.pro_status.clone(),
+    };
+    if let Some(stage) = opts.pro.as_ref() {
+        stage.carve(
+            &mut reader,
+            bitmap.as_ref(),
+            &mut report,
+            opts.extract_dir.as_deref(),
+        )?;
+    }
+    Ok(report)
 }
 
 /// Rebuild a record's path from parent references.

@@ -57,7 +57,14 @@ instead of guessed:
   path and `path_source` is `usn`.
 
 When the volume has no journal, `path_source` is `mft` on every record and the
-scan prints `$UsnJrnl : none on this volume`. A journal read is capped at 64 MB
+scan prints `$UsnJrnl : none on this volume`.
+
+`info --json` also carries a `pro` object next to `journal`, saying whether the
+change-journal reader and the carver ran in this build and, when they did not,
+why: `{"journal": {"available": false, "reason": "..."}, "carve": {...}}`. A
+build without the paid component says "not in this build"; a paid build without
+a licence says which check failed. Read it before concluding that a volume has
+no journal or no carved files. A journal read is capped at 64 MB
 by default (`--no-journal` turns it off, `journal_max_bytes` in `ScanOptions`
 raises the cap); the header reports `capped` when the cap cut it short.
 

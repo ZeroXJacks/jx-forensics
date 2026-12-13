@@ -55,11 +55,12 @@ MFT record cannot be overwritten without the record itself being reused.
 
 ## What is deliberately absent
 
-- No `$UsnJrnl` yet. That is the next stage, and it is the only way to get
-  deletion timestamps and paths for records that were reused.
+- No `$UsnJrnl` reader and no carver. Both exist in the paid component, which
+  this crate does not depend on; `crate::pro` is the seam they plug into. The
+  free build reports those sections as unavailable rather than empty.
 - No `$LogFile` replay. It is a metadata journal, not a list of operations;
   reading it means implementing replay, which is its own project.
-- No VSS, no carving, no E01, no FAT.
+- No VSS, no E01, no FAT.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.
 - No licensing code. This is the free edition; the paid features and their

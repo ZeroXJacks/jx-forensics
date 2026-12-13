@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::usn::JournalName;
 
 /// A mapping-pairs entry: `lcn = None` is a sparse (hole) run.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -109,6 +108,20 @@ pub struct RecoveredRecord {
     /// What the change journal says about this file, when it says anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub journal: Option<JournalEvidence>,
+}
+
+/// One name a file had while the change journal remembered it.
+///
+/// This is a data type, not the journal reader: it lives here because the JSONL
+/// contract carries it, and the free build serialises an empty journal section
+/// without knowing how to read `$J`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct JournalName {
+    pub name: String,
+    pub parent_frn: u64,
+    pub usn: i64,
+    pub timestamp: Option<String>,
+    pub reason: u32,
 }
 
 /// The journal's account of one file: when it was deleted, and every name it
