@@ -24,7 +24,8 @@ use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
 #[command(
     name = "jx-forensics",
     version,
-    about = "Recover deleted files from an NTFS image. Read-only, image-first."
+    about = "Recover deleted files from an NTFS, FAT32 or exFAT image, raw or single-segment E01. \
+             Read-only, image-first."
 )]
 pub struct Cli {
     #[command(subcommand)]

@@ -53,7 +53,7 @@ pub const SIGNATURE_LEN: usize = 64;
 /// remove an old key while licenses signed with it are still in the wild.
 pub const EMBEDDED_PUBLIC_KEYS: &[(u8, &str)] = &[(
     1,
-    "f5ac0094d094f5f520ffa95d203b03139b2ded6b9548a695dfe11edfee25c6b5",
+    "d56939a2ff39f16f0012c25dde23624f12512be1a0f5dce2d285aa4ebc829eff",
 )];
 
 /// Everything a caller needs after a license verifies.
