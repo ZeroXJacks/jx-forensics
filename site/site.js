@@ -131,6 +131,7 @@ var STR = {
     "li.r1.k": "الإصدار", "li.r2.k": "تاريخ البناء",
     "li.r3.k": "الرخصة", "li.r3.v": "المحرك Apache-2.0 · الواجهة الكاملة تجارية",
     "li.r4.k": "المنصات", "li.r5.k": "اللغة", "li.r5.v": "العربية · English",
+    "li.terms": "الشروط والأحكام",
     "li.r6.k": "المصدر",
     "li.src.off": "المستودع لم يُفتح للعامة بعد.",
 
@@ -248,6 +249,7 @@ var STR = {
     "li.r1.k": "Version", "li.r2.k": "Build date",
     "li.r3.k": "Licence", "li.r3.v": "Engine Apache-2.0 · full interface commercial",
     "li.r4.k": "Platforms", "li.r5.k": "Language", "li.r5.v": "English · العربية",
+    "li.terms": "Terms and Conditions",
     "li.r6.k": "Source",
     "li.src.off": "The repository is not public yet.",
 
