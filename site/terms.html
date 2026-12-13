@@ -2,45 +2,37 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>JX Forensics — الشروط والأحكام / Terms and Conditions</title>
 <meta name="description" content="شروط وأحكام ترخيص JX Forensics: ما يمنحه الترخيص، وما لا يسمح به، والضمان، والاسترداد، والمسؤولية.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#F2EEE4">
 <link rel="stylesheet" href="site.css">
-<style>
-  .terms-wrap { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
-  .terms-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
-                border-bottom: 1px solid var(--line); padding-bottom: 14px; margin-bottom: 26px; }
-  .terms-head h1 { font-size: 24px; line-height: 1.3; margin: 0; }
-  .terms-lang { display: flex; gap: 6px; }
-  .terms-lang button { font: inherit; font-size: 12px; padding: 5px 11px; cursor: pointer;
-                       background: transparent; color: var(--ink-2);
-                       border: 1px solid var(--line-2); border-radius: 2px; }
-  .terms-lang button[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
-  .terms-body h2 { font-size: 15px; margin: 26px 0 6px; }
-  .terms-body p { font-size: 14px; line-height: 1.75; color: var(--ink-2); margin: 0 0 10px; }
-  .terms-body ul { margin: 0 0 12px; padding-inline-start: 20px; }
-  .terms-body li { font-size: 14px; line-height: 1.75; color: var(--ink-2); margin-bottom: 6px; }
-  .terms-meta { font-family: var(--mono, monospace); font-size: 11px; color: var(--ink-3); margin-top: 30px;
-                border-top: 1px solid var(--line); padding-top: 14px; }
-  .terms-back { display: inline-block; margin-bottom: 18px; font-size: 12px; color: var(--ink-2); }
-  [hidden] { display: none !important; }
-</style>
 </head>
 <body>
 
-<main>
-<div class="terms-wrap">
-  <a class="terms-back mono" href="./" id="back-link">← العودة إلى الموقع</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-mark" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="butt"><path d="M8.6 1.7V11.9a3.4 3.4 0 0 1-6.8 0"/><path d="M14.6 1.7l9.4 16.6"/><path d="M24 1.7L14.6 18.3"/></symbol>
+</defs></svg>
 
-  <div class="terms-head">
-    <h1 id="terms-title">الشروط والأحكام</h1>
-    <div class="terms-lang" role="group" aria-label="لغة الصفحة">
+<header class="top">
+  <div class="bar">
+    <a class="lockup" href="./" aria-label="JX Forensics">
+      <svg class="mark" viewBox="0 0 26 20" aria-hidden="true"><use href="#i-mark"/></svg>
+      <span class="wm">JX <span>FORENSICS</span></span>
+    </a>
+    <div class="lang" role="group" aria-label="لغة الصفحة">
       <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
       <button type="button" data-lang="en" aria-pressed="false">English</button>
     </div>
   </div>
+</header>
 
-  <div class="terms-body" id="body-ar" lang="ar" dir="rtl">
+<main id="main">
+  <article class="terms">
+    <a class="terms-back" href="./" id="back-link">← العودة إلى الموقع</a>
+    <h1 id="terms-title">الشروط والأحكام</h1>
+    <div class="terms-body" id="body-ar" lang="ar" dir="rtl">
     <p>هذه شروط استخدام وترخيص برنامج JX Forensics. النسخة المدفوعة تُباع عبر Gumroad، والشراء يعني أنك قرأت هذه الشروط وقبلتها. النسخة المجانية تُستخدم بالشروط نفسها ما عدا ما يتعلق بالدفع.</p>
 
     <h2>ما الذي تحصل عليه</h2>
@@ -79,8 +71,7 @@
 
     <p class="terms-meta" id="meta-ar">آخر تحديث: 13 ديسمبر 2026 · الإصدار 1.0 · تنطبق النسخة المنشورة على هذا الموقع وقت الشراء.</p>
   </div>
-
-  <div class="terms-body" id="body-en" lang="en" dir="ltr" hidden>
+    <div class="terms-body" id="body-en" lang="en" dir="ltr" hidden>
     <p>These are the terms for using and licensing JX Forensics. The paid edition is sold through Gumroad, and buying it means you have read and accepted these terms. The free edition is used under the same terms, apart from anything about payment.</p>
 
     <h2>What you get</h2>
@@ -119,20 +110,37 @@
 
     <p class="terms-meta" id="meta-en">Last updated: 13 December 2026 · version 1.0 · the version published on this site at the time of purchase applies.</p>
   </div>
-</div>
+  </article>
 </main>
+
+<footer>
+  <div class="foot">
+    <span class="lic">
+      <span id="foot-copy"></span>
+      <span class="sep" aria-hidden="true"></span>
+      <span id="foot-lic"></span>
+    </span>
+    <a class="lockup" href="./" aria-label="JX Forensics">
+      <svg class="mark" viewBox="0 0 26 20" aria-hidden="true"><use href="#i-mark"/></svg>
+      <span class="wm">JX <span>FORENSICS</span></span>
+    </a>
+  </div>
+</footer>
 
 <script>
 (function () {
-  var body = document.body;
   var ar = document.getElementById("body-ar");
   var en = document.getElementById("body-en");
   var title = document.getElementById("terms-title");
   var back = document.getElementById("back-link");
-  var buttons = document.querySelectorAll(".terms-lang button");
+  var footCopy = document.getElementById("foot-copy");
+  var footLic = document.getElementById("foot-lic");
+  var buttons = document.querySelectorAll(".lang button");
   var strings = {
-    ar: { title: "الشروط والأحكام", back: "← العودة إلى الموقع", dir: "rtl", lang: "ar" },
-    en: { title: "Terms and Conditions", back: "← Back to the site", dir: "ltr", lang: "en" }
+    ar: { title: "الشروط والأحكام", back: "← العودة إلى الموقع", dir: "rtl", lang: "ar",
+          copy: "\u00A9 2026 إبراهيم زين", lic: "المحرك Apache-2.0 \u00B7 الواجهة الكاملة تجارية" },
+    en: { title: "Terms and Conditions", back: "← Back to the site", dir: "ltr", lang: "en",
+          copy: "\u00A9 2026 Ibrahim Zein", lic: "Engine Apache-2.0 \u00B7 full interface commercial" }
   };
 
   function show(lang) {
@@ -141,6 +149,8 @@
     en.hidden = lang !== "en";
     title.textContent = s.title;
     back.textContent = s.back;
+    footCopy.textContent = s.copy;
+    footLic.textContent = s.lic;
     document.documentElement.lang = s.lang;
     document.documentElement.dir = s.dir;
     buttons.forEach(function (b) {
@@ -152,10 +162,10 @@
     b.addEventListener("click", function () { show(b.dataset.lang); });
   });
 
-  // The site's own language choice carries over when it is there.
+  var q = new URLSearchParams(location.search).get("lang");
   var saved = null;
   try { saved = localStorage.getItem("jx.lang"); } catch (e) { saved = null; }
-  show(saved === "en" ? "en" : "ar");
+  show((q || saved) === "en" ? "en" : "ar");
 })();
 </script>
 </body>
