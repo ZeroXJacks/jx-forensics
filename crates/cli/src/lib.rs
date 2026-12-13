@@ -440,7 +440,11 @@ fn print_license_report(
     println!("state      : {}", report.state);
     println!(
         "verifier   : {}",
-        if report.verifier { "yes" } else { "no (free edition)" }
+        if report.verifier {
+            "yes"
+        } else {
+            "no (free edition)"
+        }
     );
     if let Some(edition) = report.edition.as_ref() {
         println!("edition    : {edition}");
