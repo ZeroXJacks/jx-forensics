@@ -30,6 +30,17 @@ fn key(name: &str) -> std::sync::Arc<EfsKey> {
     std::sync::Arc::new(EfsKey::from_file(&path, None).expect("the test key loads"))
 }
 
+/// The export password of `efs-test-key.pfx`. A committed test fixture, not a
+/// secret; what matters is that the code never repeats it back.
+const PFX_PASSWORD: &str = "secret";
+
+fn key_with_password(name: &str, password: &str) -> std::sync::Arc<EfsKey> {
+    let path = fixture_dir().join(name);
+    std::sync::Arc::new(
+        EfsKey::from_file(&path, Some(password)).expect("the key file opens with its password"),
+    )
+}
+
 const FIXTURE: &str = "jx-forensics-efs.img.gz";
 /// The record `mkefs.py` marks.
 const EFS_RECORD: u32 = 73;
@@ -370,4 +381,72 @@ fn a_record_that_is_not_encrypted_carries_no_efs_section() {
         .expect("scan.jpg is reported");
     assert!(plain.efs.is_none());
     assert!(!plain.verdict.starts_with("EFS-encrypted"));
+}
+
+#[test]
+fn a_pfx_export_decrypts_the_same_bytes_as_the_pem_it_holds() {
+    let scratch = scratch("pfx");
+    let path = image_of(&scratch, |_| {});
+    let with_pem = scan_with_key(&path, Some(scratch.0.join("pem")), key("efs-test-key.pem"));
+    let with_pfx = scan_with_key(
+        &path,
+        Some(scratch.0.join("pfx")),
+        key_with_password("efs-test-key.pfx", PFX_PASSWORD),
+    );
+
+    let pem_record = with_pem
+        .records
+        .iter()
+        .find(|r| r.mft_record == EFS_RECORD)
+        .expect("the encrypted record is reported");
+    let pfx_record = with_pfx
+        .records
+        .iter()
+        .find(|r| r.mft_record == EFS_RECORD)
+        .expect("the encrypted record is reported");
+
+    let from_pem = pem_record
+        .efs_decrypted
+        .as_ref()
+        .expect("the PEM decrypts the record");
+    let from_pfx = pfx_record
+        .efs_decrypted
+        .as_ref()
+        .expect("the .pfx decrypts the record");
+    assert_eq!(
+        from_pfx.plaintext_sha256, from_pem.plaintext_sha256,
+        "the .pfx holds the same key, so it produces the same plaintext"
+    );
+    assert_eq!(from_pfx.certificate, THUMBPRINT);
+    assert_eq!(from_pfx.algorithm, "AES-256-CBC");
+    assert_eq!(from_pfx.bytes, 100_000);
+    assert_eq!(
+        std::fs::read(scratch.0.join("pfx").join("Docs").join("victim.bin"))
+            .expect("the file is written"),
+        expected_plaintext(100_000),
+        "the bytes written from the .pfx are the ones that went in"
+    );
+    assert!(
+        pfx_record
+            .verdict
+            .contains("decrypted with the private key"),
+        "{}",
+        pfx_record.verdict
+    );
+}
+
+#[test]
+fn a_pfx_given_without_its_password_is_refused_and_names_the_option() {
+    let path = fixture_dir().join("efs-test-key.pfx");
+    let err = EfsKey::from_file(&path, None).expect_err("a .pfx needs its password");
+    let text = err.to_string();
+    assert!(text.contains("PKCS#12"), "{text}");
+    assert!(
+        text.contains("--efs-password-file"),
+        "the refusal names the way to give the password: {text}"
+    );
+    assert!(
+        text.contains("was not modified"),
+        "and says the file was left alone: {text}"
+    );
 }

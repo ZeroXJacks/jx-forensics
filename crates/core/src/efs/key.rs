@@ -7,11 +7,10 @@
 //! private half of one of those certificates, and the only honest things this
 //! module can do are:
 //!
-//! * take that private key from a file the user supplies, as a PKCS#8 or
-//!   PKCS#1 private key (PEM or DER). Windows exports a `.pfx` (PKCS#12), which
-//!   this build does not read: the one `openssl pkcs12` command that converts it
-//!   is given in the refusal, because a conversion the user runs is honest and a
-//!   half-implemented PKCS#12 decryptor would not be;
+//! * take that private key from a file the user supplies: a PKCS#8 or PKCS#1
+//!   private key (PEM or DER), or the `.pfx` (PKCS#12) Windows exports, opened
+//!   with its export password and only after the file's own MAC verifies (see
+//!   `pfx`);
 //! * unwrap the file key with it, and say which certificate matched;
 //! * decrypt the data, 512 bytes at a time, with the IV the format derives from
 //!   each sector's offset.
@@ -86,13 +85,30 @@ impl EfsKey {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| "key".to_string());
-        let _ = password;
+        // A password means a PKCS#12 export, which is what Windows writes. The
+        // MAC is checked before anything is decrypted, and a file whose MAC
+        // does not match is refused with that reason rather than with a
+        // decryption error from somewhere deeper.
+        if let Some(password) = password {
+            match super::pfx::private_key(&bytes, password) {
+                Ok(key) => return Ok(Self { key, label }),
+                Err(e) => {
+                    // Fall through to the plain-key path: a PEM file can carry
+                    // a password too, and a PKCS#8 parse will say so.
+                    if let Ok(key) = Self::from_pkcs8(&bytes) {
+                        return Ok(Self { key, label });
+                    }
+                    return Err(e);
+                }
+            }
+        }
         if let Ok(key) = Self::from_pkcs8(&bytes) {
             return Ok(Self { key, label });
         }
         Err(Error::Other(format!(
-            "{} does not hold a private key this build can read. This build reads a PKCS#8 or \
-             PKCS#1 private key, PEM or DER. A Windows EFS key exports as a .pfx, which converts \
+            "{} does not hold a private key this build can read without a password. This build \
+             reads a PKCS#8 or PKCS#1 private key, PEM or DER, and a Windows .pfx (PKCS#12) \
+             when its export password is given with --efs-password-file. A .pfx also converts \
              with: openssl pkcs12 -in <key>.pfx -nodes -passin file:<password-file> -out \
              efs-key.pem. The file was not modified.",
             path.display()
