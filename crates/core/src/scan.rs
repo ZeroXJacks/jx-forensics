@@ -219,6 +219,12 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             &mut report,
             opts.extract_dir.as_deref(),
         )?;
+        // The paid stage fills the carve section; the engine checks it before
+        // the report leaves the scan, so neither edition can hand out a header
+        // that calls a joined file whole.
+        if let Some(summary) = report.carve.as_ref() {
+            summary.check(&report.carved)?;
+        }
     }
     Ok(report)
 }

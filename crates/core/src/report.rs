@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::error::{Error, Result};
+
 /// A mapping-pairs entry: `lcn = None` is a sparse (hole) run.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DataRun {
@@ -279,7 +281,10 @@ pub struct CarvedItem {
     pub size: u64,
     /// Clusters the file covers, rounded up.
     pub clusters: u64,
-    /// False when the end marker was not found inside the read window.
+    /// True only when the bytes came out of one free run and the end marker
+    /// was found inside the read window. False when the end marker was not
+    /// found, and false for a joined item whatever its bytes hash to: pieces
+    /// from separate free runs cannot be shown to be whole.
     pub complete: bool,
     pub sha256: Option<String>,
     pub extracted: Option<String>,
@@ -307,6 +312,14 @@ fn is_zero_u64(value: &u64) -> bool {
 }
 
 /// What the carve pass covered, so nobody has to guess how complete it was.
+///
+/// A carved item is in exactly one of three states, and these counts say how
+/// many items are in each: whole ([`complete`](Self::complete)), joined across
+/// a gap ([`stitched`](Self::stitched)), or unfinished (the rest, which the
+/// interface works out as `found - complete - stitched`). The states are
+/// exclusive because a joined item is never whole: its bytes came from more
+/// than one free run, with another file's data between them, so nothing read
+/// from free space can promise that none of it was lost.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CarveSummary {
     pub free_clusters: u64,
@@ -315,11 +328,68 @@ pub struct CarveSummary {
     pub runs_scanned: u64,
     pub capped: bool,
     pub found: u64,
+    /// Items whose bytes came out of one free run and whose end marker was
+    /// found: the pass can say they are whole.
     pub complete: u64,
     /// Items whose bytes had to be joined across a gap, because their data was
-    /// not contiguous in free space.
+    /// not contiguous in free space. Counted here, never in `complete`.
     #[serde(default)]
     pub stitched: u64,
+}
+
+impl CarveSummary {
+    /// Check this header against the items it describes.
+    ///
+    /// The three states are exclusive and the counts have to match the items,
+    /// so a report cannot call a joined file whole, count one item in two
+    /// states, or claim a gap it did not cross. The scan runs this after the
+    /// paid stage fills the section: a header that disagrees with its own items
+    /// stops the scan instead of reaching the user.
+    pub fn check(&self, items: &[CarvedItem]) -> Result<()> {
+        if self.found != items.len() as u64 {
+            return Err(Error::Other(format!(
+                "carve header says {} signature(s), the report carries {}",
+                self.found,
+                items.len()
+            )));
+        }
+        for item in items {
+            if item.stitched_gaps > 0 && item.complete {
+                return Err(Error::Other(format!(
+                    "the {} at 0x{:x} is joined across {} gap(s) and is reported complete; \
+                     a file put back together from separate free runs cannot be called whole",
+                    item.kind, item.offset, item.stitched_gaps
+                )));
+            }
+            if item.stitched_gaps > 0 && item.gap_bytes == 0 {
+                return Err(Error::Other(format!(
+                    "the {} at 0x{:x} is joined across {} gap(s) of no bytes",
+                    item.kind, item.offset, item.stitched_gaps
+                )));
+            }
+            if item.stitched_gaps == 0 && item.gap_bytes > 0 {
+                return Err(Error::Other(format!(
+                    "the {} at 0x{:x} is not joined but reports {} byte(s) of gap",
+                    item.kind, item.offset, item.gap_bytes
+                )));
+            }
+        }
+        let whole = items.iter().filter(|i| i.complete).count() as u64;
+        let joined = items.iter().filter(|i| i.stitched_gaps > 0).count() as u64;
+        if self.complete != whole {
+            return Err(Error::Other(format!(
+                "carve header says {} whole, the report carries {whole}",
+                self.complete
+            )));
+        }
+        if self.stitched != joined {
+            return Err(Error::Other(format!(
+                "carve header says {} joined, the report carries {joined}",
+                self.stitched
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// Volume-level facts about the journal, for the scan header.
