@@ -34,6 +34,31 @@ holding a whole file in memory (`extract_to_file` reads, hashes and writes in
 | 4 GB | 40,000 | 0.535 s (was 0.476 s) | 187 MB (was 187 MB) | 1.953 s (was 2.021 s) | 197 MB (was 197 MB) |
 | 4 GB, one 400 MB file | 1 | - | - | 0.524 s (was 0.586 s) | **53 MB** (was 822 MB) |
 
+## After the streaming record path
+
+Same fixtures again, after the scan stopped keeping every record: the output
+order is learned in a first pass that holds only paths and record numbers, and
+the second pass emits each record as it is built (`--stream --jsonl`).
+
+| Image | Deleted records | Mode | Wall | Peak RSS |
+|---|---|---|---|---|
+| 4 GB | 20,000 | retained | 0.288 s | 117 MB |
+| 4 GB | 20,000 | streamed | 0.219 s | 90 MB |
+| 4 GB | 40,000 | retained | 0.597 s | 189 MB |
+| 4 GB | 40,000 | streamed | 0.530 s | 135 MB |
+
+The streamed output is byte-identical to the retained output: the same diff that
+guards the contract (`tests/fixtures/expected-stream.jsonl`) is checked on the
+fixture, and on these two images `diff` between the two modes' files is empty.
+
+Streaming removes the growth that came from holding records: 189 MB to 135 MB at
+40,000 records, and 117 MB to 90 MB at 20,000. What is left still grows, from
+about 90 MB at 20,000 records to 135 MB at 40,000, which is roughly 1.1 KB per
+MFT record. That is the reader's own record cache, not the record list: the
+engine still asks the reader for every record and the reader keeps what it has
+read. Streaming the reader is the next step if that growth matters; it does not
+grow with the size of the image, only with the number of MFT records.
+
 The 400 MB file's SHA-256 after extraction is still the source's
 (`674916e8...`), and its record now carries the `ntfs.extract_chunked` note.
 The row-to-row scan memory is unchanged because the scan still collects every

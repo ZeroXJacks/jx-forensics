@@ -10,7 +10,7 @@ use std::io::Read;
 use std::path::PathBuf;
 
 use flate2::read::GzDecoder;
-use jx_forensics_core::{scan_image, ScanOptions};
+use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -304,5 +304,43 @@ fn the_output_is_byte_for_byte_what_it_was() {
         got, expected,
         "the JSONL stream changed; if that is deliberate, regenerate the baseline \
          and record it in docs/jsonl-contract.md"
+    );
+}
+
+#[test]
+fn a_streamed_scan_emits_the_same_stream_in_the_same_order() {
+    // Streaming keeps nothing in the report and hands every record to the sink
+    // in output order. It has to be the same bytes as the retained run, or the
+    // flat-memory path would be a different product.
+    let (_guard, image) = materialise_image();
+
+    let collected = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = {
+        let collected = collected.clone();
+        std::sync::Arc::new(move |r: &RecoveredRecord| {
+            if let Ok(line) = serde_json::to_string(r) {
+                collected.lock().expect("lock").push(line);
+            }
+        })
+    };
+
+    let opts = ScanOptions {
+        stream_records: true,
+        on_record: Some(sink),
+        ..ScanOptions::default()
+    };
+    let report = scan_image(&image, &opts).expect("scan succeeds");
+    assert!(
+        report.records.is_empty(),
+        "a streamed scan keeps no records, which is the point"
+    );
+
+    let mut streamed = collected.lock().expect("lock").join("\n");
+    streamed.push('\n');
+    let expected = std::fs::read_to_string(fixture_dir().join("expected-stream.jsonl"))
+        .expect("stream baseline file");
+    assert_eq!(
+        streamed, expected,
+        "the streamed output differs from the baseline"
     );
 }

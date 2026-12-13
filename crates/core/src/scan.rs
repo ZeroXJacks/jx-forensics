@@ -35,6 +35,11 @@ pub struct ScanOptions {
     pub skip_dirs: bool,
     /// Called once per record, as it is finished, in scan order.
     pub on_record: Option<RecordSink>,
+    /// Stream the records instead of keeping them: each one goes to
+    /// `on_record` in output order and the report comes back with an empty list.
+    /// That is what keeps memory flat as the number of records grows; the caller
+    /// has to be ready to receive every record through the sink.
+    pub stream_records: bool,
     /// The paid stage, when this build has one and the licence allowed it.
     /// `None` means the paid code is not in this executable at all.
     pub pro: Option<Arc<dyn ProStage>>,
@@ -49,6 +54,7 @@ impl std::fmt::Debug for ScanOptions {
             .field("extract_dir", &self.extract_dir)
             .field("min_confidence", &self.min_confidence)
             .field("skip_dirs", &self.skip_dirs)
+            .field("stream_records", &self.stream_records)
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
             .finish()
@@ -143,294 +149,47 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     };
     let journal_summary = resolver.as_ref().map(|r| r.summary());
 
+    // Two passes. The first learns the order without extracting anything: the
+    // output is sorted by path, and sorting needs every path before the first
+    // record can be written. The second re-reads each record in that order and
+    // emits it, so the only thing that grows with the volume is a list of paths
+    // and record numbers, not every record.
+    let mut order: Vec<(String, u32)> = Vec::new();
+    {
+        let mut probe = opts.clone();
+        probe.extract_dir = None;
+        probe.on_record = None;
+        for index in 0..reader.record_count {
+            if let Some(rec) = build_record(
+                &mut reader,
+                &probe,
+                bitmap.as_ref(),
+                resolver.as_deref(),
+                index,
+            )? {
+                order.push((rec.path.clone(), rec.mft_record));
+            }
+        }
+    }
+    order.sort();
+
     let mut records = Vec::new();
-    for index in 0..reader.record_count {
-        if index < FIRST_USER_RECORD && !opts.include_metadata {
+    for (_, index) in order {
+        let Some(rec) = build_record(
+            &mut reader,
+            opts,
+            bitmap.as_ref(),
+            resolver.as_deref(),
+            index,
+        )?
+        else {
             continue;
-        }
-        let rec = match reader.record(index)? {
-            Some(r) => r,
-            None => continue,
         };
-        if rec.torn || rec.in_use || rec.filenames.is_empty() {
-            continue;
-        }
-        let fn0 = match rec.primary_name() {
-            Some(f) => f.clone(),
-            None => continue,
-        };
-        if rec.is_dir && opts.skip_dirs {
-            continue;
-        }
-        let (mft_path, mut notes) = path_of(&mut reader, index, 0, &mut HashSet::new())?;
-
-        // The journal remembers names the table has forgotten: a file renamed
-        // or moved before deletion, and a record reused afterwards. Use it when
-        // it resolves all the way to the root, and fall back to the table
-        // otherwise rather than reporting a half path as the whole one.
-        let frn = ((rec.sequence as u64) << 48) | index as u64;
-        let mut path_str = mft_path.clone();
-        let mut path_source = Some("mft".to_string());
-        let mut evidence: Option<JournalEvidence> = None;
-        if let Some(journal) = resolver.as_deref() {
-            if let Some(hit) = journal.lookup(frn) {
-                let mft_lost = mft_path.contains("<?");
-                if hit.complete {
-                    path_str = hit.path;
-                    path_source = Some("usn".to_string());
-                    if mft_lost {
-                        notes.push(
-                            "path rebuilt from the change journal: the table record no longer \
-                             resolves to the root"
-                                .to_string(),
-                        );
-                    }
-                } else if mft_lost {
-                    path_str = hit.path;
-                    path_source = Some("usn-partial".to_string());
-                    notes.coded(
-                        "ntfs.journal_partial",
-                        "change journal resolved only part of the path; the rest of the parent \
-                         chain is outside the journal's window",
-                    );
-                }
-                evidence = Some(hit.evidence);
-            }
-        }
-
-        let data = rec.data();
-        let mut runs = Vec::new();
-        let mut size = fn0.real_size;
-        if let Some(a) = data {
-            if a.non_resident {
-                runs = a.runs.clone();
-                size = if a.data_size > 0 {
-                    a.data_size
-                } else {
-                    fn0.real_size
-                };
-            } else {
-                size = a.value.len() as u64;
-            }
-        }
-
-        // One pass over the runs, because the totals and the per-extent detail
-        // must agree: the interface draws the extents and the band draws the
-        // total, and two loops could drift.
-        let cluster_bytes = reader.boot.cluster_size as u64;
-        let (mut total, mut allocated) = (0u64, 0u64);
-        let mut run_details: Vec<RunDetail> = Vec::new();
-        let mut stream_offset = 0u64;
-        if let Some(a) = data {
-            if a.non_resident {
-                for run in &a.runs {
-                    let mut run_allocated = 0u64;
-                    if let Some(lcn) = run.lcn {
-                        for c in lcn..lcn + run.clusters as i64 {
-                            total += 1;
-                            if let Some(bm) = bitmap.as_ref() {
-                                if c >= 0 && bm.is_allocated(c as u64) {
-                                    allocated += 1;
-                                    run_allocated += 1;
-                                }
-                            }
-                        }
-                    }
-                    run_details.push(RunDetail {
-                        offset: stream_offset,
-                        lcn: run.lcn,
-                        clusters: run.clusters,
-                        clusters_reallocated: run_allocated,
-                    });
-                    stream_offset += run.clusters * cluster_bytes;
-                }
-            }
-        }
-
-        let mut state = state_of(&rec, data.is_some(), total, allocated);
-        let mut verdict = verdict_of(&rec, data.is_some(), total, allocated);
-        let confidence = if rec.is_dir {
-            0.0
-        } else {
-            confidence(&rec, data.is_some(), notes.texts(), total, allocated, &fn0)
-        };
-
-        if let Some(min) = opts.min_confidence {
-            if confidence < min {
-                continue;
-            }
-        }
-
-        // Every $DATA attribute on the record: the unnamed one is the file's own
-        // content, the named ones are alternate data streams. Both are reported.
-        let stream_attrs: Vec<ntfs::Attribute> = rec
-            .attrs
-            .iter()
-            .filter(|a| a.atype == ntfs::AT_DATA)
-            .cloned()
-            .collect();
-
-        let compressed = data.map(|a| a.is_compressed()).unwrap_or(false);
-        let encrypted = data.map(|a| a.is_encrypted()).unwrap_or(false);
-        // A compressed or encrypted stream is not a recoverable stream in this
-        // build, whatever the bitmap says about its clusters. Saying "intact"
-        // here would read as "you can have these bytes", and the user cannot.
-        if compressed {
-            state = RecoveryState::Refused;
-            verdict = "compressed stream: NTFS compression units are not decoded in this build"
-                .to_string();
-        } else if encrypted {
-            state = RecoveryState::Refused;
-            verdict = "encrypted stream: EFS is not decrypted in this build".to_string();
-        }
-        let mut extract_refused: Option<String> = None;
-        let mut sha256 = None;
-        let mut extracted = None;
-        let mut stream_results: Vec<(String, Option<String>, Option<String>)> = Vec::new();
-
-        if let Some(dir) = opts.extract_dir.as_ref() {
-            if !rec.is_dir {
-                if compressed {
-                    // Reading compression units as plain clusters would write
-                    // noise and call it the file. Refuse, and say why.
-                    extract_refused = Some(
-                        "compressed: NTFS compression units are not decoded in this build, so \
-                         the bytes are not written"
-                            .to_string(),
-                    );
-                } else if encrypted {
-                    extract_refused = Some(
-                        "encrypted: the stream is EFS-encrypted, so the bytes are not written"
-                            .to_string(),
-                    );
-                } else {
-                    let out = output_path(dir, &path_str, &fn0.name, index);
-                    let (digest, note) = extract_to_file(&mut reader, &rec, bitmap.as_ref(), &out)?;
-                    if let Some(note) = note {
-                        notes.coded_with(note.code, note.text, &note.params);
-                    }
-                    if let Some(digest) = digest {
-                        sha256 = Some(digest);
-                        extracted = Some(out.display().to_string());
-                    }
-
-                    // Alternate streams go beside the file, named
-                    // "<file>:<stream>", which is how NTFS addresses them.
-                    for attr in stream_attrs.iter().filter(|a| a.is_alternate_stream()) {
-                        let name = format!("{}:{}", fn0.name, attr.name);
-                        let mut digest = None;
-                        let mut path = None;
-                        if let Some(bytes) = extract_attr(&mut reader, attr)? {
-                            digest = Some(hex::encode(Sha256::digest(&bytes)));
-                            let out = output_path(dir, &path_str, &name, index);
-                            if let Some(parent) = out.parent() {
-                                std::fs::create_dir_all(parent)?;
-                            }
-                            std::fs::write(&out, &bytes)?;
-                            path = Some(out.display().to_string());
-                        }
-                        stream_results.push((attr.name.clone(), digest, path));
-                    }
-                }
-            }
-        }
-
-        let mut streams: Vec<StreamInfo> = Vec::new();
-        for attr in &stream_attrs {
-            let (st_total, st_taken) = if attr.non_resident {
-                let mut t = 0u64;
-                let mut taken = 0u64;
-                for run in &attr.runs {
-                    t += run.clusters;
-                    if let (Some(lcn), Some(bm)) = (run.lcn, bitmap.as_ref()) {
-                        for c in lcn..lcn + run.clusters as i64 {
-                            if c >= 0 && bm.is_allocated(c as u64) {
-                                taken += 1;
-                            }
-                        }
-                    }
-                }
-                (t, taken)
-            } else {
-                (0, 0)
-            };
-            let (digest, path) = if attr.name.is_empty() {
-                (sha256.clone(), extracted.clone())
-            } else {
-                stream_results
-                    .iter()
-                    .find(|(n, _, _)| *n == attr.name)
-                    .map(|(_, d, p)| (d.clone(), p.clone()))
-                    .unwrap_or((None, None))
-            };
-            streams.push(StreamInfo {
-                name: attr.name.clone(),
-                size: if attr.data_size > 0 {
-                    attr.data_size
-                } else {
-                    attr.value.len() as u64
-                },
-                resident: !attr.non_resident,
-                clusters_total: st_total,
-                clusters_reallocated: st_taken,
-                compressed: attr.is_compressed(),
-                encrypted: attr.is_encrypted(),
-                sha256: digest,
-                extracted: path,
-            });
-        }
-
-        let times = rec.si.clone();
-        let (note_texts, note_codes) = notes.into_parts();
-        records.push(RecoveredRecord {
-            mft_record: index,
-            sequence: rec.sequence,
-            kind: if rec.is_dir {
-                RecordKind::Dir
-            } else {
-                RecordKind::File
-            },
-            name: fn0.name.clone(),
-            parent_record: fn0.parent_ref,
-            parent_sequence: fn0.parent_seq,
-            path: path_str,
-            size,
-            alloc_size: fn0.alloc_size,
-            namespace: fn0.namespace,
-            resident: data.map(|a| !a.non_resident).unwrap_or(false),
-            data_runs: runs.iter().map(|r| (r.lcn, r.clusters)).collect(),
-            clusters_total: total,
-            clusters_reallocated: allocated,
-            state,
-            runs: run_details,
-            verdict,
-            confidence: (confidence * 100.0).round() / 100.0,
-            notes: note_texts,
-            note_codes,
-            created: ntfs::filetime_string(
-                times.as_ref().map(|t| t.created).unwrap_or(fn0.created),
-            ),
-            modified: ntfs::filetime_string(
-                times.as_ref().map(|t| t.modified).unwrap_or(fn0.modified),
-            ),
-            mft_changed: ntfs::filetime_string(
-                times
-                    .as_ref()
-                    .map(|t| t.mft_changed)
-                    .unwrap_or(fn0.mft_changed),
-            ),
-            sha256,
-            extracted,
-            path_source,
-            journal: evidence,
-            streams,
-            compressed,
-            extract_refused,
-        });
         if let Some(sink) = opts.on_record.as_ref() {
-            if let Some(rec) = records.last() {
-                sink(rec);
-            }
+            sink(&rec);
+        }
+        if !opts.stream_records {
+            records.push(rec);
         }
     }
 
@@ -464,6 +223,297 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     Ok(report)
 }
 
+/// Build one record, or nothing when the record is not one this scan reports.
+///
+/// This is the whole per-record job: path, verdict, extraction, notes. A
+/// streaming scan calls it twice, once to learn the order and once to emit, so
+/// it must stay free of state that outlives a single record.
+fn build_record(
+    reader: &mut MftReader<'_>,
+    opts: &ScanOptions,
+    bitmap: Option<&ClusterBitmap>,
+    resolver: Option<&dyn JournalResolver>,
+    index: u32,
+) -> Result<Option<RecoveredRecord>> {
+    if index < FIRST_USER_RECORD && !opts.include_metadata {
+        return Ok(None);
+    }
+    let rec = match reader.record(index)? {
+        Some(r) => r,
+        None => return Ok(None),
+    };
+    if rec.torn || rec.in_use || rec.filenames.is_empty() {
+        return Ok(None);
+    }
+    let fn0 = match rec.primary_name() {
+        Some(f) => f.clone(),
+        None => return Ok(None),
+    };
+    if rec.is_dir && opts.skip_dirs {
+        return Ok(None);
+    }
+    let (mft_path, mut notes) = path_of(reader, index, 0, &mut HashSet::new())?;
+
+    // The journal remembers names the table has forgotten: a file renamed
+    // or moved before deletion, and a record reused afterwards. Use it when
+    // it resolves all the way to the root, and fall back to the table
+    // otherwise rather than reporting a half path as the whole one.
+    let frn = ((rec.sequence as u64) << 48) | index as u64;
+    let mut path_str = mft_path.clone();
+    let mut path_source = Some("mft".to_string());
+    let mut evidence: Option<JournalEvidence> = None;
+    if let Some(journal) = resolver {
+        if let Some(hit) = journal.lookup(frn) {
+            let mft_lost = mft_path.contains("<?");
+            if hit.complete {
+                path_str = hit.path;
+                path_source = Some("usn".to_string());
+                if mft_lost {
+                    notes.push(
+                        "path rebuilt from the change journal: the table record no longer \
+                         resolves to the root"
+                            .to_string(),
+                    );
+                }
+            } else if mft_lost {
+                path_str = hit.path;
+                path_source = Some("usn-partial".to_string());
+                notes.coded(
+                    "ntfs.journal_partial",
+                    "change journal resolved only part of the path; the rest of the parent \
+                     chain is outside the journal's window",
+                );
+            }
+            evidence = Some(hit.evidence);
+        }
+    }
+
+    let data = rec.data();
+    let mut runs = Vec::new();
+    let mut size = fn0.real_size;
+    if let Some(a) = data {
+        if a.non_resident {
+            runs = a.runs.clone();
+            size = if a.data_size > 0 {
+                a.data_size
+            } else {
+                fn0.real_size
+            };
+        } else {
+            size = a.value.len() as u64;
+        }
+    }
+
+    // One pass over the runs, because the totals and the per-extent detail
+    // must agree: the interface draws the extents and the band draws the
+    // total, and two loops could drift.
+    let cluster_bytes = reader.boot.cluster_size as u64;
+    let (mut total, mut allocated) = (0u64, 0u64);
+    let mut run_details: Vec<RunDetail> = Vec::new();
+    let mut stream_offset = 0u64;
+    if let Some(a) = data {
+        if a.non_resident {
+            for run in &a.runs {
+                let mut run_allocated = 0u64;
+                if let Some(lcn) = run.lcn {
+                    for c in lcn..lcn + run.clusters as i64 {
+                        total += 1;
+                        if let Some(bm) = bitmap.as_ref() {
+                            if c >= 0 && bm.is_allocated(c as u64) {
+                                allocated += 1;
+                                run_allocated += 1;
+                            }
+                        }
+                    }
+                }
+                run_details.push(RunDetail {
+                    offset: stream_offset,
+                    lcn: run.lcn,
+                    clusters: run.clusters,
+                    clusters_reallocated: run_allocated,
+                });
+                stream_offset += run.clusters * cluster_bytes;
+            }
+        }
+    }
+
+    let mut state = state_of(&rec, data.is_some(), total, allocated);
+    let mut verdict = verdict_of(&rec, data.is_some(), total, allocated);
+    let confidence = if rec.is_dir {
+        0.0
+    } else {
+        confidence(&rec, data.is_some(), notes.texts(), total, allocated, &fn0)
+    };
+
+    if let Some(min) = opts.min_confidence {
+        if confidence < min {
+            return Ok(None);
+        }
+    }
+
+    // Every $DATA attribute on the record: the unnamed one is the file's own
+    // content, the named ones are alternate data streams. Both are reported.
+    let stream_attrs: Vec<ntfs::Attribute> = rec
+        .attrs
+        .iter()
+        .filter(|a| a.atype == ntfs::AT_DATA)
+        .cloned()
+        .collect();
+
+    let compressed = data.map(|a| a.is_compressed()).unwrap_or(false);
+    let encrypted = data.map(|a| a.is_encrypted()).unwrap_or(false);
+    // A compressed or encrypted stream is not a recoverable stream in this
+    // build, whatever the bitmap says about its clusters. Saying "intact"
+    // here would read as "you can have these bytes", and the user cannot.
+    if compressed {
+        state = RecoveryState::Refused;
+        verdict =
+            "compressed stream: NTFS compression units are not decoded in this build".to_string();
+    } else if encrypted {
+        state = RecoveryState::Refused;
+        verdict = "encrypted stream: EFS is not decrypted in this build".to_string();
+    }
+    let mut extract_refused: Option<String> = None;
+    let mut sha256 = None;
+    let mut extracted = None;
+    let mut stream_results: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+
+    if let Some(dir) = opts.extract_dir.as_ref() {
+        if !rec.is_dir {
+            if compressed {
+                // Reading compression units as plain clusters would write
+                // noise and call it the file. Refuse, and say why.
+                extract_refused = Some(
+                    "compressed: NTFS compression units are not decoded in this build, so \
+                     the bytes are not written"
+                        .to_string(),
+                );
+            } else if encrypted {
+                extract_refused = Some(
+                    "encrypted: the stream is EFS-encrypted, so the bytes are not written"
+                        .to_string(),
+                );
+            } else {
+                let out = output_path(dir, &path_str, &fn0.name, index);
+                let (digest, note) = extract_to_file(reader, &rec, bitmap, &out)?;
+                if let Some(note) = note {
+                    notes.coded_with(note.code, note.text, &note.params);
+                }
+                if let Some(digest) = digest {
+                    sha256 = Some(digest);
+                    extracted = Some(out.display().to_string());
+                }
+
+                // Alternate streams go beside the file, named
+                // "<file>:<stream>", which is how NTFS addresses them.
+                for attr in stream_attrs.iter().filter(|a| a.is_alternate_stream()) {
+                    let name = format!("{}:{}", fn0.name, attr.name);
+                    let mut digest = None;
+                    let mut path = None;
+                    if let Some(bytes) = extract_attr(reader, attr)? {
+                        digest = Some(hex::encode(Sha256::digest(&bytes)));
+                        let out = output_path(dir, &path_str, &name, index);
+                        if let Some(parent) = out.parent() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                        std::fs::write(&out, &bytes)?;
+                        path = Some(out.display().to_string());
+                    }
+                    stream_results.push((attr.name.clone(), digest, path));
+                }
+            }
+        }
+    }
+
+    let mut streams: Vec<StreamInfo> = Vec::new();
+    for attr in &stream_attrs {
+        let (st_total, st_taken) = if attr.non_resident {
+            let mut t = 0u64;
+            let mut taken = 0u64;
+            for run in &attr.runs {
+                t += run.clusters;
+                if let (Some(lcn), Some(bm)) = (run.lcn, bitmap.as_ref()) {
+                    for c in lcn..lcn + run.clusters as i64 {
+                        if c >= 0 && bm.is_allocated(c as u64) {
+                            taken += 1;
+                        }
+                    }
+                }
+            }
+            (t, taken)
+        } else {
+            (0, 0)
+        };
+        let (digest, path) = if attr.name.is_empty() {
+            (sha256.clone(), extracted.clone())
+        } else {
+            stream_results
+                .iter()
+                .find(|(n, _, _)| *n == attr.name)
+                .map(|(_, d, p)| (d.clone(), p.clone()))
+                .unwrap_or((None, None))
+        };
+        streams.push(StreamInfo {
+            name: attr.name.clone(),
+            size: if attr.data_size > 0 {
+                attr.data_size
+            } else {
+                attr.value.len() as u64
+            },
+            resident: !attr.non_resident,
+            clusters_total: st_total,
+            clusters_reallocated: st_taken,
+            compressed: attr.is_compressed(),
+            encrypted: attr.is_encrypted(),
+            sha256: digest,
+            extracted: path,
+        });
+    }
+
+    let times = rec.si.clone();
+    let (note_texts, note_codes) = notes.into_parts();
+    Ok(Some(RecoveredRecord {
+        mft_record: index,
+        sequence: rec.sequence,
+        kind: if rec.is_dir {
+            RecordKind::Dir
+        } else {
+            RecordKind::File
+        },
+        name: fn0.name.clone(),
+        parent_record: fn0.parent_ref,
+        parent_sequence: fn0.parent_seq,
+        path: path_str,
+        size,
+        alloc_size: fn0.alloc_size,
+        namespace: fn0.namespace,
+        resident: data.map(|a| !a.non_resident).unwrap_or(false),
+        data_runs: runs.iter().map(|r| (r.lcn, r.clusters)).collect(),
+        clusters_total: total,
+        clusters_reallocated: allocated,
+        state,
+        runs: run_details,
+        verdict,
+        confidence: (confidence * 100.0).round() / 100.0,
+        notes: note_texts,
+        note_codes,
+        created: ntfs::filetime_string(times.as_ref().map(|t| t.created).unwrap_or(fn0.created)),
+        modified: ntfs::filetime_string(times.as_ref().map(|t| t.modified).unwrap_or(fn0.modified)),
+        mft_changed: ntfs::filetime_string(
+            times
+                .as_ref()
+                .map(|t| t.mft_changed)
+                .unwrap_or(fn0.mft_changed),
+        ),
+        sha256,
+        extracted,
+        path_source,
+        journal: evidence,
+        streams,
+        compressed,
+        extract_refused,
+    }))
+}
 /// Rebuild a record's path from parent references.
 ///
 /// Two different things can happen to a parent record, and conflating them is

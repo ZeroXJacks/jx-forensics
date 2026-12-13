@@ -57,6 +57,12 @@ enum Command {
         /// Emit one `@record {...}` JSON line on stderr per finished record.
         #[arg(long)]
         progress: bool,
+        /// Stream the records to `--jsonl` instead of holding them: memory stays
+        /// flat as the number of records grows. Requires `--jsonl`, and the
+        /// human table is replaced by a count, because the records are written
+        /// as they are produced rather than kept.
+        #[arg(long)]
+        stream: bool,
         /// Ignore the change journal ($UsnJrnl:$J), even when the volume has one.
         #[arg(long)]
         no_journal: bool,
@@ -115,6 +121,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             carve,
             carve_max_mib,
             carve_jsonl,
+            stream,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
@@ -136,16 +143,51 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                     return Ok(ExitCode::from(3));
                 }
             };
+            if stream && jsonl.is_none() {
+                eprintln!(
+                    "error: --stream needs --jsonl: the records are written as they are produced"
+                );
+                return Ok(ExitCode::from(2));
+            }
             let mut opts = ScanOptions {
                 include_metadata: all,
                 extract_dir: extract,
                 min_confidence,
                 skip_dirs: no_dirs,
                 on_record: None,
+                stream_records: false,
                 pro: stage,
                 pro_status: status,
             };
-            if progress {
+            // In stream mode each record is written as it is produced, so the
+            // sink owns the destination and nothing is held between records.
+            let streamed = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let mut stream_writer: Option<
+                std::sync::Arc<std::sync::Mutex<Box<dyn std::io::Write + Send>>>,
+            > = None;
+            if stream {
+                let target = jsonl.as_deref().unwrap_or("-").to_string();
+                let writer: Box<dyn std::io::Write + Send> = if target == "-" {
+                    Box::new(std::io::BufWriter::new(std::io::stdout()))
+                } else {
+                    Box::new(std::io::BufWriter::new(std::fs::File::create(&target)?))
+                };
+                let writer = std::sync::Arc::new(std::sync::Mutex::new(writer));
+                let w = writer.clone();
+                let c = streamed.clone();
+                opts.stream_records = true;
+                opts.on_record = Some(std::sync::Arc::new(move |r: &RecoveredRecord| {
+                    if let Ok(line) = serde_json::to_string(r) {
+                        if let Ok(mut out) = w.lock() {
+                            let _ = out.write_all(line.as_bytes());
+                            let _ = out.write_all(b"\n");
+                        }
+                        c.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                }));
+                stream_writer = Some(writer);
+            }
+            if progress && !stream {
                 // One line per finished record, on stderr, so a caller can show
                 // work as it happens instead of parsing the human table.
                 opts.on_record = Some(std::sync::Arc::new(|r: &RecoveredRecord| {
@@ -157,23 +199,40 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 }));
             }
             let report = scan_image(&image, &opts)?;
+            if let Some(writer) = stream_writer.as_ref() {
+                if let Ok(mut out) = writer.lock() {
+                    let _ = out.flush();
+                }
+            }
+            let stream_count = streamed.load(std::sync::atomic::Ordering::Relaxed);
             print_volume(&report.volume);
             print_pro(&report.pro, report.journal.as_ref());
             print_journal(report.journal.as_ref());
             print_logfile(report.logfile.as_ref());
-            print_table(&report.records);
+            if stream {
+                // The records went out as they were produced; there is no list
+                // to print a table from, so the count stands in for it.
+                println!(
+                    "\n{stream_count} record(s) streamed to {} as they were produced",
+                    jsonl.as_deref().unwrap_or("-")
+                );
+            } else {
+                print_table(&report.records);
+            }
             print_carved(&report);
             if let Some(target) = carve_jsonl {
                 std::fs::write(&target, report.to_carved_jsonl())?;
                 println!("\ncarved items written to {target}");
             }
-            if let Some(target) = jsonl {
-                let body = report.to_jsonl();
-                if target == "-" {
-                    print!("{body}");
-                } else {
-                    std::fs::write(&target, body)?;
-                    println!("\nJSONL written to {target}");
+            if !stream {
+                if let Some(target) = jsonl {
+                    let body = report.to_jsonl();
+                    if target == "-" {
+                        print!("{body}");
+                    } else {
+                        std::fs::write(&target, body)?;
+                        println!("\nJSONL written to {target}");
+                    }
                 }
             }
             Ok(ExitCode::SUCCESS)
