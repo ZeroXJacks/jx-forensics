@@ -3,14 +3,11 @@
    only carries structure and data-t keys, so switching language never touches
    layout, and a wording change is a one-line edit.
 
-   Two link switches sit at the top, both deliberately explicit:
-     REPO_URL  — the public repository. Feeds the free-download button and the
-                 "source" row in the licence block.
-     REPO_LIVE — the switch for where the free-download button points. True
-                 means the public repository; false means the Windows build
-                 below, with the note saying which one you got.
-     WIN_*     — the Windows packages on Google Drive: the trimmed single-file
-                 build, the three parts of the split build, and the CLI.
+   The download targets sit at the top, all explicit:
+     REPO_URL  — the public repository, shown as the source row.
+     REPO_LIVE — true points the free-download button at the repository.
+     WIN_SPLIT_URLS / WIN_CLI_URL / LINUX_URL / LINUX_CLI_URL — the v1.0.0
+                 release assets; the page's buttons carry these directly.
      FREE_ZIP_URL — the site's own archive, kept only as a last fallback. */
 
 var REPO_URL = "https://github.com/ZeroXJacks/jx-forensics";
@@ -96,12 +93,9 @@ var STR = {
     "d.btn": "تحميل الإصدار المجاني",
     "d.btn.win": "تحميل الإصدار المجاني (Windows)",
     "d.note.repo": "من مستودع GitHub، بلا حساب. المصدر يحتاج أدوات بناء لتشغيله.",
-    "d.note.build": "الزرار ينزّل ملف ZIP على طول: بناء ويندوز المدمج، حوالي 16 ميجا، فيه التطبيق وسطر الأوامر مع بعض. غير موقّع، فـ Windows هيعرض تحذير SmartScreen عند أول تشغيل.",
     "d.btn.linux": "تحميل الإصدار المجاني (Linux)",
-    "d.note.plat": "كل زرار بينزّل ملف على طول من غير صفحة في النص: ويندوز ZIP حوالي 16 ميجا، ولينكس tar.gz حوالي 40 ميجا (فيه التطبيق وسطر الأوامر). البناءات غير موقّعة.",
     "d.alt.linux.k": "لينكس x86-64، tar.gz",
     "d.alt.linuxcli.k": "سطر الأوامر للينكس",
-    "d.note.disabled": "لا يوجد ملف للتنزيل بعد. الزر معطّل حتى يُنشر أول بناء.",
     "d.win": "تحميل ويندوز",
     "d.linux": "تحميل لينكس",
     "d.cli": "سطر الأوامر، للمهام المكتوبة:",
@@ -111,10 +105,8 @@ var STR = {
     "d.need.post": "، وغير موقّعتين، فيعرض Windows تحذير SmartScreen عند أول تشغيل.",
     "d.win.h": "أو بناء جاهز لويندوز",
     "d.alt.lead": "أو نزّل بناءً جاهزًا لويندوز بدل استنساخ المستودع:",
-    "d.alt.win.k": "النسخة المدمجة، ملف واحد",
     "d.alt.split.k": "الحزمة الكاملة، ملف واحد حوالي 40 ميجا",
     "d.alt.cli.k": "سطر الأوامر",
-    "d.alt.foot": "الاتنين فيهم نفس الملفات الخمسة؛ المدمج أصغر لأنه مضغوط أكثر.",
     "d.alt.unsigned": "البناءات غير موقّعة، وسيعرض Windows تحذير SmartScreen عند أول تشغيل.",
 
     "e.label": "الإصدارات",
@@ -228,12 +220,9 @@ var STR = {
     "d.btn": "Download the free edition",
     "d.btn.win": "Download the free edition for Windows",
     "d.note.repo": "From the GitHub repository, no account needed. The source needs a build toolchain to run.",
-    "d.note.build": "The button downloads a ZIP directly: the trimmed Windows build, about 16 MB, with the app and the command-line tool in it. It is unsigned, so Windows shows a SmartScreen warning on first run.",
     "d.btn.linux": "Download the free edition (Linux)",
-    "d.note.plat": "Each button hands you a file directly, no page in between: a Windows ZIP of about 16 MB, or a Linux tar.gz of about 40 MB with the app and the command-line tool. The builds are unsigned.",
     "d.alt.linux.k": "Linux x86-64, tar.gz",
     "d.alt.linuxcli.k": "Linux command line",
-    "d.note.disabled": "There is no file to download yet. The button stays disabled until a first build is published.",
     "d.win": "Download for Windows",
     "d.linux": "Download for Linux",
     "d.cli": "Command line, for scripted work:",
@@ -243,10 +232,8 @@ var STR = {
     "d.need.post": " install needed. They are unsigned, so Windows shows a SmartScreen warning on first run.",
     "d.win.h": "Or a ready Windows build",
     "d.alt.lead": "Or download a ready Windows build instead of a checkout:",
-    "d.alt.win.k": "Single-file build",
     "d.alt.split.k": "Full package, one file, about 40 MB",
     "d.alt.cli.k": "Command line",
-    "d.alt.foot": "Both hold the same five files; the trimmed one is smaller.",
     "d.alt.unsigned": "The builds are unsigned, so Windows shows a SmartScreen warning on first run.",
 
     "e.label": "Editions",
@@ -312,9 +299,6 @@ function paint() {
       el.dataset.t = REPO_LIVE ? pair[0] : pair[1];
     });
   });
-  var noteKey = REPO_LIVE ? "d.note.repo" : (freeHref() ? "d.note.plat" : "d.note.disabled");
-  document.querySelectorAll("[data-note-free]").forEach(function (el) { el.dataset.t = noteKey; });
-
   document.querySelectorAll("[data-t]").forEach(function (el) {
     el.textContent = t(el.dataset.t);
   });
