@@ -36,10 +36,7 @@ fn run(program: &str, args: &[&str]) -> String {
         .unwrap_or_else(|e| panic!("cannot run {program}: {e}"));
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
-    assert!(
-        out.status.success(),
-        "{program} {args:?} failed: {text}"
-    );
+    assert!(out.status.success(), "{program} {args:?} failed: {text}");
     text
 }
 
@@ -124,7 +121,9 @@ fn a_file_windows_compressed_itself_is_detected_and_refused() {
     // resident stream lives inside the record and has no clusters to compress.
     let mut body = String::new();
     for i in 0..4096 {
-        body.push_str(&format!("line {i}: the quick brown fox jumps over the lazy dog\n"));
+        body.push_str(&format!(
+            "line {i}: the quick brown fox jumps over the lazy dog\n"
+        ));
     }
     std::fs::write(&path, &body).expect("test file written");
     assert!(
