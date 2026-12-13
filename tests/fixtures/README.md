@@ -293,31 +293,51 @@ end-of-record entries, and LSNs that wrap - and the reader could still be wrong
 about any of them. The evidence that would settle it is a `$LogFile` taken from a
 Windows volume, which needs the same Windows machine the VSS work is waiting on.
 
-## `jx-forensics-efs.img.gz`: an encrypted record
+## `jx-forensics-efs.img.gz`: an encrypted record, and the key that opens it
 
-The committed NTFS fixture with one deleted record marked the way Windows marks
-an encrypted file: the encrypted flag on its `$DATA`, and a
-`$LOGGED_UTILITY_STREAM` attribute named `$EFS` holding the file's key wrapped
-for a certificate. `tools/fixture/mkefs.py` writes it in the layout
-`include/ntfs-3g/layout.h` defines (`EFS_ATTR_HEADER`, `EFS_DF_ARRAY_HEADER`,
-`EFS_DF_HEADER`, `EFS_DF_CREDENTIAL_HEADER`,
-`EFS_DF_CERTIFICATE_THUMBPRINT_HEADER`), and `build-efs.sh` rebuilds it from the
-committed volume.
+The committed NTFS fixture with one deleted record encrypted the way Windows
+encrypts a file: the encrypted flag on its `$DATA`, the data itself encrypted
+with AES-256-CBC one 512-byte sector at a time with the IV the format derives
+from each sector's offset, and a `$LOGGED_UTILITY_STREAM` named `$EFS` holding
+the file key wrapped with RSA for a certificate. `tools/fixture/mkefs.py` writes
+it in the layout `include/ntfs-3g/layout.h` defines, and `build-efs.sh` rebuilds
+it from the committed volume.
 
 Record 73 (`Docs/victim.bin`) carries one DDF entry: user `JX-LAB\ibrahim`,
-certificate thumbprint `a0a1...b3`, a 256-byte wrapped key, no recovery agent.
+certificate thumbprint `00112233...2233`, a 256-byte wrapped AES-256 key, no
+recovery agent. The plaintext is 100000 bytes of a deterministic pattern (byte
+`i` is `(i * 31 + 7) & 0xFF`), padded to 100352 so the stream is a whole number
+of sectors, which is why the record reports a stream size larger than the file.
 
-What the tests read from it: the record is refused rather than called intact,
-the `$EFS` section names that certificate, that user and the entry counts, the
-refusal carries the thumbprint and the `certutil -exportPFX` command, extraction
-writes no file for it, a record whose `$EFS` attribute has been retyped away says
-the key went with the attribute, and a record that is not encrypted has no `efs`
-section at all.
+Two keys are committed beside it: `efs-test-key.pem` is the private key that
+opens the file, and `efs-other-key.pem` is one that does not. They are test keys
+for this fixture and nothing else.
 
-What it does not show: that a real key would decrypt anything. The key inside
-the stream is filler and nothing in this repository decrypts EFS yet. The
-fixture proves the reading of the stream and the wording of the refusal, which is
-what the no-key answer needs, and it says nothing about the cipher.
+What the tests read from it: without a key, the record is refused and the refusal
+names that certificate, that user and the `certutil -exportPFX` command, and
+nothing is written; with `efs-test-key.pem`, the file decrypts and the bytes
+written equal the plaintext that was encrypted, trimmed to the file's own size,
+with the digest in the record matching; with `efs-other-key.pem`, the unwrap
+fails, the refusal names the key file and the certificates the stream lists, and
+nothing is written; a record whose `$EFS` attribute has been retyped away says
+the key went with the attribute.
+
+The builder also round-trips the first sector through `openssl enc` with the same
+key and IV, so the cipher is checked against a second implementation rather than
+against the same code twice.
+
+A rebuild does not reproduce this image byte for byte, and that is expected: RSA
+PKCS#1 v1.5 padding contains random non-zero bytes, so the wrapped key inside the
+`$EFS` stream differs every time. Every other fixture here rebuilds to the same
+bytes; this one rebuilds to an equivalent image, which the tests check by
+decrypting rather than by comparing.
+
+What none of this shows is that a file encrypted by Windows behaves the same way.
+No Windows machine is available, so the fixture's writer and this repository's
+reader both follow the documented format and agree with each other and with
+`openssl` about the cipher; they have not been checked against Microsoft's
+writer. That is the same gap the `$LogFile` fixture has, and it is stated here
+rather than left for someone to discover.
 
 ## `jx-forensics-fat32.e01`: the FAT32 volume in an Expert Witness container
 

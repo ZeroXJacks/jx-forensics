@@ -81,10 +81,25 @@ Each entry has `kind` (`ddf` or `drf`), `thumbprint` (SHA-1 of the certificate t
 file's key was encrypted to, hex), and, when the stream carries them,
 `user_name`, `sid`, `container` and `provider`, plus `encrypted_key_bytes`.
 
-The section says what the file needs, not that it was decrypted: the bytes are
-not written, `state` is `refused`, and `extract_refused` carries the same
-sentence. A record whose `$EFS` attribute is gone has no `efs` section, and its
-refusal says the key went with the attribute.
+Without a key the section says what the file needs, not that it was decrypted:
+the bytes are not written, `state` is `refused`, and `extract_refused` carries
+the same sentence. A record whose `$EFS` attribute is gone has no `efs` section,
+and its refusal says the key went with the attribute.
+
+When a key file opens the stream, the record carries `efs_decrypted` as well:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `efs_decrypted.certificate` | string | the certificate whose private key unwrapped the file's key |
+| `efs_decrypted.algorithm` | string | `AES-256-CBC` or `3DES-CBC`, as the stream named it |
+| `efs_decrypted.plaintext_sha256` | string | SHA-256 of the bytes written, at the file's own size |
+| `efs_decrypted.bytes` | number | bytes written |
+
+`sha256` carries the same digest. EFS has no integrity tag, so the record also
+gets a `ntfs.efs_no_integrity` note: the bytes are what the key produced, and
+nothing in the format can confirm them against the file. A key that belongs to a
+different certificate unwraps nothing, and the record is refused with the key
+file's name (never its contents) and the certificates the stream lists.
 
 ## The journal fields
 

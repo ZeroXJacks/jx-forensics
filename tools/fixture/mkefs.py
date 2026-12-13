@@ -15,9 +15,18 @@ pretend to. What the fixture proves is that the reader finds the stream, names
 the certificate and the user, and refuses for the right reason - not that a real
 key would work.
 
-Usage: mkefs.py IN_IMAGE OUT_IMAGE
+With `--key`, the fixture becomes one a real key can open: the file's data is
+encrypted with AES-256-CBC, one 512-byte sector at a time, with the IV the
+format derives from each sector's offset, and the file key is wrapped with that
+key's public half. The plaintext is deterministic (byte i is (i * 31 + 7) & 0xFF)
+so a test can rebuild it and compare, and the builder also checks one sector
+against `openssl enc` with the same key and IV, which is a second implementation
+of the cipher rather than the same code twice.
+
+Usage: mkefs.py IN_IMAGE OUT_IMAGE [--key PRIVATE_KEY.pem] [--thumbprint HEX]
 """
 import struct
+import subprocess
 import sys
 
 SECTOR = 512
@@ -67,8 +76,10 @@ def utf16z(text):
     return text.encode("utf-16-le") + b"\x00\x00"
 
 
-def efs_stream(thumbprint, user, container, provider, fek_len=256):
+def efs_stream(thumbprint, user, container, provider, fek_len=256, fek_bytes=None):
     """A `$EFS` stream with one DDF entry and no recovery agent."""
+    if fek_bytes is not None:
+        fek_len = len(fek_bytes)
     header_len = 0x4C
     df_header_len = 0x14
     cred_len = 0x1C
@@ -117,8 +128,11 @@ def efs_stream(thumbprint, user, container, provider, fek_len=256):
     out[user_at:user_at + len(utf16z(user))] = utf16z(user)
     out[container_at:container_at + len(utf16z(container))] = utf16z(container)
     out[provider_at:provider_at + len(utf16z(provider))] = utf16z(provider)
-    # The key itself: filler. Nothing can decrypt it and nothing claims to.
-    out[fek_at:fek_at + fek_len] = bytes((i * 7 + 3) & 0xFF for i in range(fek_len))
+    if fek_bytes is not None:
+        out[fek_at:fek_at + fek_len] = fek_bytes
+    else:
+        # The key itself: filler. Nothing can decrypt it and nothing claims to.
+        out[fek_at:fek_at + fek_len] = bytes((i * 7 + 3) & 0xFF for i in range(fek_len))
     return bytes(out)
 
 
@@ -137,6 +151,47 @@ def logged_utility(name, value, attr_id):
     return bytes(out)
 
 
+def data_runs(attr):
+    """The mapping pairs of a non-resident attribute, as (lcn, clusters)."""
+    run_off = u16(attr, 0x20)
+    runs = []
+    pos = run_off
+    lcn = 0
+    while pos < len(attr):
+        header = attr[pos]
+        if header == 0:
+            break
+        length_size = header & 0x0F
+        offset_size = header >> 4
+        pos += 1
+        count = int.from_bytes(attr[pos:pos + length_size], "little")
+        pos += length_size
+        if offset_size:
+            delta = int.from_bytes(attr[pos:pos + offset_size], "little", signed=True)
+            pos += offset_size
+            lcn += delta
+            runs.append((lcn, count))
+        else:
+            runs.append((None, count))
+    return runs
+
+
+def real_size(record):
+    """The file's size as its $FILE_NAME says, which is not the stream's."""
+    pos = u16(record, 0x14)
+    used = u32(record, 0x18)
+    while pos + 8 <= used:
+        atype = u32(record, pos)
+        if atype == 0xFFFFFFFF:
+            break
+        alen = u32(record, pos + 4)
+        if atype == 0x30:
+            voff = u16(record, pos + 0x14)
+            return struct.unpack_from("<Q", record, pos + voff + 0x30)[0]
+        pos += alen
+    return 0
+
+
 def build_record(index, sequence, attrs, flags):
     body = b"".join(attrs) + struct.pack("<II", 0xFFFFFFFF, 0)
     first = 0x38
@@ -151,9 +206,54 @@ def build_record(index, sequence, attrs, flags):
     return protect(rec)
 
 
+AES_IV_A = 0x5816657BE9161312
+AES_IV_B = 0x1989ADBE44918961
+CALG_AES_256 = 0x6610
+SECTOR = 512
+
+
+def plaintext(size):
+    """The file's content: deterministic, so a test can rebuild it."""
+    return bytes(((i * 31) + 7) & 0xFF for i in range(size))
+
+
+def openssl(args, stdin=b""):
+    return subprocess.run(["openssl"] + args, input=stdin, capture_output=True, check=True).stdout
+
+
+def aes_encrypt_sector(fek, offset, block):
+    """One 512-byte sector, AES-256-CBC, IV = the format's constants + offset."""
+    iv = ((AES_IV_A + offset) & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little") + \
+         ((AES_IV_B + offset) & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")
+    return openssl(["enc", "-aes-256-cbc", "-nopad", "-K", fek.hex(), "-iv", iv.hex()], block)
+
+
+def wrap_fek(public_pem_path, fek):
+    """The file key as the stream stores it: RSA-wrapped, then byte-reversed."""
+    plain = bytearray(16 + len(fek))
+    struct.pack_into("<I", plain, 0, len(fek))
+    struct.pack_into("<I", plain, 8, CALG_AES_256)
+    plain[16:16 + len(fek)] = fek
+    wrapped = openssl(["pkeyutl", "-encrypt", "-pubin", "-inkey", public_pem_path,
+                       "-pkeyopt", "rsa_padding_mode:pkcs1"], bytes(plain))
+    return bytes(reversed(wrapped))
+
+
 def main():
-    if len(sys.argv) < 3:
-        raise SystemExit("usage: mkefs.py IN_IMAGE OUT_IMAGE")
+    key_path = None
+    thumbprint = THUMBPRINT
+    args = sys.argv[1:]
+    if "--key" in args:
+        at = args.index("--key")
+        key_path = args[at + 1]
+        del args[at:at + 2]
+    if "--thumbprint" in args:
+        at = args.index("--thumbprint")
+        thumbprint = bytes.fromhex(args[at + 1])
+        del args[at:at + 2]
+    if len(args) < 2:
+        raise SystemExit("usage: mkefs.py IN_IMAGE OUT_IMAGE [--key KEY.pem] [--thumbprint HEX]")
+    sys.argv = [sys.argv[0]] + args
     image = bytearray(open(sys.argv[1], "rb").read())
     mft_lcn = struct.unpack_from("<Q", image, 0x30)[0]
     base = mft_lcn * CLUSTER + TARGET_RECORD * REC
@@ -185,13 +285,75 @@ def main():
     if not any(u32(a, 0) == ATTR_DATA for a in attrs):
         raise SystemExit("record %d has no $DATA to mark" % TARGET_RECORD)
 
-    attrs.append(logged_utility("$EFS", efs_stream(THUMBPRINT, USER_NAME, CONTAINER, PROVIDER),
+    fek_bytes = None
+    if key_path:
+        # The public half goes to a scratch file: nothing beside the key is
+        # touched, and the key itself is only read.
+        public = sys.argv[2] + ".pub"
+        openssl(["rsa", "-in", key_path, "-pubout", "-out", public])
+        fek = bytes(range(1, 33))
+        fek_bytes = wrap_fek(public, fek)
+
+        # Encrypt the file's clusters, one 512-byte sector at a time. The
+        # plaintext is deterministic so a test can rebuild it.
+        size = real_size(record)
+        if size == 0:
+            raise SystemExit("record %d has no $FILE_NAME size to encrypt" % TARGET_RECORD)
+        encrypted_size = ((size + SECTOR - 1) // SECTOR) * SECTOR
+        body = plaintext(size) + b"\x00" * (encrypted_size - size)
+        ciphertext = b"".join(
+            aes_encrypt_sector(fek, i * SECTOR, body[i * SECTOR:(i + 1) * SECTOR])
+            for i in range(encrypted_size // SECTOR)
+        )
+        # A second implementation of the cipher, on one sector: decrypt what we
+        # encrypted with openssl and compare, so a mistake in our own layout
+        # cannot pass unnoticed.
+        check = openssl(["enc", "-d", "-aes-256-cbc", "-nopad", "-K", fek.hex(),
+                         "-iv", (((AES_IV_A) & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little") +
+                                 ((AES_IV_B) & 0xFFFFFFFFFFFFFFFF).to_bytes(8, "little")).hex()],
+                        ciphertext[:SECTOR])
+        if check != body[:SECTOR]:
+            raise SystemExit("openssl did not round-trip the first sector")
+        print("sector 0 round-trips through openssl enc with the format's IV")
+
+        data_attr = None
+        for i, a in enumerate(attrs):
+            if u32(a, 0) == ATTR_DATA:
+                data_attr = i
+                break
+        if data_attr is None:
+            raise SystemExit("record %d has no $DATA to encrypt" % TARGET_RECORD)
+        attr = bytearray(attrs[data_attr])
+        struct.pack_into("<QQ", attr, 0x30, encrypted_size, encrypted_size)
+        attrs[data_attr] = bytes(attr)
+
+        runs = data_runs(attr)
+        capacity = sum(c for _, c in runs) * CLUSTER
+        if capacity < encrypted_size:
+            raise SystemExit("record %d has %d bytes of clusters for %d encrypted bytes"
+                             % (TARGET_RECORD, capacity, encrypted_size))
+        written = 0
+        for lcn, clusters in runs:
+            if lcn is None:
+                raise SystemExit("record %d has a sparse run, which cannot hold ciphertext"
+                                 % TARGET_RECORD)
+            take = min(clusters * CLUSTER, encrypted_size - written)
+            off = lcn * CLUSTER
+            image[off:off + take] = ciphertext[written:written + take]
+            written += take
+            if written >= encrypted_size:
+                break
+        print("record %d: %d bytes encrypted into %d cluster(s), stream size %d"
+              % (TARGET_RECORD, size, sum(c for _, c in runs), encrypted_size))
+
+    attrs.append(logged_utility("$EFS", efs_stream(thumbprint, USER_NAME, CONTAINER, PROVIDER,
+                                                   fek_bytes=fek_bytes),
                                 next_id))
     image[base:base + REC] = build_record(TARGET_RECORD, sequence, attrs, flags)
     open(sys.argv[2], "wb").write(bytes(image))
     print("record %d: $DATA marked encrypted, $EFS stream of %d bytes"
-          % (TARGET_RECORD, len(efs_stream(THUMBPRINT, USER_NAME, CONTAINER, PROVIDER))))
-    print("certificate %s, user %s, 1 DDF, 0 DRF" % (THUMBPRINT.hex(), USER_NAME))
+          % (TARGET_RECORD, len(efs_stream(thumbprint, USER_NAME, CONTAINER, PROVIDER))))
+    print("certificate %s, user %s, 1 DDF, 0 DRF" % (thumbprint.hex(), USER_NAME))
 
 
 if __name__ == "__main__":

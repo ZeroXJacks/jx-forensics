@@ -72,16 +72,20 @@ MFT record cannot be overwritten without the record itself being reused.
 - No E01 beyond the one shape `crate::ewf` reads: a single segment, EWF version
   1, zlib chunks. A split set, version 2 (`LVF`), LZ4 chunks or an encrypted
   segment is refused with the reason, not partially read.
-- EFS is read, not decrypted. `crate::efs` parses the `$EFS` stream of an
-  encrypted record - the header, then each data decryption field and data
-  recovery field with its user, SID, certificate thumbprint, container and
-  provider - and the scan refuses the stream with a sentence built from those
-  entries: which certificate the file's key was encrypted to, for which user,
-  and the `certutil -exportPFX` command that produces the key file. There is no
-  way to decrypt EFS without the private half of one of those certificates, and
-  a build that has not been given one says so rather than writing noise. A
-  record whose `$EFS` attribute is gone reports that instead, because the key
-  lived in the attribute.
+- EFS is read, and decrypted only when the caller brings a key. `crate::efs`
+  parses the `$EFS` stream of an encrypted record - the header, then each data
+  decryption field and data recovery field with its user, SID, certificate
+  thumbprint, container and provider - and `crate::efs::key` takes a PKCS#8 or
+  PKCS#1 private key, unwraps the file's key with RSA PKCS#1 v1.5 (the wrapped
+  key is stored little-endian, so it is reversed first), checks the key's own
+  size and algorithm, and decrypts the stream with AES-256-CBC or 3DES in
+  512-byte sectors, each with the IV the format derives from its offset. Without
+  a key the record is refused with the certificate it needs and the command that
+  exports it. A `.pfx` is not read: the one `openssl pkcs12` conversion is given
+  in the refusal, because a half-implemented PKCS#12 decryptor would be worse
+  than a conversion the user runs. EFS carries no integrity tag, so the decrypted
+  bytes cannot be checked against the file; the record says so rather than
+  implying verification.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.
 - No licensing code. This is the free edition; the paid features and their

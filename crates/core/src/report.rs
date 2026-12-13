@@ -239,6 +239,13 @@ pub struct RecoveredRecord {
     /// encrypted to, which is what a person has to go and find.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub efs: Option<crate::efs::EfsStream>,
+    /// What came out when a key file opened that stream.
+    ///
+    /// Present only when the stream was decrypted: it names the certificate
+    /// whose private key unwrapped the file's key, the algorithm, and the hash
+    /// of the bytes written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efs_decrypted: Option<crate::efs::EfsDecryption>,
 }
 
 /// One name a file had while the change journal remembered it.
