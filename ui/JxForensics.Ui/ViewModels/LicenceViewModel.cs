@@ -86,7 +86,31 @@ public sealed class LicenceViewModel : ObservableObject
     /// shown as it wrote it: it names what failed and what to do next.</summary>
     public bool ShowRefusal => _info.IsRefused && _info.Message.Length > 0;
 
-    public string RefusalText => _info.Message;
+    /// <summary>
+    /// The refusal in the interface's own language. The engine's sentence is
+    /// written for a log and stays English; the code is what the screen
+    /// translates, and anything without a translation falls back to it rather
+    /// than showing an empty panel.
+    /// </summary>
+    public string RefusalText => _info.Code switch
+    {
+        "E_MACHINE" => Localization.T("lic.refuse.E_MACHINE"),
+        "E_SIG" => Localization.T("lic.refuse.E_SIG"),
+        "E_EXPIRED" => Localization.T("lic.refuse.E_EXPIRED"),
+        "E_UNREADABLE" => Localization.T("lic.refuse.E_UNREADABLE"),
+        "E_MISSING" => Localization.T("lic.refuse.E_MISSING"),
+        _ => _info.Message,
+    };
+
+    // One row per fact, so the card can be read down the page instead of
+    // through a paragraph.
+    public string EditionRowLabel => Localization.T("lic.row.edition");
+    public string ThisMachineRowLabel => Localization.T("lic.row.thisMachine");
+    public string ActivatedRowLabel => Localization.T("lic.row.activated");
+    public string ValidForRowLabel => Localization.T("lic.row.validFor");
+    public string ExpiryRowLabel => Localization.T("lic.row.expiry");
+    public string EditionRowValue => EditionText.Replace(Localization.T("lic.row.edition") + ": ", "");
+    public string ThisMachineRowValue => Localization.T("lic.thisLicensedValue");
 
     /// <summary>The engine could not be asked about the licence at all.</summary>
     public bool ShowEngineUnknown => _info.IsUnknown;
@@ -100,11 +124,18 @@ public sealed class LicenceViewModel : ObservableObject
             ? Localization.T("lic.edition.commercial")
             : Localization.T("lic.edition.personal");
 
-    public string TermsText => _info.Terms.Length > 0
-        ? _info.Terms
-        : _info.Edition == "commercial"
-            ? Localization.T("lic.terms.commercial")
-            : Localization.T("lic.terms.personal");
+    /// <summary>
+    /// The signed terms in the interface's language. The licence itself carries
+    /// the English string, because the canonical payload is ASCII; the screen
+    /// shows the same term translated, so an Arabic window is not half English.
+    /// An edition this build does not know falls back to the licence's own text.
+    /// </summary>
+    public string TermsText => _info.Edition switch
+    {
+        "commercial" => Localization.T("lic.terms.commercial"),
+        "personal" => Localization.T("lic.terms.personal"),
+        _ => _info.Terms,
+    };
 
     /// <summary>When the licence was issued, from the licence itself.</summary>
     public string ActivatedText => _info.Activated is { } when

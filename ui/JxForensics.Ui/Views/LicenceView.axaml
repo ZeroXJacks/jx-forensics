@@ -90,17 +90,33 @@
               BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
               CornerRadius="3" Padding="16">
         <StackPanel Spacing="10">
-          <TextBlock Text="{Binding EditionText}" FontSize="15" LineHeight="24" FontWeight="SemiBold"
-                     Foreground="{DynamicResource InkBrush}" />
-          <TextBlock Text="{Binding TermsText}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
-                     Foreground="{DynamicResource Ink2Brush}" />
-          <TextBlock Text="{Binding Loc.LicThisLicensed}" FontSize="13" LineHeight="22"
-                     Foreground="{DynamicResource SpotBrush}" />
-          <TextBlock Text="{Binding ActivatedText}" FontSize="13" LineHeight="22"
-                     IsVisible="{Binding HasActivated}" Foreground="{DynamicResource Ink2Brush}" />
-          <TextBlock Text="{Binding Loc.LicValidFor}" FontSize="13" LineHeight="22"
-                     Foreground="{DynamicResource Ink2Brush}" />
-          <TextBlock Text="{Binding ExpiresText}" FontSize="13" LineHeight="22"
+          <!-- One row per fact, read down the page: label on one side, value on
+               the other, in the interface's reading direction. -->
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                ColumnSpacing="18" RowSpacing="6">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding EditionRowLabel}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding EditionRowValue}" FontSize="15"
+                       LineHeight="22" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding ThisMachineRowLabel}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ThisMachineRowValue}" FontSize="15"
+                       LineHeight="22" FontWeight="SemiBold" Foreground="{DynamicResource SpotBrush}" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding ActivatedRowLabel}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ActivatedText}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource InkBrush}" />
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding ValidForRowLabel}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Loc.LicValidFor}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource InkBrush}" />
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding ExpiryRowLabel}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ExpiresText}" FontSize="13"
+                       LineHeight="22" Foreground="{DynamicResource InkBrush}" />
+          </Grid>
+          <!-- The signed terms, as the licence states them: small print, one line. -->
+          <TextBlock Text="{Binding TermsText}" FontSize="11" LineHeight="18" TextWrapping="Wrap"
                      Foreground="{DynamicResource Ink2Brush}" />
           <Button Classes="secondary" Content="{Binding Loc.LicImportDifferent}"
                   Command="{Binding ImportCommand}" IsVisible="{Binding CanImport}"

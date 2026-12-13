@@ -44,7 +44,8 @@ public sealed record LicenceInfo(
     DateTimeOffset? Activated = null,
     DateTimeOffset? Expires = null,
     string Message = "",
-    IReadOnlyList<string>? Features = null)
+    IReadOnlyList<string>? Features = null,
+    string Code = "")
 {
     public bool IsLicensed => State == LicenceState.Licensed;
 

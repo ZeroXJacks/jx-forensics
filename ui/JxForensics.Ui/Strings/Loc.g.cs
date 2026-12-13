@@ -154,6 +154,17 @@ public sealed class Loc
     public string LicImportDifferent => Localization.T("lic.importDifferent");
     public string LicMachine => Localization.T("lic.machine");
     public string LicNeverExpires => Localization.T("lic.neverExpires");
+    public string LicRefuseE_MACHINE => Localization.T("lic.refuse.E_MACHINE");
+    public string LicRefuseE_SIG => Localization.T("lic.refuse.E_SIG");
+    public string LicRefuseE_EXPIRED => Localization.T("lic.refuse.E_EXPIRED");
+    public string LicRefuseE_UNREADABLE => Localization.T("lic.refuse.E_UNREADABLE");
+    public string LicRefuseE_MISSING => Localization.T("lic.refuse.E_MISSING");
+    public string LicRowedition => Localization.T("lic.row.edition");
+    public string LicRowthisMachine => Localization.T("lic.row.thisMachine");
+    public string LicRowactivated => Localization.T("lic.row.activated");
+    public string LicRowvalidFor => Localization.T("lic.row.validFor");
+    public string LicRowexpiry => Localization.T("lic.row.expiry");
+    public string LicThisLicensedValue => Localization.T("lic.thisLicensedValue");
     public string LicRefused => Localization.T("lic.refused");
     public string LicStateA => Localization.T("lic.stateA");
     public string LicStep1 => Localization.T("lic.step1");

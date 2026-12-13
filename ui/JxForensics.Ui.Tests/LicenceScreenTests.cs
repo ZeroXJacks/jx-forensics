@@ -201,7 +201,8 @@ public class LicenceScreenTests
         Assert.True(vm.Licence.HasLicence);
         Assert.False(vm.Licence.ShowStateA);
         Assert.Equal(Localization.T("lic.edition.commercial"), vm.Licence.EditionText);
-        Assert.Equal("commercial: a business, or one person in the course of paid work", vm.Licence.TermsText);
+        // the signed terms, in the interface's language
+        Assert.Equal(Localization.T("lic.terms.commercial"), vm.Licence.TermsText);
         // the date is the licence's issue date, not the moment of the click
         Assert.Contains(LicenceViewModel.FormatDate(issued), vm.Licence.ActivatedText);
     }
@@ -271,6 +272,12 @@ public class LicenceScreenTests
                 SetLicence(home, "licensed", licence);
                 await Render("licence-licensed-ar-light", new CliScanEngine(pro));
                 await AssertState(pro, LicenceState.Licensed, verifier: true);
+
+                // The same licensed screen in English, so the two can be read
+                // side by side when the Arabic is being checked.
+                Localization.Set(Lang.English);
+                await Render("licence-licensed-en-light", new CliScanEngine(pro));
+                Localization.Set(Lang.Arabic);
             }
 
             // 3. a paid build holding a licence for another computer

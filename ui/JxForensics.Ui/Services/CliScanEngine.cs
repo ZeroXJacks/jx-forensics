@@ -224,7 +224,8 @@ public sealed class CliScanEngine : IScanEngine
                 Activated: ReadTime(root, "activated_at"),
                 Expires: ReadTime(root, "expires_at"),
                 Message: ReadString(root, "message"),
-                Features: features);
+                Features: features,
+                Code: ReadString(root, "code"));
         }
         catch (JsonException)
         {
