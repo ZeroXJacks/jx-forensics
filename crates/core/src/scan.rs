@@ -13,7 +13,7 @@ use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::pro::{JournalResolver, ProStage, ProStatus};
 use crate::report::{
     CarveSummary, CarvedItem, JournalEvidence, JournalSummary, RecordKind, RecoveredRecord,
-    RecoveryState, RunDetail, VolumeInfo,
+    RecoveryState, RunDetail, StreamInfo, VolumeInfo,
 };
 use crate::Image;
 
@@ -236,8 +236,8 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             }
         }
 
-        let state = state_of(&rec, data.is_some(), total, allocated);
-        let verdict = verdict_of(&rec, data.is_some(), total, allocated);
+        let mut state = state_of(&rec, data.is_some(), total, allocated);
+        let mut verdict = verdict_of(&rec, data.is_some(), total, allocated);
         let confidence = if rec.is_dir {
             0.0
         } else {
@@ -250,23 +250,130 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             }
         }
 
+        // Every $DATA attribute on the record: the unnamed one is the file's own
+        // content, the named ones are alternate data streams. Both are reported.
+        let stream_attrs: Vec<ntfs::Attribute> = rec
+            .attrs
+            .iter()
+            .filter(|a| a.atype == ntfs::AT_DATA)
+            .cloned()
+            .collect();
+
+        let compressed = data.map(|a| a.is_compressed()).unwrap_or(false);
+        let encrypted = data.map(|a| a.is_encrypted()).unwrap_or(false);
+        // A compressed or encrypted stream is not a recoverable stream in this
+        // build, whatever the bitmap says about its clusters. Saying "intact"
+        // here would read as "you can have these bytes", and the user cannot.
+        if compressed {
+            state = RecoveryState::Refused;
+            verdict = "compressed stream: NTFS compression units are not decoded in this build"
+                .to_string();
+        } else if encrypted {
+            state = RecoveryState::Refused;
+            verdict = "encrypted stream: EFS is not decrypted in this build".to_string();
+        }
+        let mut extract_refused: Option<String> = None;
         let mut sha256 = None;
         let mut extracted = None;
+        let mut stream_results: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+
         if let Some(dir) = opts.extract_dir.as_ref() {
             if !rec.is_dir {
-                let outcome = extract(&mut reader, &rec, bitmap.as_ref())?;
-                if let Some(note) = outcome.note {
-                    notes.push(note);
-                }
-                if let Some(bytes) = outcome.bytes {
-                    sha256 = Some(hex::encode(Sha256::digest(&bytes)));
-                    std::fs::create_dir_all(dir)?;
-                    let safe = sanitize(&fn0.name);
-                    let out = dir.join(format!("{:05}_{}", index, safe));
-                    std::fs::write(&out, &bytes)?;
-                    extracted = Some(out.display().to_string());
+                if compressed {
+                    // Reading compression units as plain clusters would write
+                    // noise and call it the file. Refuse, and say why.
+                    extract_refused = Some(
+                        "compressed: NTFS compression units are not decoded in this build, so \
+                         the bytes are not written"
+                            .to_string(),
+                    );
+                    notes.push(extract_refused.clone().unwrap_or_default());
+                } else if encrypted {
+                    extract_refused = Some(
+                        "encrypted: the stream is EFS-encrypted, so the bytes are not written"
+                            .to_string(),
+                    );
+                    notes.push(extract_refused.clone().unwrap_or_default());
+                } else {
+                    let outcome = extract(&mut reader, &rec, bitmap.as_ref())?;
+                    if let Some(note) = outcome.note {
+                        notes.push(note);
+                    }
+                    if let Some(bytes) = outcome.bytes {
+                        let digest = hex::encode(Sha256::digest(&bytes));
+                        sha256 = Some(digest.clone());
+                        let out = output_path(dir, &path_str, &fn0.name, index);
+                        if let Some(parent) = out.parent() {
+                            std::fs::create_dir_all(parent)?;
+                        }
+                        std::fs::write(&out, &bytes)?;
+                        extracted = Some(out.display().to_string());
+                    }
+
+                    // Alternate streams go beside the file, named
+                    // "<file>:<stream>", which is how NTFS addresses them.
+                    for attr in stream_attrs.iter().filter(|a| a.is_alternate_stream()) {
+                        let name = format!("{}:{}", fn0.name, attr.name);
+                        let mut digest = None;
+                        let mut path = None;
+                        if let Some(bytes) = extract_attr(&mut reader, attr)? {
+                            digest = Some(hex::encode(Sha256::digest(&bytes)));
+                            let out = output_path(dir, &path_str, &name, index);
+                            if let Some(parent) = out.parent() {
+                                std::fs::create_dir_all(parent)?;
+                            }
+                            std::fs::write(&out, &bytes)?;
+                            path = Some(out.display().to_string());
+                        }
+                        stream_results.push((attr.name.clone(), digest, path));
+                    }
                 }
             }
+        }
+
+        let mut streams: Vec<StreamInfo> = Vec::new();
+        for attr in &stream_attrs {
+            let (st_total, st_taken) = if attr.non_resident {
+                let mut t = 0u64;
+                let mut taken = 0u64;
+                for run in &attr.runs {
+                    t += run.clusters;
+                    if let (Some(lcn), Some(bm)) = (run.lcn, bitmap.as_ref()) {
+                        for c in lcn..lcn + run.clusters as i64 {
+                            if c >= 0 && bm.is_allocated(c as u64) {
+                                taken += 1;
+                            }
+                        }
+                    }
+                }
+                (t, taken)
+            } else {
+                (0, 0)
+            };
+            let (digest, path) = if attr.name.is_empty() {
+                (sha256.clone(), extracted.clone())
+            } else {
+                stream_results
+                    .iter()
+                    .find(|(n, _, _)| *n == attr.name)
+                    .map(|(_, d, p)| (d.clone(), p.clone()))
+                    .unwrap_or((None, None))
+            };
+            streams.push(StreamInfo {
+                name: attr.name.clone(),
+                size: if attr.data_size > 0 {
+                    attr.data_size
+                } else {
+                    attr.value.len() as u64
+                },
+                resident: !attr.non_resident,
+                clusters_total: st_total,
+                clusters_reallocated: st_taken,
+                compressed: attr.is_compressed(),
+                encrypted: attr.is_encrypted(),
+                sha256: digest,
+                extracted: path,
+            });
         }
 
         let times = rec.si.clone();
@@ -310,6 +417,9 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             extracted,
             path_source,
             journal: evidence,
+            streams,
+            compressed,
+            extract_refused,
         });
         if let Some(sink) = opts.on_record.as_ref() {
             if let Some(rec) = records.last() {
@@ -621,6 +731,77 @@ fn extract(
         },
         note,
     })
+}
+
+/// Where a recovered file is written: under the folder path it came from, so a
+/// recovered tree keeps its shape instead of arriving as a flat list.
+///
+/// A path the table could not resolve (`<?67>\notes.txt`) is written under
+/// `_unresolved` with the record number, so a broken chain is visible in the
+/// output rather than silently flattened.
+fn output_path(dir: &Path, path: &str, name: &str, index: u32) -> PathBuf {
+    let mut out = dir.to_path_buf();
+    let mut parts: Vec<String> = path
+        .split('\\')
+        .filter(|p| !p.is_empty())
+        .map(sanitize)
+        .collect();
+    if parts.is_empty() {
+        parts.push(sanitize(name));
+    } else {
+        let last = parts.len() - 1;
+        parts[last] = sanitize(name);
+    }
+    if parts
+        .iter()
+        .any(|p| p.contains('<') || p.contains('>') || p.starts_with('_'))
+    {
+        out.push("_unresolved");
+        out.push(format!("{index:05}"));
+    }
+    for part in parts {
+        out.push(part);
+    }
+    out
+}
+
+/// Extract one attribute's bytes, with the same cluster rules as the file's own
+/// stream: a cluster another file owns is not read out.
+fn extract_attr(reader: &mut MftReader<'_>, attr: &ntfs::Attribute) -> Result<Option<Vec<u8>>> {
+    if attr.is_compressed() || attr.is_encrypted() {
+        return Ok(None);
+    }
+    if !attr.non_resident {
+        return Ok(Some(attr.value.clone()));
+    }
+    let n = if attr.init_size > 0 {
+        attr.init_size
+    } else {
+        attr.data_size
+    };
+    if n == 0 {
+        return Ok(Some(Vec::new()));
+    }
+    let cluster_bytes = reader.boot.cluster_size as u64;
+    let mut out = Vec::new();
+    let mut written = 0u64;
+    for run in &attr.runs {
+        if written >= n {
+            break;
+        }
+        let want = (run.clusters * cluster_bytes).min(n - written);
+        match run.lcn {
+            None => out.extend(std::iter::repeat(0u8).take(want as usize)),
+            Some(lcn) => {
+                let bytes = reader
+                    .image()
+                    .read_at(lcn as u64 * cluster_bytes, want as usize)?;
+                out.extend_from_slice(&bytes);
+            }
+        }
+        written += want;
+    }
+    Ok(Some(out))
 }
 
 fn sanitize(name: &str) -> String {

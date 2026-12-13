@@ -29,6 +29,10 @@ two are checked against each other on the same image.
 | `created`, `modified`, `mft_changed` | string or null | UTC `YYYY-MM-DD HH:MM:SS` from `$STANDARD_INFORMATION` |
 | `sha256` | string or null | hash of the extracted bytes, when extraction ran |
 | `extracted` | string or null | path the bytes were written to |
+| `state` | string | the verdict as a machine value: `intact`, `partial`, `overwritten`, `resident`, `refused`, `no_data`, `directory` |
+| `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
+| `compressed` | boolean | true when the file's own stream is NTFS-compressed, so its bytes are not written |
+| `extract_refused` | string or null | why content was not extracted when it was not: `compressed: ...` or `encrypted: ...` |
 | `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record) or `usn-partial` (the journal knew only part of the chain) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
@@ -43,6 +47,23 @@ Fixed strings, so a script can match on them:
 - `no data runs`
 - `no $DATA attribute left`
 - `directory record (no data stream)`
+- `compressed stream: NTFS compression units are not decoded in this build`
+- `encrypted stream: EFS is not decrypted in this build`
+
+## What extraction writes, and what it refuses
+
+A record's `$DATA` attributes are all enumerated. The unnamed one is the file
+itself; each named one is an alternate data stream and is written beside the
+file as `<name>_<stream>`, because `:` is not a legal character in a file name
+on Windows.
+
+Content is written only when the bytes can be stated honestly:
+
+- a cluster `$Bitmap` marks as another file's is never read into the output;
+- a sparse run is written as zeros, which is what the stream says it is;
+- a compressed or encrypted stream is refused with the reason in
+  `extract_refused`, because reading compression units as plain clusters would
+  write noise and call it the file.
 
 ## The journal fields
 

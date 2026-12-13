@@ -15,6 +15,13 @@ pub const AT_STANDARD_INFORMATION: u32 = 0x10;
 pub const AT_ATTRIBUTE_LIST: u32 = 0x20;
 pub const AT_FILE_NAME: u32 = 0x30;
 pub const AT_DATA: u32 = 0x80;
+
+/// `$DATA` attribute flags. A compressed stream is stored in NTFS compression
+/// units (LZNT1), not as plain clusters, so its runs cannot be read out as the
+/// file's bytes; the scan has to say so rather than hand back noise.
+pub const ATTR_FLAG_COMPRESSED: u16 = 0x0001;
+pub const ATTR_FLAG_ENCRYPTED: u16 = 0x4000;
+pub const ATTR_FLAG_SPARSE: u16 = 0x8000;
 pub const AT_INDEX_ROOT: u32 = 0x90;
 pub const AT_BITMAP: u32 = 0xB0;
 pub const AT_END: u32 = 0xFFFF_FFFF;
@@ -181,6 +188,24 @@ pub struct Attribute {
 impl Attribute {
     pub fn type_name(&self) -> String {
         attribute_name(self.atype)
+    }
+
+    /// Stored in NTFS compression units: the runs are not the file's bytes.
+    pub fn is_compressed(&self) -> bool {
+        self.flags & ATTR_FLAG_COMPRESSED != 0
+    }
+
+    pub fn is_encrypted(&self) -> bool {
+        self.flags & ATTR_FLAG_ENCRYPTED != 0
+    }
+
+    pub fn is_sparse_flagged(&self) -> bool {
+        self.flags & ATTR_FLAG_SPARSE != 0
+    }
+
+    /// A named `$DATA` attribute is an alternate data stream.
+    pub fn is_alternate_stream(&self) -> bool {
+        self.atype == AT_DATA && !self.name.is_empty()
     }
 }
 

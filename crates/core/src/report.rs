@@ -42,6 +42,10 @@ pub enum RecoveryState {
     Overwritten,
     /// The content lives inside the MFT record itself, not in clusters.
     Resident,
+    /// The stream is still there, but this build cannot decode it: NTFS
+    /// compression or EFS encryption. Nothing is written, and the record says
+    /// why, because "intact" would read as "recoverable" and it is not.
+    Refused,
     /// No `$DATA` attribute left, or no runs to judge.
     NoData,
     /// A deleted directory record: there is no data stream.
@@ -62,6 +66,25 @@ pub struct RunDetail {
     pub clusters: u64,
     /// Clusters in this extent that `$Bitmap` now marks allocated to another file.
     pub clusters_reallocated: u64,
+}
+
+/// One data stream of a record. A file's unnamed stream is the file itself;
+/// every other entry is an alternate data stream (`file.txt:hidden`), which the
+/// table stores as a separate `$DATA` attribute on the same record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamInfo {
+    /// Empty for the unnamed stream that is the file's own content.
+    pub name: String,
+    pub size: u64,
+    pub resident: bool,
+    pub clusters_total: u64,
+    pub clusters_reallocated: u64,
+    /// True when the stream is stored in NTFS compression units.
+    pub compressed: bool,
+    pub encrypted: bool,
+    /// Present only for a stream whose bytes were written out.
+    pub sha256: Option<String>,
+    pub extracted: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -107,6 +130,17 @@ pub struct RecoveredRecord {
     /// What the change journal says about this file, when it says anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub journal: Option<JournalEvidence>,
+    /// Every data stream on the record, the unnamed one first. Alternate data
+    /// streams are reported here rather than being silently dropped.
+    #[serde(default)]
+    pub streams: Vec<StreamInfo>,
+    /// True when the file's own stream is NTFS-compressed: its bytes are not
+    /// extracted, because reading compression units as plain clusters is noise.
+    #[serde(default)]
+    pub compressed: bool,
+    /// Why content was not extracted, when it was not. Empty when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract_refused: Option<String>,
 }
 
 /// One name a file had while the change journal remembered it.

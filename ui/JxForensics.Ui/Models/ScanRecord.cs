@@ -64,7 +64,44 @@ public sealed class ScanRecord
     /// <summary>What the change journal says about this file, when it says anything.</summary>
     [JsonPropertyName("journal")] public JournalEvidence? Journal { get; set; }
 
+    /// <summary>Every $DATA attribute: the unnamed one is the file, the named ones are streams.</summary>
+    [JsonPropertyName("streams")] public List<StreamInfo>? Streams { get; set; }
+
+    /// <summary>True when the file's own stream is NTFS-compressed, so it was refused.</summary>
+    [JsonPropertyName("compressed")] public bool Compressed { get; set; }
+
+    /// <summary>Why nothing was written, when nothing was.</summary>
+    [JsonPropertyName("extract_refused")] public string? ExtractRefused { get; set; }
+
     public RecoveryState Recovery => RecoveryStateMap.Parse(State);
+
+    /// <summary>Named streams only: the file's own content is not a stream here.</summary>
+    public IReadOnlyList<StreamInfo> AlternateStreams =>
+        (IReadOnlyList<StreamInfo>?)Streams?.FindAll(s => s.Name.Length > 0) ?? System.Array.Empty<StreamInfo>();
+}
+
+/// <summary>One $DATA attribute of a record, as the engine reported it.</summary>
+public sealed class StreamInfo
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("size")] public ulong Size { get; set; }
+
+    [JsonPropertyName("resident")] public bool Resident { get; set; }
+
+    [JsonPropertyName("clusters_total")] public ulong ClustersTotal { get; set; }
+
+    [JsonPropertyName("clusters_reallocated")] public ulong ClustersReallocated { get; set; }
+
+    [JsonPropertyName("compressed")] public bool Compressed { get; set; }
+
+    [JsonPropertyName("encrypted")] public bool Encrypted { get; set; }
+
+    [JsonPropertyName("sha256")] public string? Sha256 { get; set; }
+
+    [JsonPropertyName("extracted")] public string? Extracted { get; set; }
+
+    public bool IsNamed => Name.Length > 0;
 }
 
 /// <summary>The change journal's account of one file, as the engine reported it.</summary>

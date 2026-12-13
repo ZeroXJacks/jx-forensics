@@ -90,3 +90,51 @@ the fixture test will not line up.
 ```sh
 tools/fixture/build-journal.sh          # writes tests/fixtures/jx-forensics-journal.img.gz
 ```
+
+# The record-shape fixture
+
+`jx-forensics-coverage.img.gz` is a third 16 MB NTFS volume, built for the
+shapes a decoder has to get right and libntfs-3g will not produce on demand:
+a fragmented file, a sparse file, a compressed stream and an alternate data
+stream, all inside deleted directories.
+
+## What is on the volume
+
+| Path | State |
+|---|---|
+| `\Projects` | deleted directory, record survives |
+| `\Projects\2026` | deleted directory, record survives |
+| `\Projects\2026\plan.md` | deleted, 180 bytes resident in its MFT record |
+| `\Projects\2026\photo.bin` | deleted, 24 KB in three separate runs of two clusters |
+| `\Projects\2026\sparse.img` | deleted, 24 KB: two clusters, a two-cluster hole, two more |
+| `\Projects\2026\packed.bin` | deleted, compressed flag set, 8 KB: refused, not decoded |
+| `\Projects\2026\secret.txt` | deleted, 96 bytes resident, plus a 47-byte stream named `notes` |
+
+Seven records come back. Five files are written and their SHA-256 hashes equal
+the bytes the builder put in the image; the compressed one is refused with its
+reason and no file is created for it.
+
+## How it was made, and what that proves
+
+`tools/fixture/build-coverage.sh` formats the volume with `mkntfs`, then
+`tools/fixture/mkcoverage.py` writes the deleted records itself: it grows `$MFT`
+by two clusters so there are record slots, builds each record with its own
+`$STANDARD_INFORMATION`, `$FILE_NAME` and `$DATA` attributes, applies the
+update-sequence fixup the way NTFS does, and writes the file bytes into free
+clusters that it leaves marked free in `$Bitmap`.
+
+So this image proves the decoder against record shapes, not against a Windows
+disk. The records are constructed, not created by an operating system; the
+first two fixtures are the ones that cover real `ntfs_create`/`ntfs_delete`
+records. `ntfsfix -n` accepts the result as a valid volume, which is the check
+that the records are well formed rather than merely readable by this engine.
+
+The builder prints the SHA-256 of every file it writes, and the test asserts
+those same hashes, so a change in the decoder that alters one byte fails the
+test with the file's name on it.
+
+## Regenerating
+
+```sh
+tools/fixture/build-coverage.sh         # writes tests/fixtures/jx-forensics-coverage.img.gz
+```

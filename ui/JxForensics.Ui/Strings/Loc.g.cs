@@ -182,6 +182,7 @@ public sealed class Loc
     public string R2Rec => Localization.T("r2.rec");
     public string R2Record => Localization.T("r2.record");
     public string R2Records => Localization.T("r2.records");
+    public string R2Refused => Localization.T("r2.refused");
     public string R2Scope => Localization.T("r2.scope");
     public string R2Sectors => Localization.T("r2.sectors");
     public string R2SectorsU => Localization.T("r2.sectors.u");
@@ -221,6 +222,7 @@ public sealed class Loc
     public string RecVerdictDir => Localization.T("rec.verdict.dir");
     public string RecVerdictFree => Localization.T("rec.verdict.free");
     public string RecVerdictNodata => Localization.T("rec.verdict.nodata");
+    public string RecVerdictRefused => Localization.T("rec.verdict.refused");
     public string RecVerdictResident => Localization.T("rec.verdict.resident");
     public string RecVerdictTaken => Localization.T("rec.verdict.taken");
     public string SbFinished => Localization.T("sb.finished");

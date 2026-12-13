@@ -21,11 +21,12 @@ been reused, and extracts what is still there. It is not a finished product.
 
 | Part | State |
 |---|---|
-| `crates/core` (engine) | builds, 10 tests pass, recovers 10 of 11 intact files byte-exact on the reference image |
+| `crates/core` (engine) | builds, 19 tests pass, recovers 10 of 11 intact files byte-exact on the reference image |
 | `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL; the paid capabilities are not in this tree |
 | `ui/` (Avalonia) | builds on Linux, headless render test passes, one screen |
-| CI | written for Linux and Windows, **not run yet**: no repository to push to |
+| CI | green on GitHub: fmt, clippy, tests and the release build on Linux and Windows |
 | `$UsnJrnl`, carving | built, in the paid component, not in this repository |
+| NTFS compression, EFS | detected and refused, **not decoded**: the record says so and no bytes are written |
 | `$LogFile`, VSS, E01, FAT | not built |
 
 The one thing this repository has that a design document does not: a scan of a

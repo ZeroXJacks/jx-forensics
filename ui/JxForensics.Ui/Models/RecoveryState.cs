@@ -11,6 +11,7 @@ public enum RecoveryState
     Partial,
     Overwritten,
     Resident,
+    Refused,
     NoData,
     Directory,
 }
@@ -23,6 +24,7 @@ public static class RecoveryStateMap
         "partial" => RecoveryState.Partial,
         "overwritten" => RecoveryState.Overwritten,
         "resident" => RecoveryState.Resident,
+        "refused" => RecoveryState.Refused,
         "directory" => RecoveryState.Directory,
         _ => RecoveryState.NoData,
     };

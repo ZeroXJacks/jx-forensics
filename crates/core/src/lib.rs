@@ -23,7 +23,7 @@ pub use pro::{
     Capability, JournalLookup, JournalResolver, ProFactory, ProRefusal, ProRequest, ProStage,
     ProStatus,
 };
-pub use report::{DataRun, RecordKind, RecoveredRecord, VolumeInfo};
+pub use report::{DataRun, RecordKind, RecoveredRecord, RecoveryState, VolumeInfo};
 pub use scan::{scan_image, ScanOptions, ScanReport};
 
 use std::fs::File;

@@ -49,6 +49,8 @@ NEW = {
     "carve.action.none": ("لا شيء لاستخراجه", "Nothing to extract"),
     "carve.where": ("تُكتب القطع في مجلد carved داخل وجهة الاستخراج", "Carved files are written to a carved folder inside the extraction destination"),
     "carve.band": ("القطع لا تدخل في أعداد الأحكام", "carved items are not counted in the verdict numbers"),
+    "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
+    "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
 }
 
 KEYS_RE = re.compile(r'^\s*\["(?P<key>[^"]+)"\]\s*=\s*\((?P<ar>".*?"),\s*(?P<en>".*?")\)\s*,\s*$')

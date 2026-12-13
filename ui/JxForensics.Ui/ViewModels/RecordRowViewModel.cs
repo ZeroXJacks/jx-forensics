@@ -225,6 +225,7 @@ public sealed class RecordRowViewModel
         RecoveryState.Partial => _loc.R2Part,
         RecoveryState.Overwritten => _loc.R2Claim,
         RecoveryState.Resident => _loc.RecVerdictResident,
+        RecoveryState.Refused => _loc.R2Refused,
         RecoveryState.Directory => _loc.RecVerdictDir,
         _ => _loc.RecVerdictNodata,
     };
@@ -243,6 +244,7 @@ public sealed class RecordRowViewModel
             _record.ClustersTotal.ToString("N0", CultureInfo.InvariantCulture),
             _loc.RecVerdictTaken),
         RecoveryState.Resident => _loc.RecVerdictResident,
+        RecoveryState.Refused => _record.ExtractRefused ?? _loc.RecVerdictRefused,
         RecoveryState.Directory => _loc.RecVerdictDir,
         _ => _loc.RecVerdictNodata,
     };
