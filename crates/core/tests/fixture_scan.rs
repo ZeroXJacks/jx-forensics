@@ -281,3 +281,28 @@ fn a_record_whose_clusters_were_taken_is_not_written_out() {
 
     let _ = std::fs::remove_dir_all(&out);
 }
+
+#[test]
+fn the_output_is_byte_for_byte_what_it_was() {
+    // A committed baseline of the whole JSONL stream, order included. It exists
+    // so that a change to how records are produced or written has to prove the
+    // output is unchanged, rather than promising it: the desktop app and the
+    // fixture tests both read this stream, and a reshaped or reordered one would
+    // be a silent regression.
+    //
+    // Regenerate only when a contract change is deliberate, and say so in
+    // docs/jsonl-contract.md in the same commit:
+    //   jx-forensics scan fixture.img --no-journal --jsonl tests/fixtures/expected-stream.jsonl
+    let (_guard, image) = materialise_image();
+    let report = scan_image(&image, &ScanOptions::default()).expect("scan succeeds");
+
+    let expected = std::fs::read_to_string(fixture_dir().join("expected-stream.jsonl"))
+        .expect("stream baseline file");
+    let got = report.to_jsonl();
+
+    assert_eq!(
+        got, expected,
+        "the JSONL stream changed; if that is deliberate, regenerate the baseline \
+         and record it in docs/jsonl-contract.md"
+    );
+}

@@ -15,6 +15,7 @@ so.
 | `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
 | `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
 | `jx-forensics-chunk.img.gz` | yes, `crates/core/tests/chunk_extract.rs` |
+| `expected-stream.jsonl` | yes: `fixture_scan.rs` compares the whole stream byte for byte |
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
