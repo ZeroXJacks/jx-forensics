@@ -31,6 +31,11 @@ pub struct Cli {
     /// modules and says so if this is given.
     #[arg(long, global = true)]
     pub license: Option<PathBuf>,
+    /// Fail when there is no usable licence, instead of doing the work this
+    /// build can do without one. For scripts, which need a non-zero exit rather
+    /// than a report that quietly lacks the paid capabilities.
+    #[arg(long, global = true)]
+    pub require_license: bool,
 }
 
 #[derive(Subcommand, Debug)]

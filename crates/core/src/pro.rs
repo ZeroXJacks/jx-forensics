@@ -56,10 +56,130 @@ impl std::fmt::Display for ProRefusal {
     }
 }
 
+/// What the licence is, in the terms the interface draws.
+///
+/// Four states, and they are different answers, not shades of one: licensed,
+/// no licence file at all, a file that was found and refused, and a build that
+/// cannot check a licence because it carries no verifier. A screen that said
+/// "free edition" for the last one would be telling the user something false
+/// about their own file.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct LicenseReport {
+    /// `licensed`, `no_license`, `refused` or `not_in_this_build`.
+    pub state: String,
+    /// `personal` or `commercial`, when there is a licence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edition: Option<String>,
+    /// The terms the licence was sold on, in one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license_id: Option<String>,
+    /// Seconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued_at: Option<u64>,
+    /// Absent when the licence does not expire.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub features: Vec<String>,
+    /// What to tell the user, when there is no licence or it was refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// The refusal code the interface turns into its own words: `E_MACHINE`,
+    /// `E_SIG`, `E_EXPIRED` and the rest of the verifier's codes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl LicenseReport {
+    pub fn licensed(
+        edition: String,
+        terms: String,
+        issued_at: u64,
+        expires_at: Option<u64>,
+        features: Vec<String>,
+        license_id: String,
+    ) -> Self {
+        Self {
+            state: "licensed".to_string(),
+            edition: Some(edition),
+            terms: Some(terms),
+            license_id: Some(license_id),
+            issued_at: Some(issued_at),
+            expires_at,
+            features,
+            message: None,
+            code: None,
+        }
+    }
+
+    /// No licence file anywhere the app looks. `message` says where one goes.
+    pub fn no_license(message: impl Into<String>) -> Self {
+        Self {
+            state: "no_license".to_string(),
+            edition: None,
+            terms: None,
+            license_id: None,
+            issued_at: None,
+            expires_at: None,
+            features: Vec::new(),
+            message: Some(message.into()),
+            code: None,
+        }
+    }
+
+    /// A file was found and did not verify.
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self {
+            state: "refused".to_string(),
+            edition: None,
+            terms: None,
+            license_id: None,
+            issued_at: None,
+            expires_at: None,
+            features: Vec::new(),
+            message: Some(message.into()),
+            code: None,
+        }
+    }
+
+    /// This build carries no verifier, so it cannot say what the licence is.
+    pub fn not_in_this_build() -> Self {
+        Self::refused(
+            "not in this build: the licence verifier is part of the paid edition, and this build \
+             contains no paid code",
+        )
+    }
+
+    /// Name the refusal with the verifier's code.
+    pub fn with_code(mut self, code: impl Into<String>) -> Self {
+        self.code = Some(code.into());
+        self
+    }
+
+    pub fn is_licensed(&self) -> bool {
+        self.state == "licensed"
+    }
+}
+
 /// Builds a stage for one scan. The paid binary implements this on top of a
 /// verified licence; the free binary has no implementation at all.
 pub trait ProFactory: Send + Sync {
     fn build(&self, request: &ProRequest) -> std::result::Result<Arc<dyn ProStage>, ProRefusal>;
+
+    /// The licence this build is running under, for the interface. The default
+    /// is the honest answer for a build with no verifier in it.
+    fn license_report(&self) -> LicenseReport {
+        LicenseReport::not_in_this_build()
+    }
+
+    /// Check a licence file before it is installed, so a buyer learns that a
+    /// file is wrong before it replaces the one that worked. The default says
+    /// this build cannot check one.
+    fn license_report_for(&self, _text: &str) -> LicenseReport {
+        LicenseReport::not_in_this_build()
+    }
 }
 
 /// One paid stage, alive for the length of one scan.
