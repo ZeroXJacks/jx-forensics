@@ -27,9 +27,6 @@
                helps instead of leaving an empty frame under the heading. -->
           <TextBlock Text="{Binding Loc.LicCodefailed}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
                      IsVisible="{Binding CodeFailed}" Foreground="{DynamicResource SpotBrush}" />
-          <TextBlock Text="{Binding FactsText}" FontSize="12" LineHeight="20" TextWrapping="Wrap"
-                     IsVisible="{Binding HasMachineCode}"
-                     Foreground="{DynamicResource Ink2Brush}" />
           <TextBlock Text="{Binding Loc.LicWeak}" FontSize="12" LineHeight="20" TextWrapping="Wrap"
                      IsVisible="{Binding WeakCode}" Foreground="{DynamicResource SpotBrush}" />
         </StackPanel>

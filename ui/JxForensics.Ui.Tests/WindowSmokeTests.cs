@@ -236,11 +236,17 @@ public class WindowSmokeTests
     }
 
     /// <summary>
-    /// An engine that cannot answer: the shape a buyer sees when the engine
-    /// binary is missing or fails. The licence screen has to say so.
+    /// An engine that answers the licence question with whatever it is handed:
+    /// no code at all (the shape a buyer sees when the engine binary is missing
+    /// or fails), or a code built from one fact, which the screen must warn
+    /// about.
     /// </summary>
-    private sealed class DeadEngine : IScanEngine
+    private sealed class StubEngine : IScanEngine
     {
+        private readonly MachineCodeInfo? _code;
+
+        public StubEngine(MachineCodeInfo? code = null) => _code = code;
+
         public Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken) =>
             Task.FromResult<VolumeInfo?>(null);
 
@@ -258,16 +264,17 @@ public class WindowSmokeTests
             Task.FromResult(new LicenseStatus(false, string.Empty));
 
         public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
-            Task.FromResult<MachineCodeInfo?>(null);
+            Task.FromResult(_code);
 
         public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
             Task.FromResult(new LicenseStatus(false, string.Empty));
     }
 
     /// <summary>
-    /// The licence screen has two shapes that matter to a buyer: the code, and
-    /// the honest refusal when there is no code to show. Both are rendered here,
-    /// so a blank frame under the heading fails the build instead of shipping.
+    /// The licence screen has three shapes that matter to a buyer: the code, and
+    /// the honest refusal when there is no code to show, and the weak-code
+    /// warning. All three are rendered here, so a blank frame under the heading
+    /// fails the build instead of shipping.
     /// </summary>
     [AvaloniaFact]
     public async Task Licence_screen_shows_the_code_or_says_why_it_cannot()
@@ -275,11 +282,16 @@ public class WindowSmokeTests
         Directory.CreateDirectory(ShotsDir);
         Localization.Set(Lang.Arabic);
 
-        var withCode = new MainWindow { DataContext = new MainWindowViewModel(new NullEngine(new ScanOutcome(null, Array.Empty<ScanRecord>(), null))), Width = 1440, Height = 900 };
-        var without = new MainWindow { DataContext = new MainWindowViewModel(new DeadEngine()), Width = 1440, Height = 900 };
-
-        foreach (var (window, name) in new[] { (withCode, "licence-ar-light"), (without, "licence-nocode-ar-light") })
+        var cases = new (string Name, IScanEngine Engine)[]
         {
+            ("licence-ar-light", new NullEngine(new ScanOutcome(null, Array.Empty<ScanRecord>(), null))),
+            ("licence-nocode-ar-light", new StubEngine()),
+            ("licence-weak-ar-light", new StubEngine(new MachineCodeInfo("UPRO1-01234567-89ABCDEF-01234567", 1, 4))),
+        };
+
+        foreach (var (name, engine) in cases)
+        {
+            var window = new MainWindow { DataContext = new MainWindowViewModel(engine), Width = 1440, Height = 900 };
             var vm = (MainWindowViewModel)window.DataContext!;
             vm.SetTheme(ThemeKind.Light);
             vm.Step = Step.Licence;
@@ -298,9 +310,14 @@ public class WindowSmokeTests
         Assert.True(populated.Licence.HasMachineCode);
         Assert.False(populated.Licence.CodeFailed);
 
-        var failed = new MainWindowViewModel(new DeadEngine());
+        var failed = new MainWindowViewModel(new StubEngine());
         await failed.Licence.LoadAsync();
         Assert.False(failed.Licence.HasMachineCode);
         Assert.True(failed.Licence.CodeFailed);
+
+        var weak = new MainWindowViewModel(new StubEngine(new MachineCodeInfo("UPRO1-01234567-89ABCDEF-01234567", 1, 4)));
+        await weak.Licence.LoadAsync();
+        Assert.True(weak.Licence.HasMachineCode);
+        Assert.True(weak.Licence.WeakCode);
     }
 }

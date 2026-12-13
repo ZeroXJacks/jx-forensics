@@ -29,7 +29,6 @@ public sealed class LicenceViewModel : ObservableObject
     private readonly Loc _loc;
     private string _machineCode = string.Empty;
     private int _facts;
-    private int _factsPossible = 4;
     private bool _codeFailed;
     private bool _freeBuild = true;
     private bool _copied;
@@ -66,8 +65,6 @@ public sealed class LicenceViewModel : ObservableObject
     /// </summary>
     public bool CodeFailed => _codeFailed;
 
-    public string FactsText => _loc.Format("lic.facts", _facts, _factsPossible);
-
     /// <summary>
     /// A code built from one readable fact is weak, and the screen says so
     /// instead of showing a full-looking code that means less than it looks.
@@ -100,7 +97,6 @@ public sealed class LicenceViewModel : ObservableObject
         {
             _machineCode = code.Code;
             _facts = code.Components;
-            _factsPossible = code.ComponentsPossible;
         }
 
         var status = await _engine.LicenseStatusAsync(CancellationToken.None).ConfigureAwait(true);
@@ -108,7 +104,6 @@ public sealed class LicenceViewModel : ObservableObject
         Raise(nameof(MachineCode));
         Raise(nameof(HasMachineCode));
         Raise(nameof(CodeFailed));
-        Raise(nameof(FactsText));
         Raise(nameof(WeakCode));
         Raise(nameof(FreeBuild));
         Raise(nameof(CanImport));

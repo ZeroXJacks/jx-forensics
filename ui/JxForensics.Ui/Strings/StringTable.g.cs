@@ -144,7 +144,7 @@ public static class StringTable
         ["k.state"] = ("حالة الاسترداد", "Recovery state"),
         ["lang.label"] = ("اللغة", "Language"),
         ["lic.activated"] = ("اتفعّل في: {0}", "Activated: {0}"),
-        ["lic.codefailed"] = ("مقدرناش نقرأ كود الجهاز من المحرّك، فمفيش كود على الشاشة. ابعت على zeroxjacks@gmail.com وقول إن كود الجهاز مش ظاهر.", "The machine code could not be read from the engine, so there is no code on this screen. Write to zeroxjacks@gmail.com and say the machine code did not appear."),
+        ["lic.codefailed"] = ("مقدرناش نقرأ كود الجهاز. ابعت على zeroxjacks@gmail.com وقول إن كود الجهاز مش ظاهر.", "The machine code could not be read. Write to zeroxjacks@gmail.com and say the machine code did not appear."),
         ["lic.copied"] = ("اتنسخ", "Copied"),
         ["lic.copy"] = ("نسخ", "Copy"),
         ["lic.edition.commercial"] = ("النسخة: تجاري", "Edition: Commercial"),
