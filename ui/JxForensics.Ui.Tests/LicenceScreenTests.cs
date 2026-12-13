@@ -42,7 +42,7 @@ public class LicenceScreenTests
           "state": "licensed",
           "edition": "commercial",
           "terms": "commercial: a business, or one person in the course of paid work",
-          "activated_at": 1797120000,
+          "issued_at": 1797120000,
           "expires_at": 1827619200,
           "features": ["scan.carve", "scan.usnjrnl"],
           "license_id": "abc",
@@ -65,7 +65,7 @@ public class LicenceScreenTests
     public void a_paid_build_with_no_licence_can_still_import()
     {
         const string json = """
-        {"verifier": true, "state": "free", "features": [],
+        {"verifier": true, "state": "no_license", "features": [],
          "message": "no licence file found. Put yours at ..."}
         """;
 
@@ -98,8 +98,8 @@ public class LicenceScreenTests
     public void the_free_build_has_no_verifier()
     {
         const string json = """
-        {"verifier": false, "state": "free",
-         "message": "this build has no licence verifier: it is the free edition"}
+        {"verifier": false, "state": "not_in_this_build",
+         "message": "not in this build: the licence verifier is part of the paid edition"}
         """;
 
         var info = CliScanEngine.ParseLicenceReport(json, null);

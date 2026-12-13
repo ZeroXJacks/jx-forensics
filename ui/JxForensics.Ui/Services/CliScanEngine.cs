@@ -199,7 +199,10 @@ public sealed class CliScanEngine : IScanEngine
             var state = stateText switch
             {
                 "licensed" => LicenceState.Licensed,
-                "free" => LicenceState.Free,
+                // the engine's four states: a paid build with no licence file,
+                // a build with no verifier at all, and a file that was refused
+                "no_license" => LicenceState.Free,
+                "not_in_this_build" => LicenceState.Free,
                 "refused" => LicenceState.Refused,
                 _ => LicenceState.Unknown,
             };
@@ -221,7 +224,7 @@ public sealed class CliScanEngine : IScanEngine
                 state,
                 Edition: ReadString(root, "edition"),
                 Terms: ReadString(root, "terms"),
-                Activated: ReadTime(root, "activated_at"),
+                Activated: ReadTime(root, "issued_at"),
                 Expires: ReadTime(root, "expires_at"),
                 Message: ReadString(root, "message"),
                 Features: features,

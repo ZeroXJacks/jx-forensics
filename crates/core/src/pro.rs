@@ -159,6 +159,10 @@ impl LicenseReport {
         // statement about the buyer's file.
         Self {
             verifier: false,
+            // Its own state, not "refused": a build with no verifier is not
+            // saying anything about the buyer's file, and the screen must not
+            // tell a free-edition user their licence was rejected.
+            state: "not_in_this_build".to_string(),
             ..Self::refused(
                 "not in this build: the licence verifier is part of the paid edition, and this \
                  build contains no paid code",
