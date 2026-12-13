@@ -47,6 +47,23 @@ So there are two tests, and they are not equal:
    the Python writer is one more implementation of the same document, not a
    Windows disk.
 
+## Why the second fixture exists, in one example
+
+The first draft of `lznt1::decompress` computed the back-reference field widths
+from the stream's output length instead of the chunk's. It decoded the first
+sixteen bytes of every chunk correctly and then drifted, which is the shape of
+failure that looks like success: the right length came back, most of the bytes
+were right, and nothing errored. The independent vector failed on its first run,
+because the Python writer and the Rust reader disagreed about a rule neither of
+them could check on its own.
+
+A decoder tested only against its own writer would have passed. A matching bug
+on both sides is invisible, and the product would have shipped writing plausible
+garbage with a matching hash beside it. That is the argument for the Python
+fixture, and for keeping the Windows test as the one that outranks it: the first
+catches this class of bug on every platform, the second is the only one that
+speaks for the format Windows actually writes.
+
 ## The trap, and how it is caught now
 
 An early attempt produced a file the engine "recovered" with a matching SHA-256
