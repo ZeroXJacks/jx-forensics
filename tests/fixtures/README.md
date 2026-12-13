@@ -3,6 +3,18 @@
 `jx-forensics-fixture.img.gz` is a 16 MB NTFS volume, gzip-compressed, with real
 deletions on it. `expected.jsonl` is the recorded scan result.
 
+Three images live here. The first two sections below cover the one this
+repository's tests read; the last two are built for the paid component, which is
+not in this tree - nothing here reads them, and the note in their sections says
+so.
+
+| Image | Read by a test in this repository? |
+|---|---|
+| `jx-forensics-fixture.img.gz` | yes, `crates/core/tests/fixture_scan.rs` |
+| `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
+| `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
+| `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
+
 ## What is on the volume
 
 | Path | State |
@@ -50,6 +62,10 @@ runs, cluster reuse, verdict, confidence, notes) and ignores the timestamps and
 extraction paths.
 
 # The change-journal fixture
+
+Not read by any test in this repository. It exists for the paid component's
+journal reader, whose tests live with that component; the builder is kept here
+so the image can be rebuilt from its committed sources.
 
 `jx-forensics-journal.img.gz` is a second 16 MB NTFS volume, built for one
 question: what can the engine say about a deleted file when the table has

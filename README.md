@@ -62,8 +62,8 @@ file (contract in `docs/jsonl-contract.md`):
 ```
 crates/core      engine: $MFT, $Bitmap, runlists, path rebuild, extraction
 crates/cli       `jx-forensics` binary
-ui/              Avalonia desktop app (one screen, Arabic RTL + English)
-tests/fixtures   a real NTFS image with real deletions + recorded expectation
+ui/              Avalonia desktop app (source, results, extraction, about; Arabic RTL + English)
+tests/fixtures   real NTFS images with real deletions, and what each test expects
 tools/fixture    how that image was built, reproducibly, without root
 legacy           the Python reference implementation, kept for parity checks
 docs             architecture, output contract, build notes

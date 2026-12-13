@@ -37,8 +37,12 @@ change. One engine, one place where recovery logic lives.
    - parent deleted, sequence one higher: path still valid, note added;
    - parent record reused by another file: path lost, printed as `<?N>\name`.
 6. **Verdict and confidence** (`scan::verdict_of`, `scan::confidence`).
-7. **Extraction** (`scan::extract`). Reads the runlist, hashes with SHA-256,
-   writes under `<record>_<name>`. Extraction never targets the image path.
+7. **Extraction** (`scan::extract`). Enumerates every `$DATA` attribute, reads
+the runlist of each, hashes with SHA-256 and writes under the record's own
+folder path inside the destination. A sparse run is written as zeros. A
+compressed or encrypted stream is refused with its reason, because reading
+compression units as plain clusters would write noise and call it the file.
+Extraction never targets the image path.
 
 ## Confidence
 
