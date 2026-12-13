@@ -79,8 +79,14 @@
             </StackPanel>
           </Border>
 
-          <Button Classes="ghost small" Margin="10,0,0,0" VerticalAlignment="Center"
-                  Command="{Binding ToggleLanguageCommand}" Content="{Binding LanguageLabel}" />
+          <Border Classes="segwrap" VerticalAlignment="Center" Margin="10,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="seg" Classes.on="{Binding IsArabic}" Content="العربي"
+                      Command="{Binding SetArabicCommand}" />
+              <Button Classes="seg" Classes.on="{Binding IsEnglish}" Content="English"
+                      Command="{Binding SetEnglishCommand}" />
+            </StackPanel>
+          </Border>
         </StackPanel>
       </Grid>
     </Border>

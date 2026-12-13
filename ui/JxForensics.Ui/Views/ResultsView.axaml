@@ -299,7 +299,7 @@
                        Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="primary small" Height="30" Padding="14,0"
                     Content="{Binding Loc.RContinue}"
-                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoExtractCommand}" />
+                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoExtractCommand}" />
           </Grid>
         </Border>
       </Grid>
@@ -560,7 +560,7 @@
             <Button Classes="primary" Height="36" HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Center"
                     Content="{Binding SelectedAction}" IsEnabled="{Binding SelectedCanExtract}"
-                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoExtractCommand}" />
+                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoExtractCommand}" />
           </Border>
           <Border Grid.Row="4" Margin="16,10,16,14" IsVisible="{Binding SelectedIsCarved}">
             <Button Classes="primary" Height="36" HorizontalAlignment="Stretch"

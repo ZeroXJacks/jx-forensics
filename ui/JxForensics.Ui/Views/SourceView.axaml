@@ -36,7 +36,7 @@
         <StackPanel Grid.Row="1" Margin="10,22,10,0" Spacing="2">
           <TextBlock Text="{Binding Loc.RailWorkflow}" Classes="label" Margin="6,0,6,6" />
 
-          <Button Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoSourceCommand}"
+          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoSourceCommand}"
                   Classes="step" Classes.on="True"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
             <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
@@ -52,7 +52,7 @@
             </Grid>
           </Button>
 
-          <Button Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoResultsCommand}"
+          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoResultsCommand}"
                   Classes="step" IsEnabled="{Binding HasSummary}"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
             <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
@@ -68,7 +68,7 @@
             </Grid>
           </Button>
 
-          <Button Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoResultsCommand}"
+          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoResultsCommand}"
                   Classes="step" IsEnabled="{Binding HasSummary}"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
             <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
@@ -84,7 +84,7 @@
             </Grid>
           </Button>
 
-          <Button Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).GoExtractCommand}"
+          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoExtractCommand}"
                   Classes="step"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
             <Grid ColumnDefinitions="20,*" ColumnSpacing="10">

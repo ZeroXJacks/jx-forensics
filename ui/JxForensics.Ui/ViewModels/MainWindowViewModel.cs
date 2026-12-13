@@ -64,6 +64,8 @@ public sealed class MainWindowViewModel : ObservableObject
         SetDarkCommand = new RelayCommand(() => SetTheme(ThemeKind.Dark));
         SetHighContrastCommand = new RelayCommand(() => SetTheme(ThemeKind.HighContrast));
         ToggleLanguageCommand = new RelayCommand(ToggleLanguage);
+        SetArabicCommand = new RelayCommand(() => SetLanguage(Lang.Arabic));
+        SetEnglishCommand = new RelayCommand(() => SetLanguage(Lang.English));
         Source.BuildMethods();
         ApplyDirection();
     }
@@ -101,6 +103,10 @@ public sealed class MainWindowViewModel : ObservableObject
     public ICommand SetHighContrastCommand { get; }
 
     public ICommand ToggleLanguageCommand { get; }
+
+    public ICommand SetArabicCommand { get; }
+
+    public ICommand SetEnglishCommand { get; }
 
     public Step Step
     {
@@ -186,9 +192,21 @@ public sealed class MainWindowViewModel : ObservableObject
         }
     }
 
-    private void ToggleLanguage()
+    private void ToggleLanguage() => SetLanguage(_language == Lang.Arabic ? Lang.English : Lang.Arabic);
+
+    /// <summary>
+    /// The language control is two named options, not a toggle. The shell
+    /// re-labels itself by being built again, so choosing the option that is
+    /// already on must do nothing rather than flip away from it.
+    /// </summary>
+    private void SetLanguage(Lang lang)
     {
-        _language = _language == Lang.Arabic ? Lang.English : Lang.Arabic;
+        if (_language == lang)
+        {
+            return;
+        }
+
+        _language = lang;
         Localization.Set(_language);
         // A new Loc instance: every binding under it re-evaluates, so the whole
         // interface re-labels without a second table and without a restart.
