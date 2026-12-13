@@ -13,6 +13,7 @@ so.
 | `jx-forensics-fixture.img.gz` | yes, `crates/core/tests/fixture_scan.rs` |
 | `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
 | `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
+| `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
@@ -205,6 +206,56 @@ cluster, because FAT clears the chain on delete. That assumption is stated in
 every record's notes and it is wrong for a file that was fragmented before
 deletion; this image has no fragmented deleted file, so nothing here tests that
 case either way.
+
+# The exFAT fixture
+
+`jx-forensics-exfat.img.gz` is a 64 MB exFAT volume formatted by `mkfs.exfat`
+(exfatprogs 1.2.0, 512-byte sectors, 4096-byte clusters, 15,872 clusters), with
+four files written and then deleted the way a device deletes them: the InUse bit
+cleared on every entry of the set, the FAT chain cleared, and the cluster bits
+freed in the volume's allocation bitmap.
+
+`KEEP.TXT` and `TAKER.BIN` stay live. `TAKER.BIN` is given the clusters that
+`VICTIM.DAT` had, so that record points at another file's data.
+
+The deleted files are `HELLO.TXT` (300 bytes), `BIG.BIN` (40,000),
+`holiday-photo-2026.jpg` (120,000) and `VICTIM.DAT` (90,000). Their SHA-256s
+before deletion are in `exfat-manifest.json`. Three come back byte-exact;
+`VICTIM.DAT` is reported as overwritten with nothing written.
+
+## How it was made
+
+`tools/fixture/build-exfat.sh` fetches the exfatprogs Debian package (unpacked
+without root, the way `build-fat32.sh` gets dosfstools), formats the volume and
+runs `mkexfat.py`, which sets the allocation bitmap, writes the data and the
+entry set the way a device does, then deletes by clearing the InUse bit on every
+entry of the set.
+
+`fsck.exfat -n` is the independent check. On this image it reports
+`clean. directories 1, files 2` - the two live files, with the deleted sets
+invisible to it because they are correctly deleted. The name hash in each stream
+extension is the one exfatprogs computes; an earlier draft used the wrong one and
+`fsck.exfat` caught it, which is why it is worth running.
+
+## Regenerating
+
+```sh
+tools/fixture/build-exfat.sh           # writes the image and exfat-manifest.json
+```
+
+## What this image does not prove
+
+Every file here was written in one contiguous extent, so the fixture proves the
+`NoFatChain` path and the bitmap check, not the fragmented path. The decoder
+still reports a fragmented deleted file by assuming a contiguous extent from its
+first cluster, and says in that record that the assumption may be wrong. A file
+that was fragmented before deletion is not recovered correctly, and the record
+says so rather than pretending.
+
+It also proves nothing about a deleted *directory* whose own cluster chain was
+fragmented, about names longer than the entries still on disk, or about exFAT on
+a device that writes its metadata differently from exfatprogs. No volume
+formatted by Windows or macOS has been tested.
 
 ## `jx-forensics-logfile.img.gz`: a transaction log
 

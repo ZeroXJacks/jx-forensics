@@ -33,7 +33,7 @@ two are checked against each other on the same image.
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
 | `compressed` | boolean | true when the file's own stream is NTFS-compressed, so its bytes are not written |
 | `extract_refused` | string or null | why content was not extracted when it was not: `compressed: ...` or `encrypted: ...` |
-| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain) or `fat` (a FAT32 directory entry) |
+| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
 ## Verdict phrases
@@ -158,3 +158,32 @@ them visible in the fields rather than implied:
 `clusters_reallocated` is computed against the clusters that live files and
 directories own, so a deleted entry whose first cluster was handed to a later
 file comes back as `overwritten` with nothing written for it.
+
+## exFAT records
+
+The same object carries an exFAT deleted entry set (the 0x85 file entry, 0xC0
+stream extension and 0xC1 name entries, with the InUse bit cleared):
+
+- `path_source` is `exfat`, and `volume.filesystem` is `exfat`;
+- `mft_record` is a 1-based count of the deleted entries reported, in walk
+  order: exFAT has no record table either;
+- `sequence` is 0 and `resident` is false, for the same reasons as FAT32;
+- `modified` is the file entry's own packed timestamp;
+- `clusters_reallocated` is computed against the volume's allocation bitmap,
+  which is the only authoritative record of what is free.
+
+`notes` always carries the limit on what was read, and which limit depends on
+the record:
+
+- when the stream extension has `NoFatChain` set, the record itself says the
+  stream was one contiguous extent, so the extent is read from the record and
+  the note says so, adding that the clusters were freed on deletion and may have
+  been reused;
+- when it is clear, the file was fragmented, its FAT chain was cleared on
+  deletion, and the extent is taken as contiguous from the first cluster: the
+  note says that it may be wrong.
+
+A dirty volume (`VolumeDirty` or `MediaFailure` in the boot sector's flags) adds
+a third note: the directory tree may be mid-update. A record whose stream
+extension is missing is reported with no first cluster and no size rather than
+guessed at.

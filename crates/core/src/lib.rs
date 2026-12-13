@@ -11,6 +11,7 @@
 
 pub mod error;
 pub mod ewf;
+pub mod exfat;
 pub mod fat32;
 pub mod logfile;
 pub mod mft;

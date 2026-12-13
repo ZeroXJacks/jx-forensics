@@ -112,6 +112,9 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     if crate::fat32::is_fat32(path)? {
         return crate::fat32::scan(path, opts);
     }
+    if crate::exfat::is_exfat(path)? {
+        return crate::exfat::scan(path, opts);
+    }
     let mut img = Image::open(path)?;
     let mut reader = MftReader::open(&mut img)?;
     let bitmap = reader.load_bitmap()?;
