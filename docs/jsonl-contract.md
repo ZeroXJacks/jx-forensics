@@ -201,7 +201,12 @@ Codes in this version, all lowercase with a dotted namespace:
 | Code | Meaning |
 |---|---|
 | `exfat.extent_recorded_contiguous` | the stream extension says the file was one contiguous extent, so the extent is the record's, not a guess |
+| `exfat.extent_from_fat_chain` | the file was fragmented and the FAT still held its chain, so the extent is the volume's record of it, not a guess |
 | `exfat.extent_assumed_fragmented` | the file was fragmented, its chain was cleared on deletion, and the extent is an assumption that may be wrong |
+| `exfat.dir_extent_recorded_contiguous` | the directory's stream extension says it was one contiguous extent |
+| `exfat.dir_extent_from_fat_chain` | the directory was fragmented and the FAT still held its chain, so its entries were read through the chain |
+| `exfat.dir_chain_truncated` | the directory's record names more clusters than could be read; `params` carry `wanted` and `read` |
+| `exfat.dir_chain_ends` | the directory's chain ended before an end-of-directory marker and the record does not say how many clusters it had; `params` carry `read` |
 | `exfat.stream_missing` | the stream extension is gone, so first cluster and size are unknown |
 | `exfat.no_first_cluster` | the record names no first cluster |
 | `exfat.empty` | the record says the file held no data |
@@ -235,9 +240,23 @@ the record:
   stream was one contiguous extent, so the extent is read from the record and
   the note says so, adding that the clusters were freed on deletion and may have
   been reused;
-- when it is clear, the file was fragmented, its FAT chain was cleared on
-  deletion, and the extent is taken as contiguous from the first cluster: the
-  note says that it may be wrong.
+- when it is clear and the FAT still holds the whole chain, the extent is read
+  through the chain: the note says the extent is the volume's record of it
+  rather than a guess. A delete that freed the bitmap bits but did not clear the
+  FAT leaves this state, and it is a valid volume: `fsck.exfat` does not object
+  to a FAT entry on a cluster no live entry claims;
+- when it is clear and the chain is gone, the extent is taken as contiguous from
+  the first cluster, and the note says that it may be wrong.
+
+A directory is read the same way, and the same three cases apply, with the
+`exfat.dir_` codes. What a directory has that a file does not is a listing: the
+number of clusters it held survives in its own stream extension, so a walk that
+could not reach all of them says so in the record - `exfat.dir_chain_truncated`
+carries the number of clusters the record names and the number that were
+readable - instead of returning a short listing as if it were the whole
+directory. Entries in the clusters that could not be read are not reported at
+all: a directory that was fragmented and whose chain was cleared cannot be
+walked, and no cluster is scanned looking for a plausible continuation.
 
 A dirty volume (`VolumeDirty` or `MediaFailure` in the boot sector's flags) adds
 a third note: the directory tree may be mid-update. A record whose stream

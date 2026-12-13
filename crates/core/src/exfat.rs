@@ -10,8 +10,26 @@
 //! That flag is the one thing exFAT gives a recovery tool that FAT does not:
 //! when it is set, the record itself says the stream was one contiguous extent,
 //! so the extent does not have to be guessed. When it is clear the file was
-//! fragmented, its FAT chain was cleared on deletion, and the only defensible
-//! reading is "this many clusters from here, contiguous" - an assumption.
+//! fragmented and its extent is described by the FAT.
+//!
+//! What survives deletion is the record, not the volume's bookkeeping: the
+//! clusters are freed in the bitmap, and a normal delete clears the FAT chain
+//! with them. So there are three cases, and the record says which one it is in:
+//!
+//! * `NoFatChain` set: the extent is the record's own, and it is read from it;
+//! * `NoFatChain` clear and the FAT still holds the chain: the chain is read,
+//!   which is the volume's record of the extent rather than a guess. A delete
+//!   that did not finish, or a tool that only cleared the InUse bits, leaves
+//!   this behind;
+//! * `NoFatChain` clear and the chain gone: the only defensible reading is
+//!   "this many clusters from here, contiguous", which is an assumption, and
+//!   the record says so.
+//!
+//! A directory is read the same way, and the same three cases apply. The number
+//! of clusters a directory had survives in the stream extension even when the
+//! chain does not, so a walk that stops early can say exactly how much of the
+//! directory it did not see, instead of quietly reporting a short listing as the
+//! whole one.
 //!
 //! Either way the data is only as good as the bitmap: a cluster a live file now
 //! owns has been overwritten. Every record says which of these applies, in the
@@ -142,6 +160,31 @@ struct EntrySet {
     modified_stamp: u32,
 }
 
+/// What one stream read produced.
+struct StreamRead {
+    /// The bytes read, in stream order, cut to the record's length when known.
+    bytes: Vec<u8>,
+    /// The clusters those bytes came from, in order. For a contiguous stream
+    /// this is `first`, `first + 1`, ...; for a chained one, what the FAT said.
+    clusters: Vec<u32>,
+    /// How many clusters the record says the stream had, or 0 when it does not
+    /// say (the root directory, or a record with no data length).
+    wanted: u32,
+    /// True when every cluster the record names was read.
+    complete: bool,
+}
+
+/// What one directory read produced, beyond the entries themselves.
+struct DirRead {
+    /// Clusters actually read.
+    clusters: usize,
+    /// Clusters the record says the directory had, or 0 when it does not say.
+    wanted: usize,
+    /// Every cluster the record names was read, or the directory ended with its
+    /// end-of-directory marker before the clusters ran out.
+    complete: bool,
+}
+
 struct Reader {
     image: Image,
     boot: Boot,
@@ -169,14 +212,19 @@ impl Reader {
             bitmap: Vec::new(),
         };
         let (first, length) = reader.find_bitmap()?;
-        reader.bitmap = reader.read_stream(first, length, true)?;
+        // The bitmap is a stream like any other, and it is read before the
+        // bitmap exists, so it is read contiguously and without the
+        // allocation check that would need it.
+        reader.bitmap = reader.read_stream(first, length, true, false)?.bytes;
         Ok(reader)
     }
 
     /// The root directory's allocation bitmap entry, which is where the volume
     /// keeps the only authoritative record of which clusters are free.
     fn find_bitmap(&mut self) -> Result<(u32, u64)> {
-        let raw = self.read_stream(self.boot.root_cluster, u64::MAX, true)?;
+        let raw = self
+            .read_stream(self.boot.root_cluster, 0, false, false)?
+            .bytes;
         for chunk in raw.chunks(ENTRY_SIZE) {
             if chunk.len() < ENTRY_SIZE {
                 break;
@@ -219,26 +267,47 @@ impl Reader {
         }
     }
 
-    /// Read a stream: contiguous from the first cluster when the record says so,
-    /// otherwise following the FAT. `limit` caps the bytes read.
-    fn read_stream(&mut self, first: u32, length: u64, no_fat_chain: bool) -> Result<Vec<u8>> {
-        let cluster_bytes = self.boot.cluster_bytes();
-        let max_clusters = self.boot.cluster_count as u64;
-        let mut out: Vec<u8> = Vec::new();
+    /// The clusters a stream occupies, as far as the volume still says.
+    ///
+    /// With `no_fat_chain` the record says the stream was one extent, so the
+    /// clusters are `first`, `first + 1`, ... for as many as the record names.
+    /// Without it the chain is followed through the FAT, and it stops where the
+    /// volume's evidence stops: at the end-of-chain marker, at a cluster outside
+    /// the volume, at a cluster the chain has already visited, or - when
+    /// `stop_at_allocated` is set, which is the case for a deleted stream - at a
+    /// cluster a live file now owns, whose content is not this stream's any more.
+    ///
+    /// `wanted` of 0 means the record does not say how many clusters there were,
+    /// so a chain is followed to its end and a contiguous stream cannot be
+    /// followed at all without a length to bound it.
+    fn stream_clusters(
+        &self,
+        first: u32,
+        wanted: u32,
+        no_fat_chain: bool,
+        stop_at_allocated: bool,
+    ) -> Vec<u32> {
+        let mut out: Vec<u32> = Vec::new();
         let mut cluster = first;
-        let mut seen = 0u64;
-        while (out.len() as u64) < length && seen < max_clusters {
-            if cluster < 2 || cluster >= self.boot.cluster_count + 2 {
+        let ceiling = self.boot.cluster_count as usize;
+        loop {
+            if out.len() >= ceiling {
                 break;
             }
-            let off = self.boot.cluster_offset(cluster);
-            if off + cluster_bytes > self.image.len() {
+            if wanted > 0 && out.len() >= wanted as usize {
                 break;
             }
-            let chunk = self.image.read_at(off, cluster_bytes as usize)?;
-            out.extend_from_slice(&chunk);
-            seen += 1;
-            if no_fat_chain {
+            if cluster < 2 || cluster as u64 >= self.boot.cluster_count as u64 + 2 {
+                break;
+            }
+            if out.contains(&cluster) {
+                break;
+            }
+            if stop_at_allocated && self.allocated(cluster) {
+                break;
+            }
+            out.push(cluster);
+            if no_fat_chain && wanted > 0 {
                 cluster += 1;
             } else {
                 match self.fat_next(cluster) {
@@ -247,10 +316,72 @@ impl Reader {
                 }
             }
         }
-        if length != u64::MAX {
-            out.truncate(length.min(out.len() as u64) as usize);
+        out
+    }
+
+    /// The clusters a record points at, and whether the FAT is where they came
+    /// from.
+    ///
+    /// Three answers, in the order the evidence supports them: the chain, when
+    /// the FAT still holds all of it; the record's own contiguous extent, when
+    /// the stream extension says the stream was one; and the contiguous
+    /// assumption when the chain is gone, which is what makes the note on the
+    /// record true rather than decorative.
+    fn extent_of(&self, first: u32, needed: u32, no_fat_chain: bool) -> (Vec<u32>, bool) {
+        let contiguous = |n: u32| -> Vec<u32> {
+            (0..n)
+                .map(|c| first + c)
+                .filter(|c| *c >= 2 && (*c as u64) < self.boot.cluster_count as u64 + 2)
+                .collect()
+        };
+        if no_fat_chain && needed > 0 {
+            return (contiguous(needed), false);
         }
-        Ok(out)
+        let chain = self.stream_clusters(first, needed, false, false);
+        if needed == 0 {
+            return (chain, true);
+        }
+        if chain.len() >= needed as usize {
+            (chain, true)
+        } else {
+            (contiguous(needed), false)
+        }
+    }
+
+    /// Read a stream: the clusters `stream_clusters` resolves, then the bytes.
+    fn read_stream(
+        &mut self,
+        first: u32,
+        length: u64,
+        no_fat_chain: bool,
+        stop_at_allocated: bool,
+    ) -> Result<StreamRead> {
+        let cluster_bytes = self.boot.cluster_bytes();
+        let wanted = if length == 0 || length == u64::MAX {
+            0
+        } else {
+            length.div_ceil(cluster_bytes) as u32
+        };
+        let clusters = self.stream_clusters(first, wanted, no_fat_chain, stop_at_allocated);
+        let mut bytes: Vec<u8> = Vec::with_capacity(clusters.len() * cluster_bytes as usize);
+        for cluster in &clusters {
+            let off = self.boot.cluster_offset(*cluster);
+            if off + cluster_bytes > self.image.len() {
+                break;
+            }
+            let chunk = self.image.read_at(off, cluster_bytes as usize)?;
+            bytes.extend_from_slice(&chunk);
+        }
+        if wanted > 0 {
+            bytes.truncate(length.min(bytes.len() as u64) as usize);
+        }
+        let complete = wanted > 0 && clusters.len() >= wanted as usize;
+        Ok(StreamRead {
+            bytes,
+            clusters,
+            wanted,
+            complete,
+        })
     }
 
     fn allocated(&self, cluster: u32) -> bool {
@@ -264,13 +395,26 @@ impl Reader {
     }
 
     /// Every directory entry set under one directory stream.
-    fn entry_sets(&mut self, first: u32, no_fat_chain: bool) -> Result<Vec<EntrySet>> {
-        let raw = self.read_stream(first, u64::MAX, no_fat_chain)?;
+    ///
+    /// `data_length` is what the directory's own stream extension says the
+    /// directory occupied, or 0 when there is no such record (the root). It is
+    /// what lets a walk say how much of the directory it did not see.
+    fn entry_sets(
+        &mut self,
+        first: u32,
+        data_length: u64,
+        no_fat_chain: bool,
+        deleted: bool,
+    ) -> Result<(Vec<EntrySet>, DirRead)> {
+        let read = self.read_stream(first, data_length, no_fat_chain, deleted)?;
+        let raw = read.bytes;
         let mut sets = Vec::new();
+        let mut ended_by_marker = false;
         let mut at = 0usize;
         while at + ENTRY_SIZE <= raw.len() {
             let head = &raw[at..at + ENTRY_SIZE];
             if head[0] == 0x00 {
+                ended_by_marker = true;
                 break;
             }
             let kind = head[0] & 0x7F;
@@ -328,7 +472,12 @@ impl Reader {
             sets.push(set);
             at += (1 + secondaries) * ENTRY_SIZE;
         }
-        Ok(sets)
+        let info = DirRead {
+            clusters: read.clusters.len(),
+            wanted: read.wanted as usize,
+            complete: read.complete || ended_by_marker,
+        };
+        Ok((sets, info))
     }
 }
 
@@ -366,17 +515,15 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         filesystem: "exfat".to_string(),
     };
 
+    // The root directory has no entry set of its own: the boot sector names its
+    // first cluster, and its extent is a chain like any other directory's.
+    let (root_sets, _root_read) = reader.entry_sets(boot.root_cluster, 0, false, false)?;
+    let mut dirs: Vec<(Vec<EntrySet>, String)> = vec![(root_sets, String::new())];
+    let mut visited: Vec<u32> = vec![boot.root_cluster];
     let mut records: Vec<RecoveredRecord> = Vec::new();
-    let mut dirs: Vec<(u32, bool, String)> = vec![(boot.root_cluster, true, String::new())];
-    let mut visited: Vec<u32> = Vec::new();
     let mut index = 0u32;
 
-    while let Some((cluster, no_fat_chain, parent)) = dirs.pop() {
-        if visited.contains(&cluster) || visited.len() > 10_000 {
-            continue;
-        }
-        visited.push(cluster);
-        let sets = reader.entry_sets(cluster, no_fat_chain)?;
+    while let Some((sets, parent)) = dirs.pop() {
         for set in sets.iter() {
             let name = if set.name.is_empty() {
                 "(name not readable)".to_string()
@@ -390,8 +537,16 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             };
 
             if !set.deleted {
-                if set.directory && set.first_cluster >= 2 {
-                    dirs.push((set.first_cluster, set.no_fat_chain, path_str));
+                if set.directory && set.first_cluster >= 2 && !visited.contains(&set.first_cluster)
+                {
+                    visited.push(set.first_cluster);
+                    let (children, _) = reader.entry_sets(
+                        set.first_cluster,
+                        set.data_length,
+                        set.no_fat_chain,
+                        false,
+                    )?;
+                    dirs.push((children, path_str));
                 }
                 continue;
             }
@@ -404,6 +559,44 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 0
             };
 
+            // The extent the record points at. It is judged whole, because the
+            // verdict is about the record: a cluster a live file owns is exactly
+            // what makes a file overwritten rather than intact.
+            let (clusters, from_chain) = if first >= 2 && (needed > 0 || set.directory) {
+                reader.extent_of(first, needed, set.no_fat_chain)
+            } else {
+                (Vec::new(), false)
+            };
+            let mut taken = 0u32;
+            let mut run_details: Vec<RunDetail> = Vec::new();
+            for (i, cluster) in clusters.iter().enumerate() {
+                let reused = reader.allocated(*cluster);
+                if reused {
+                    taken += 1;
+                }
+                run_details.push(RunDetail {
+                    offset: i as u64 * cluster_bytes,
+                    lcn: Some(*cluster as i64),
+                    clusters: 1,
+                    clusters_reallocated: if reused { 1 } else { 0 },
+                });
+            }
+            let total = clusters.len() as u64;
+
+            // A deleted directory is walked over the clusters that can still be
+            // read - the walk stops at the first cluster a live file owns - and
+            // the walk itself is what says whether the listing is the whole
+            // directory or only the part of it that was reachable.
+            let mut dir_read: Option<DirRead> = None;
+            if set.directory && first >= 2 {
+                let (children, info) = reader.entry_sets(first, size, set.no_fat_chain, true)?;
+                dir_read = Some(info);
+                if !visited.contains(&first) {
+                    visited.push(first);
+                    dirs.push((children, path_str.clone()));
+                }
+            }
+
             let mut notes = Notes::new();
             if !set.has_stream {
                 notes.coded(
@@ -415,6 +608,48 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                     "exfat.no_first_cluster",
                     "the record names no first cluster; nothing to read",
                 );
+            } else if set.directory {
+                match dir_read.as_ref() {
+                    Some(info) if !info.complete && info.wanted > 0 => {
+                        notes.coded_with(
+                            "exfat.dir_chain_truncated",
+                            format!(
+                                "the record says the directory held {} clusters and only {} \
+                                 were readable, so entries in the rest are not listed",
+                                info.wanted, info.clusters
+                            ),
+                            &[
+                                ("wanted", info.wanted.to_string()),
+                                ("read", info.clusters.to_string()),
+                            ],
+                        );
+                    }
+                    Some(info) if !info.complete => {
+                        notes.coded_with(
+                            "exfat.dir_chain_ends",
+                            format!(
+                                "the directory's chain ends after {} cluster(s) and the record \
+                                 does not say how many it had, so entries past them are not listed",
+                                info.clusters
+                            ),
+                            &[("read", info.clusters.to_string())],
+                        );
+                    }
+                    _ if set.no_fat_chain => {
+                        notes.coded(
+                            "exfat.dir_extent_recorded_contiguous",
+                            "the record says the directory was one contiguous extent, so its \
+                             clusters are the record's rather than a guess",
+                        );
+                    }
+                    _ => {
+                        notes.coded(
+                            "exfat.dir_extent_from_fat_chain",
+                            "the directory's cluster chain was still in the FAT, so its \
+                             entries were read from the chain rather than assumed contiguous",
+                        );
+                    }
+                }
             } else if size == 0 {
                 notes.coded("exfat.empty", "the record says the file held no data");
             } else if set.no_fat_chain {
@@ -422,6 +657,13 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                     "exfat.extent_recorded_contiguous",
                     "the record says the stream was one contiguous extent, so the extent is \
                      read from the record rather than guessed; the clusters themselves were \
+                     freed on deletion and may have been reused",
+                );
+            } else if from_chain {
+                notes.coded(
+                    "exfat.extent_from_fat_chain",
+                    "the FAT still held the file's cluster chain, so the extent is the \
+                     volume's record of it rather than a guess; the clusters themselves were \
                      freed on deletion and may have been reused",
                 );
             } else {
@@ -439,29 +681,13 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 );
             }
 
-            let mut taken = 0u32;
-            let mut run_details: Vec<RunDetail> = Vec::new();
-            for c in 0..needed {
-                let cluster = first + c;
-                let reused = reader.allocated(cluster);
-                if reused {
-                    taken += 1;
-                }
-                run_details.push(RunDetail {
-                    offset: c as u64 * cluster_bytes,
-                    lcn: Some(cluster as i64),
-                    clusters: 1,
-                    clusters_reallocated: if reused { 1 } else { 0 },
-                });
-            }
-
             let state = if set.directory {
                 RecoveryState::Directory
             } else if needed == 0 {
                 RecoveryState::NoData
             } else if taken == 0 {
                 RecoveryState::Intact
-            } else if taken >= needed {
+            } else if taken as u64 >= total {
                 RecoveryState::Overwritten
             } else {
                 RecoveryState::Partial
@@ -477,7 +703,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                     "clusters now owned by a live file (content overwritten)".to_string()
                 }
                 RecoveryState::Partial => {
-                    format!("{taken}/{needed} clusters now owned by a live file (partial)")
+                    format!("{taken}/{total} clusters now owned by a live file (partial)")
                 }
                 RecoveryState::Resident | RecoveryState::Refused => String::new(),
             };
@@ -486,15 +712,22 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             if set.has_stream {
                 confidence += 0.15;
             }
-            if size > 0 {
+            if size > 0 && total > 0 {
                 if taken == 0 {
                     confidence += 0.30;
                 } else {
-                    confidence += 0.30 * (1.0 - taken as f64 / needed as f64);
+                    confidence += 0.30 * (1.0 - taken as f64 / total as f64);
                 }
-                // A recorded contiguous extent scores above a guessed one, but
-                // never as high as an NTFS runlist: the bitmap still decides.
-                confidence += if set.no_fat_chain { 0.15 } else { 0.05 };
+                // A recorded contiguous extent scores above one read from the
+                // FAT, and both above a guessed one, but never as high as an
+                // NTFS runlist: the bitmap still decides.
+                confidence += if set.no_fat_chain {
+                    0.15
+                } else if from_chain {
+                    0.12
+                } else {
+                    0.05
+                };
             }
             if !set.name.is_empty() {
                 confidence += 0.10;
@@ -503,11 +736,11 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             let mut sha256 = None;
             let mut extracted = None;
             if let Some(dir) = opts.extract_dir.as_ref() {
-                if !set.directory && needed > 0 && taken == 0 {
+                if !set.directory && needed > 0 && taken == 0 && !clusters.is_empty() {
                     let want = size as usize;
                     let mut bytes = Vec::with_capacity(want);
-                    for c in 0..needed {
-                        let off = boot.cluster_offset(first + c);
+                    for cluster in &clusters {
+                        let off = boot.cluster_offset(*cluster);
                         let chunk = reader.image.read_at(off, cluster_bytes as usize)?;
                         bytes.extend_from_slice(&chunk);
                     }
@@ -539,13 +772,11 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 parent_sequence: 0,
                 path: path_str.clone(),
                 size,
-                alloc_size: needed as u64 * cluster_bytes,
+                alloc_size: total * cluster_bytes,
                 namespace: 0,
                 resident: false,
-                data_runs: (0..needed)
-                    .map(|c| (Some((first + c) as i64), 1u64))
-                    .collect(),
-                clusters_total: needed as u64,
+                data_runs: clusters.iter().map(|c| (Some(*c as i64), 1u64)).collect(),
+                clusters_total: total,
                 clusters_reallocated: taken as u64,
                 state,
                 runs: run_details,
@@ -564,10 +795,6 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 compressed: false,
                 extract_refused: None,
             });
-
-            if set.directory && first >= 2 && taken == 0 {
-                dirs.push((first, set.no_fat_chain, path_str));
-            }
         }
     }
 

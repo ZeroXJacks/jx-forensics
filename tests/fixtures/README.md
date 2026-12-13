@@ -3,7 +3,7 @@
 `jx-forensics-fixture.img.gz` is a 16 MB NTFS volume, gzip-compressed, with real
 deletions on it. `expected.jsonl` is the recorded scan result.
 
-Eight images live here. The sections below cover the ones this repository's
+Nine images live here. The sections below cover the ones this repository's
 tests read; two of them are built for the paid component, which is not in this
 tree - nothing here reads those two, and the note in their sections says so.
 
@@ -15,6 +15,7 @@ tree - nothing here reads those two, and the note in their sections says so.
 | `jx-forensics-fat12.img.gz` | yes, `crates/core/tests/fat12_scan.rs` and `fat_probe.rs` |
 | `jx-forensics-fat16.img.gz` | yes, `crates/core/tests/fat16_scan.rs` and `fat_probe.rs` |
 | `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
+| `jx-forensics-exfat-frag.img.gz` | yes, `crates/core/tests/exfat_frag.rs` |
 | `jx-forensics-chunk.img.gz` | yes, `crates/core/tests/chunk_extract.rs` |
 | `expected-stream.jsonl` | yes: `fixture_scan.rs` compares the whole stream byte for byte |
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
@@ -296,16 +297,60 @@ tools/fixture/build-exfat.sh           # writes the image and exfat-manifest.jso
 ## What this image does not prove
 
 Every file here was written in one contiguous extent, so the fixture proves the
-`NoFatChain` path and the bitmap check, not the fragmented path. The decoder
-still reports a fragmented deleted file by assuming a contiguous extent from its
-first cluster, and says in that record that the assumption may be wrong. A file
-that was fragmented before deletion is not recovered correctly, and the record
-says so rather than pretending.
+`NoFatChain` path and the bitmap check, not the fragmented path: the fragmented
+cases have their own image, below.
 
-It also proves nothing about a deleted *directory* whose own cluster chain was
-fragmented, about names longer than the entries still on disk, or about exFAT on
-a device that writes its metadata differently from exfatprogs. No volume
-formatted by Windows or macOS has been tested.
+It also proves nothing about names longer than the entries still on disk, or
+about exFAT on a device that writes its metadata differently from exfatprogs. No
+volume formatted by Windows or macOS has been tested. The fragmented cases have
+their own image, below.
+
+# The fragmented exFAT fixture
+
+`jx-forensics-exfat-frag.img.gz` is a second 64 MB `mkfs.exfat` volume, with
+512-byte clusters so a directory cluster holds 16 entry slots, which is what
+makes a directory that spans two clusters cheap to build and easy to inspect.
+Every piece of every fragmented stream is separated by a live file, so no
+cluster in the image is marked allocated without an owner.
+
+| Path | State |
+|---|---|
+| `\Archive` | fragmented directory (clusters 46 and 48), deleted with its FAT chain left in place |
+| `\Lost` | fragmented directory (clusters 49 and 51), deleted with its FAT chain cleared |
+| `\Photos` | contiguous directory, deleted normally: the control |
+| `\frag-video.mp4` | fragmented file (clusters 53, 55, 57), chain left in place |
+| `\frag-lost.bin` | fragmented file (clusters 58 and 60), chain cleared |
+
+`\Archive`'s first cluster is filled to its last slot with entry sets, so there
+is no end-of-directory marker in it and the directory provably continues into
+the second cluster. Three of its children live there, and those three are what a
+decoder that assumed a contiguous extent could never reach.
+
+`\Lost` is the same shape deleted the other way. Its first cluster's four
+children are still readable; the child in the second cluster is not, and the
+record says how much of the directory could not be read rather than returning a
+short listing.
+
+## How it was made
+
+`tools/fixture/build-exfat-frag.sh` formats the volume and runs
+`tools/fixture/mkexfatfrag.py`. The builder asserts its own premises before it
+writes the image and refuses to build otherwise: the two clusters of each
+fragmented stream are not adjacent, the FAT says what the delete shape requires,
+and no non-final directory cluster ends in a marker.
+
+## What this image does not prove
+
+The two delete shapes are both real volume states, and `fsck.exfat -n` reports
+the image clean: a FAT entry on a cluster the bitmap says is free is not an
+inconsistency, because no live entry claims it. Which shape Windows leaves
+behind on a given delete is not something this image can settle - it was written
+by a script, not by Windows - so the decoder supports both and says in each
+record which one it found.
+
+Nothing here tests a fragmented directory more than two clusters long, a
+fragmented stream whose chain survives only in part, or a volume whose clusters
+were reused between the delete and the image being taken.
 
 ## `jx-forensics-logfile.img.gz`: a transaction log
 
