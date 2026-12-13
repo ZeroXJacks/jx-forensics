@@ -11,3 +11,5 @@
 *.jsonl
 !tests/fixtures/expected.jsonl
 !tests/fixtures/expected-stream.jsonl
+__pycache__/
+*.pyc
