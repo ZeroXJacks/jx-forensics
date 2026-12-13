@@ -21,9 +21,9 @@ been reused, and extracts what is still there. It is not a finished product.
 
 | Part | State |
 |---|---|
-| `crates/core` (engine) | builds, 19 tests pass, recovers 10 of 11 intact files byte-exact on the reference image |
+| `crates/core` (engine) | builds, 19 tests pass; on a 14-file deletion test it finds 12 records and writes 11 of them byte-exact, 1 partial, 2 lost to reused records |
 | `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL; the paid capabilities are not in this tree |
-| `ui/` (Avalonia) | builds on Linux, headless render test passes, one screen |
+| `ui/` (Avalonia) | builds on Linux, 5 tests pass (headless render + extraction verification); lists every record with name, path, size, three timestamps and confidence, and saves through a destination picker whose result is re-hashed on disk |
 | CI | green on GitHub: fmt, clippy, tests and the release build on Linux and Windows |
 | `$UsnJrnl`, carving | built, in the paid component, not in this repository |
 | NTFS compression, EFS | detected and refused, **not decoded**: the record says so and no bytes are written |

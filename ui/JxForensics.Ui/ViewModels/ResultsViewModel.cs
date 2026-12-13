@@ -277,6 +277,24 @@ public sealed class ResultsViewModel : ObservableObject
 
     public bool SelectedHasNotes => !string.IsNullOrEmpty(_selected?.NotesText);
 
+    public string SelectedCreated => _selected?.CreatedText ?? _loc.CommonNone;
+
+    public string SelectedModified => _selected?.ModifiedText ?? _loc.CommonNone;
+
+    public string SelectedMftChanged => _selected?.MftChangedText ?? _loc.CommonNone;
+
+    public bool SelectedHasTimestamps => _selected?.HasTimestamps ?? false;
+
+    /// <summary>Alternate data streams of the selected record, if it has any.</summary>
+    public IReadOnlyList<StreamRowViewModel> SelectedStreams =>
+        _selected?.StreamRows ?? Array.Empty<StreamRowViewModel>();
+
+    public bool SelectedHasStreams => _selected?.HasStreams ?? false;
+
+    public bool SelectedHasRefused => _selected?.HasRefused ?? false;
+
+    public string SelectedRefusedReason => _selected?.RefusedReason ?? string.Empty;
+
     public bool SelectedCanExtract => _selected?.CanExtract ?? false;
 
     public RecoveryState SelectedState => _selected?.State ?? RecoveryState.NoData;
@@ -416,6 +434,14 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(SelectedAction));
         Raise(nameof(SelectedNotes));
         Raise(nameof(SelectedHasNotes));
+        Raise(nameof(SelectedCreated));
+        Raise(nameof(SelectedModified));
+        Raise(nameof(SelectedMftChanged));
+        Raise(nameof(SelectedHasTimestamps));
+        Raise(nameof(SelectedStreams));
+        Raise(nameof(SelectedHasStreams));
+        Raise(nameof(SelectedHasRefused));
+        Raise(nameof(SelectedRefusedReason));
         Raise(nameof(SelectedHasJournal));
         Raise(nameof(SelectedJournalTitle));
         Raise(nameof(SelectedJournalNote));

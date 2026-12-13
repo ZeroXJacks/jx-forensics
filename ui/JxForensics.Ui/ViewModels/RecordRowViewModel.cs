@@ -219,6 +219,7 @@ public sealed class RecordRowViewModel
 
     public string OwnerText => _loc.RecOwnerUnknown;
 
+
     public string StateTitle => State switch
     {
         RecoveryState.Intact => _loc.R2Free,
@@ -269,4 +270,59 @@ public sealed class RecordRowViewModel
     public bool CanExtract => State is RecoveryState.Intact or RecoveryState.Partial or RecoveryState.Resident;
 
     public string NotesText => _record.Notes is { Count: > 0 } ? string.Join(" · ", _record.Notes) : string.Empty;
+
+    /// <summary>The three times the record itself carries, kept apart: a file's
+    /// creation time and its last write are different facts and a recovery
+    /// report that shows one date is showing one of them, not both.</summary>
+    public string CreatedText => _record.Created ?? _loc.CommonUnknown;
+
+    public string ModifiedText => _record.Modified ?? _loc.CommonUnknown;
+
+    public string MftChangedText => _record.MftChanged ?? _loc.CommonUnknown;
+
+    public bool HasTimestamps => !string.IsNullOrEmpty(_record.Created) ||
+                                 !string.IsNullOrEmpty(_record.Modified) ||
+                                 !string.IsNullOrEmpty(_record.MftChanged);
+
+    /// <summary>Alternate data streams: content in the same record that is not the file.</summary>
+    public IReadOnlyList<StreamRowViewModel> StreamRows =>
+        _record.AlternateStreams.Select(s => new StreamRowViewModel(s, _loc)).ToList();
+
+    public bool HasStreams => _record.AlternateStreams.Count > 0;
+
+    public bool HasRefused => !string.IsNullOrEmpty(_record.ExtractRefused);
+
+    public string RefusedReason => _record.ExtractRefused ?? string.Empty;
+}
+
+/// <summary>
+/// One alternate data stream of a record: a named $DATA attribute, which is a
+/// separate piece of content inside the same MFT record.
+/// </summary>
+public sealed class StreamRowViewModel
+{
+    private readonly StreamInfo _stream;
+    private readonly Loc _loc;
+
+    public StreamRowViewModel(StreamInfo stream, Loc loc)
+    {
+        _stream = stream;
+        _loc = loc;
+    }
+
+    public string Name => _stream.Name;
+
+    public string SizeText => CliScanEngine.FormatBytes(_stream.Size);
+
+    public string HashText => _stream.Sha256 is { Length: >= 16 }
+        ? _stream.Sha256[..16]
+        : _loc.CommonNone;
+
+    public bool Extracted => !string.IsNullOrEmpty(_stream.Extracted);
+
+    public string StateText => _stream.Compressed || _stream.Encrypted
+        ? _loc.R2Refused
+        : Extracted
+            ? _loc.ExtStOk
+            : _loc.ExtStSkip;
 }

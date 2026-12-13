@@ -47,6 +47,8 @@ public sealed class ExtractViewModel : ObservableObject
     private int _done;
     private int _failed;
     private int _skipped;
+    private int _verified;
+    private int _mismatch;
     private int _total;
     private ulong _bytes;
     private string _status = string.Empty;
@@ -159,7 +161,10 @@ public sealed class ExtractViewModel : ObservableObject
 
     public string SkippedText => _skipped.ToString("N0", CultureInfo.InvariantCulture);
 
-    public string VerifiedText => _done.ToString("N0", CultureInfo.InvariantCulture);
+    public string VerifiedText => _verified.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>Files whose bytes on disk did not hash to what the engine reported.</summary>
+    public string MismatchText => _mismatch.ToString("N0", CultureInfo.InvariantCulture);
 
     public string BytesText => CliScanEngine.FormatBytes(_bytes);
 
@@ -190,6 +195,8 @@ public sealed class ExtractViewModel : ObservableObject
         _done = 0;
         _failed = 0;
         _skipped = 0;
+        _verified = 0;
+        _mismatch = 0;
         _bytes = 0;
         Log.Clear();
         RaiseProgress();
@@ -222,6 +229,8 @@ public sealed class ExtractViewModel : ObservableObject
         _done = 0;
         _failed = 0;
         _skipped = 0;
+        _verified = 0;
+        _mismatch = 0;
         _bytes = 0;
         Log.Clear();
         RaiseProgress();
@@ -267,6 +276,18 @@ public sealed class ExtractViewModel : ObservableObject
         // An overwritten record is skipped, not failed: the engine refused to write
         // another file's bytes, which is the correct outcome, not an error.
         var overwritten = record.Recovery == RecoveryState.Overwritten;
+        // A compressed or encrypted stream is refused on purpose. It is a skip with
+        // a reason, and the reason is the engine's own sentence.
+        var refused = record.Recovery == RecoveryState.Refused;
+        // "Verified" is a claim about bytes, so it is checked: the file just written
+        // is read back and hashed, and only a hash that matches the engine's own
+        // counts as verified.
+        var matched = false;
+        if (hasOutput && record.Sha256 is { Length: > 0 })
+        {
+            matched = string.Equals(HashFile(record.Extracted!), record.Sha256, StringComparison.OrdinalIgnoreCase);
+        }
+
         var row = new LogRowViewModel
         {
             Name = string.IsNullOrEmpty(record.Name) ? _loc.CommonNone : record.Name,
@@ -274,20 +295,37 @@ public sealed class ExtractViewModel : ObservableObject
                 ? record.Path
                 : Path.GetFileName(record.Extracted!),
             Note = hasOutput
-                ? (record.Sha256 is null ? string.Empty : record.Sha256![..12])
-                : record.Verdict,
-            IsOk = hasOutput,
-            IsFailed = !hasOutput && !nothing && !overwritten,
-            IsSkipped = nothing || overwritten,
-            StateText = hasOutput ? _loc.ExtStOk : nothing || overwritten ? _loc.ExtStSkip : _loc.ExtStFail,
+                ? (record.Sha256 is null
+                    ? string.Empty
+                    : matched ? record.Sha256[..12] : _loc.ExtStFail + " " + record.Sha256[..12])
+                : refused ? record.ExtractRefused ?? record.Verdict : record.Verdict,
+            IsOk = hasOutput && matched,
+            IsFailed = hasOutput && !matched || (!hasOutput && !nothing && !overwritten && !refused),
+            IsSkipped = nothing || overwritten || refused,
+            StateText = hasOutput && matched
+                ? _loc.ExtStOk
+                : hasOutput
+                    ? _loc.ExtStFail
+                    : refused
+                        ? _loc.ExtStRefused
+                        : nothing || overwritten ? _loc.ExtStSkip : _loc.ExtStFail,
         };
         Log.Insert(0, row);
         if (hasOutput)
         {
             _done++;
             _bytes += record.Size;
+            if (matched)
+            {
+                _verified++;
+            }
+            else
+            {
+                _mismatch++;
+                _failed++;
+            }
         }
-        else if (nothing || overwritten)
+        else if (nothing || overwritten || refused)
         {
             _skipped++;
         }
@@ -299,6 +337,26 @@ public sealed class ExtractViewModel : ObservableObject
         RaiseProgress();
     }
 
+    /// <summary>The SHA-256 of a file on disk, or an empty string when it is not there.</summary>
+    private static string HashFile(string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            var digest = sha.ComputeHash(stream);
+            return Convert.ToHexString(digest).ToLowerInvariant();
+        }
+        catch (IOException)
+        {
+            return string.Empty;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
     private void RaiseProgress()
     {
         Raise(nameof(Progress));
@@ -307,6 +365,7 @@ public sealed class ExtractViewModel : ObservableObject
         Raise(nameof(FailedText));
         Raise(nameof(SkippedText));
         Raise(nameof(VerifiedText));
+        Raise(nameof(MismatchText));
         Raise(nameof(BytesText));
         Raise(nameof(TotalText));
         Raise(nameof(ProgressLine));

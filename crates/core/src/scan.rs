@@ -287,13 +287,11 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                          the bytes are not written"
                             .to_string(),
                     );
-                    notes.push(extract_refused.clone().unwrap_or_default());
                 } else if encrypted {
                     extract_refused = Some(
                         "encrypted: the stream is EFS-encrypted, so the bytes are not written"
                             .to_string(),
                     );
-                    notes.push(extract_refused.clone().unwrap_or_default());
                 } else {
                     let outcome = extract(&mut reader, &rec, bitmap.as_ref())?;
                     if let Some(note) = outcome.note {

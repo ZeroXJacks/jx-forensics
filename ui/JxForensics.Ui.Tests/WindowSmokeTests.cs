@@ -136,6 +136,8 @@ public class WindowSmokeTests
             ("about-ar-light", Step.About, ThemeKind.Light, Lang.Arabic),
             ("carved-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
             ("carved-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
+            ("streams-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
+            ("refused-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
         };
 
         foreach (var shot in shots)
@@ -152,6 +154,26 @@ public class WindowSmokeTests
             if (shot.Name.StartsWith("carved-", StringComparison.Ordinal) && vm.Results.CarvedRows.Count > 0)
             {
                 vm.Results.SelectedCarved = vm.Results.CarvedRows[0];
+            }
+
+            // The streams shot opens a record that carries an alternate stream,
+            // and the refused shot one the engine declined to decode.
+            if (shot.Name.StartsWith("streams-", StringComparison.Ordinal))
+            {
+                var withStreams = vm.Results.Rows.FirstOrDefault(r => r.HasStreams);
+                if (withStreams is not null)
+                {
+                    vm.Results.Selected = withStreams;
+                }
+            }
+
+            if (shot.Name.StartsWith("refused-", StringComparison.Ordinal))
+            {
+                var refused = vm.Results.Rows.FirstOrDefault(r => r.HasRefused);
+                if (refused is not null)
+                {
+                    vm.Results.Selected = refused;
+                }
             }
 
             await Task.Yield();

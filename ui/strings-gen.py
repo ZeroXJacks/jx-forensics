@@ -51,6 +51,14 @@ NEW = {
     "carve.band": ("القطع لا تدخل في أعداد الأحكام", "carved items are not counted in the verdict numbers"),
     "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
     "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
+    "rec.k.created": ("أُنشئ", "Created"),
+    "rec.k.modified": ("عُدّل", "Modified"),
+    "rec.k.mft": ("آخر تغيير للسجل", "Record changed"),
+    "rec.streams.t": ("مسارات بديلة", "Alternate streams"),
+    "rec.streams.d": ("بيانات إضافية داخل نفس السجل. تُكتب بجانب الملف باسم <الاسم>_<المسار>، لأن النقطتين ليستا حرفًا صالحًا في اسم ملف.", "Extra data inside the same record. Written beside the file as <name>_<stream>, because a colon is not a legal character in a file name."),
+    "rec.refused.t": ("لم يُكتب شيء", "Nothing was written"),
+    "ext.st.refused": ("مرفوض", "Refused"),
+    "ext.w.verified.d": ("كل ملف مكتوب أُعيد قراءته من القرص وطابقت بصمته ما أبلغ عنه المحرّك", "Every written file was read back from disk and its hash matched what the engine reported"),
 }
 
 KEYS_RE = re.compile(r'^\s*\["(?P<key>[^"]+)"\]\s*=\s*\((?P<ar>".*?"),\s*(?P<en>".*?")\)\s*,\s*$')

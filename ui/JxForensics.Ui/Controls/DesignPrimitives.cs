@@ -86,6 +86,16 @@ public sealed class VerdictRule : Control
                 }
 
                 break;
+            case RecoveryState.Refused:
+                // an outline, not a fill: the content is there, and this build
+                // will not hand it over. Solid would read as recoverable.
+                var frame = new Pen(muted, Math.Max(1, w / 3));
+                var inset = frame.Thickness / 2;
+                context.DrawRectangle(
+                    null,
+                    frame,
+                    new Rect(inset, inset, Math.Max(0, w - frame.Thickness), Math.Max(0, h - frame.Thickness)));
+                break;
             default:
                 using (context.PushOpacity(0.35))
                 {
