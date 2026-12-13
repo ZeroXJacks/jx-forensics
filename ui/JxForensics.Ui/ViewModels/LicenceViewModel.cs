@@ -30,6 +30,7 @@ public sealed class LicenceViewModel : ObservableObject
     private string _machineCode = string.Empty;
     private int _facts;
     private int _factsPossible = 4;
+    private bool _codeFailed;
     private bool _freeBuild = true;
     private bool _copied;
     private bool _hasLicence;
@@ -56,6 +57,14 @@ public sealed class LicenceViewModel : ObservableObject
     public string MachineCode => _machineCode;
 
     public bool HasMachineCode => _machineCode.Length > 0;
+
+    /// <summary>
+    /// The engine could not be asked, or would not answer. That is a state of
+    /// its own: the screen says so and gives the one address that helps, rather
+    /// than drawing an empty frame beside instructions to send a code that is
+    /// not there.
+    /// </summary>
+    public bool CodeFailed => _codeFailed;
 
     public string FactsText => _loc.Format("lic.facts", _facts, _factsPossible);
 
@@ -86,6 +95,7 @@ public sealed class LicenceViewModel : ObservableObject
     public async Task LoadAsync()
     {
         var code = await _engine.MachineCodeAsync(CancellationToken.None).ConfigureAwait(true);
+        _codeFailed = code is null;
         if (code is not null)
         {
             _machineCode = code.Code;
@@ -97,6 +107,7 @@ public sealed class LicenceViewModel : ObservableObject
         _freeBuild = !status.IsPro;
         Raise(nameof(MachineCode));
         Raise(nameof(HasMachineCode));
+        Raise(nameof(CodeFailed));
         Raise(nameof(FactsText));
         Raise(nameof(WeakCode));
         Raise(nameof(FreeBuild));

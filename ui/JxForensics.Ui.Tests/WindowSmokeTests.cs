@@ -226,5 +226,81 @@ public class WindowSmokeTests
 
         public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new LicenseStatus(false, "free"));
+
+        public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<MachineCodeInfo?>(
+                new MachineCodeInfo("UPRO1-01234567-89ABCDEF-01234567", 2, 4));
+
+        public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenseStatus(false, "free"));
+    }
+
+    /// <summary>
+    /// An engine that cannot answer: the shape a buyer sees when the engine
+    /// binary is missing or fails. The licence screen has to say so.
+    /// </summary>
+    private sealed class DeadEngine : IScanEngine
+    {
+        public Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken) =>
+            Task.FromResult<VolumeInfo?>(null);
+
+        public Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken) =>
+            Task.FromResult(new ScanOutcome(null, Array.Empty<ScanRecord>(), null));
+
+        public Task<ScanOutcome> ExtractAsync(
+            string imagePath,
+            string destination,
+            Action<ScanRecord> onRecord,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new ScanOutcome(null, Array.Empty<ScanRecord>(), null));
+
+        public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenseStatus(false, string.Empty));
+
+        public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<MachineCodeInfo?>(null);
+
+        public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenseStatus(false, string.Empty));
+    }
+
+    /// <summary>
+    /// The licence screen has two shapes that matter to a buyer: the code, and
+    /// the honest refusal when there is no code to show. Both are rendered here,
+    /// so a blank frame under the heading fails the build instead of shipping.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Licence_screen_shows_the_code_or_says_why_it_cannot()
+    {
+        Directory.CreateDirectory(ShotsDir);
+        Localization.Set(Lang.Arabic);
+
+        var withCode = new MainWindow { DataContext = new MainWindowViewModel(new NullEngine(new ScanOutcome(null, Array.Empty<ScanRecord>(), null))), Width = 1440, Height = 900 };
+        var without = new MainWindow { DataContext = new MainWindowViewModel(new DeadEngine()), Width = 1440, Height = 900 };
+
+        foreach (var (window, name) in new[] { (withCode, "licence-ar-light"), (without, "licence-nocode-ar-light") })
+        {
+            var vm = (MainWindowViewModel)window.DataContext!;
+            vm.SetTheme(ThemeKind.Light);
+            vm.Step = Step.Licence;
+            window.Show();
+            await Task.Yield();
+            await Task.Delay(150);
+
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            frame!.Save(Path.Combine(ShotsDir, name + ".png"));
+            window.Close();
+        }
+
+        var populated = new MainWindowViewModel(new NullEngine(new ScanOutcome(null, Array.Empty<ScanRecord>(), null)));
+        await populated.Licence.LoadAsync();
+        Assert.True(populated.Licence.HasMachineCode);
+        Assert.False(populated.Licence.CodeFailed);
+
+        var failed = new MainWindowViewModel(new DeadEngine());
+        await failed.Licence.LoadAsync();
+        Assert.False(failed.Licence.HasMachineCode);
+        Assert.True(failed.Licence.CodeFailed);
     }
 }

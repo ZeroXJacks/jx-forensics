@@ -33,6 +33,12 @@ public class ExtractVerifyTests
 
         public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
             Task.FromResult(new LicenseStatus(false, string.Empty));
+
+        public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<MachineCodeInfo?>(null);
+
+        public Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenseStatus(false, string.Empty));
     }
 
     private static (ExtractViewModel Vm, string Dir) Screen()

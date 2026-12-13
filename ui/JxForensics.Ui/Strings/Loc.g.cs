@@ -142,6 +142,7 @@ public sealed class Loc
     public string KState => Localization.T("k.state");
     public string LangLabel => Localization.T("lang.label");
     public string LicActivated => Localization.T("lic.activated");
+    public string LicCodefailed => Localization.T("lic.codefailed");
     public string LicCopied => Localization.T("lic.copied");
     public string LicCopy => Localization.T("lic.copy");
     public string LicEditionCommercial => Localization.T("lic.edition.commercial");

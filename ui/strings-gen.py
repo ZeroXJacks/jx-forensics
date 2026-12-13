@@ -162,6 +162,7 @@ NEW = {
     "lic.copied": ("اتنسخ", "Copied"),
     "lic.facts": ("{0} من {1} حقائق الجهاز مقروءة على الجهاز ده.", "{0} of {1} machine facts are readable on this computer."),
     "lic.weak": ("الكود ده ضعيف: حقيقة واحدة بس مقروءة، فأي تغيير في النظام هيلغيه. لو عندك جهاز تاني، ابعت الكود من عليه.", "This code is weak: only one fact is readable, so any change to the system will invalidate it. If you have another computer, send the code from that one."),
+    "lic.codefailed": ("مقدرناش نقرأ كود الجهاز من المحرّك، فمفيش كود على الشاشة. ابعت على zeroxjacks@gmail.com وقول إن كود الجهاز مش ظاهر.", "The machine code could not be read from the engine, so there is no code on this screen. Write to zeroxjacks@gmail.com and say the machine code did not appear."),
     "lic.stateA": ("محتاج ملف ترخيص للجهاز ده.", "You need a licence file for this computer."),
     "lic.step1": ("ابعت كود الجهاز اللي فوق، مع إيصال الشراء من Gumroad، على zeroxjacks@gmail.com", "Send the machine code above, with your Gumroad receipt, to zeroxjacks@gmail.com"),
     "lic.step2": ("هيوصلك ملف ترخيص. استورده من هنا.", "You will get a licence file back. Import it here."),
