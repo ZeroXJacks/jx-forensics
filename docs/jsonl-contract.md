@@ -102,7 +102,7 @@ their own JSONL stream (`--carve-jsonl <path>`), one object per file:
 | `kind` | string | `jpeg`, `png`, `pdf` or `zip` |
 | `size` | integer | bytes from the signature to the format's end marker; 0 when unfinished |
 | `clusters` | integer | clusters the file covers, rounded up |
-| `complete` | boolean | false when no end marker was found inside the read window |
+| `complete` | boolean | false when no end marker was found inside the read window, and false when the item was joined across a gap |
 | `sha256` | string or null | hash of the carved bytes, null when unfinished |
 | `extracted` | string or null | path the bytes were written to |
 | `stitched_gaps` | integer, absent when 0 | free runs this file's bytes were joined from, in disk order |
@@ -115,6 +115,9 @@ item carries `stitched_gaps` and `gap_bytes`: its bytes are the free clusters on
 each side of the gap, joined in disk order, and another file's data sits between
 them. Whether anything of the file itself was lost cannot be told from free
 space alone, which is why the count is reported rather than assumed to be zero.
+A joined item is `complete: false`. Its bytes are still written out when
+extraction runs, but nothing in this stream calls it whole: the end marker was
+found, and that is all that was proved.
 Both fields are left out when they are 0, so a contiguous carve reads exactly as
 it did before they existed.
 

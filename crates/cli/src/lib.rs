@@ -433,15 +433,19 @@ fn print_carved(report: &jx_forensics_core::ScanReport) {
         summary.runs_scanned,
         if summary.capped { " (capped)" } else { "" }
     );
+    let unfinished = summary
+        .found
+        .saturating_sub(summary.complete + summary.stitched);
     println!(
-        "           : {} signature(s), {} with an end marker; no name, owner or date exists for these",
-        summary.found, summary.complete
+        "           : {} signature(s): {} whole, {} joined across a gap, {} unfinished; \
+         no name, owner or date exists for these",
+        summary.found, summary.complete, summary.stitched, unfinished
     );
     if summary.stitched > 0 {
         println!(
-            "           : {} of them were joined across a gap: their data was not contiguous in \
-             free space, and another file's data sits between the pieces",
-            summary.stitched
+            "           : a joined item's data was not contiguous in free space: its bytes are \
+             the free runs on each side of a gap, joined in disk order, and another file's data \
+             sits between them. Whether anything of it was lost cannot be told from free space."
         );
     }
     if report.carved.is_empty() {
