@@ -254,8 +254,7 @@ fn resolve_pro(
     let Some(factory) = pro else {
         if request.carve {
             return Err(Refusal::NotInBuild(
-                "carving is not in this build: the carver is part of the paid edition"
-                    .to_string(),
+                "carving is not in this build: the carver is part of the paid edition".to_string(),
             ));
         }
         return Ok((None, ProStatus::not_in_this_build()));

@@ -3,7 +3,6 @@
 
 use serde::{Deserialize, Serialize};
 
-
 /// A mapping-pairs entry: `lcn = None` is a sparse (hole) run.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct DataRun {
