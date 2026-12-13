@@ -144,7 +144,6 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 on_record: None,
                 pro: stage,
                 pro_status: status,
-                ..Default::default()
             };
             if progress {
                 // One line per finished record, on stderr, so a caller can show
@@ -299,27 +298,24 @@ fn print_pro(pro: &ProStatus, journal: Option<&jx_forensics_core::report::Journa
 }
 
 fn print_journal(j: Option<&jx_forensics_core::report::JournalSummary>) {
-    match j {
-        Some(j) => {
-            println!(
-                "$UsnJrnl   : record {}, {} change record(s), {} of {} bytes read{}",
-                j.record_in_mft,
-                j.records,
-                j.bytes_read,
-                j.stream_size,
-                if j.capped { " (capped)" } else { "" }
-            );
-            println!(
-                "           : {} deletion(s), USN {} .. {}",
-                j.deletions,
-                j.first_usn.unwrap_or(0),
-                j.last_usn.unwrap_or(0)
-            );
-            if let (Some(a), Some(b)) = (&j.first_time, &j.last_time) {
-                println!("           : window {a} .. {b}");
-            }
+    if let Some(j) = j {
+        println!(
+            "$UsnJrnl   : record {}, {} change record(s), {} of {} bytes read{}",
+            j.record_in_mft,
+            j.records,
+            j.bytes_read,
+            j.stream_size,
+            if j.capped { " (capped)" } else { "" }
+        );
+        println!(
+            "           : {} deletion(s), USN {} .. {}",
+            j.deletions,
+            j.first_usn.unwrap_or(0),
+            j.last_usn.unwrap_or(0)
+        );
+        if let (Some(a), Some(b)) = (&j.first_time, &j.last_time) {
+            println!("           : window {a} .. {b}");
         }
-        None => {}
     }
 }
 

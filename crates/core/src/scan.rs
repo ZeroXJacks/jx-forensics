@@ -22,7 +22,7 @@ use crate::Image;
 /// fill its extraction log while the engine is still writing.
 pub type RecordSink = Arc<dyn Fn(&RecoveredRecord) + Send + Sync>;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ScanOptions {
     /// Include NTFS metadata records (0..24). Off by default: they are never
     /// user files and they are never deleted.
@@ -40,20 +40,6 @@ pub struct ScanOptions {
     pub pro: Option<Arc<dyn ProStage>>,
     /// What to report about the paid stage, with the reason when it is absent.
     pub pro_status: ProStatus,
-}
-
-impl Default for ScanOptions {
-    fn default() -> Self {
-        Self {
-            include_metadata: false,
-            extract_dir: None,
-            min_confidence: None,
-            skip_dirs: false,
-            on_record: None,
-            pro: None,
-            pro_status: ProStatus::not_in_this_build(),
-        }
-    }
 }
 
 impl std::fmt::Debug for ScanOptions {
