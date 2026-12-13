@@ -23,6 +23,11 @@ fn fixture_dir() -> PathBuf {
         .expect("fixtures directory exists")
 }
 
+/// Two tests run in parallel in one process, so the temp image needs a name of
+/// its own per call: a pid alone made the second test read the file the first
+/// had already deleted.
+static NEXT_IMAGE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 struct TempImage(PathBuf);
 
 impl Drop for TempImage {
@@ -37,7 +42,8 @@ fn materialise() -> (TempImage, PathBuf) {
     GzDecoder::new(std::fs::File::open(gz).expect("fixture present"))
         .read_to_end(&mut bytes)
         .expect("fixture decompresses");
-    let path = std::env::temp_dir().join(format!("jx-mft-block-{}.img", std::process::id()));
+    let n = NEXT_IMAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("jx-mft-block-{}-{n}.img", std::process::id()));
     std::fs::write(&path, &bytes).expect("temp image written");
     (TempImage(path.clone()), path)
 }
