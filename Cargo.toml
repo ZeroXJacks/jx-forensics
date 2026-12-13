@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/cli"]
+exclude = ["vendor/undelete-license"]
 
 [workspace.package]
 version = "0.1.0"

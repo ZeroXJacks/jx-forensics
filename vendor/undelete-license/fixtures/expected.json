@@ -1,0 +1,268 @@
+{
+  "fixtures": [
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "valid.license",
+      "machine": "this",
+      "note": "perpetual Pro license, key id 1",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "valid_time_limited.license",
+      "machine": "this",
+      "note": "expires 1827619200",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_EXPIRED",
+      "features": null,
+      "file": "expired.license",
+      "machine": "this",
+      "note": "expired 2026-01-01",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_SIG",
+      "features": null,
+      "file": "tampered_payload.license",
+      "machine": "this",
+      "note": "one bit flipped inside the payload",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_SIG",
+      "features": null,
+      "file": "tampered_signature.license",
+      "machine": "this",
+      "note": "one bit flipped inside the signature",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_SIG",
+      "features": null,
+      "file": "wrong_key.license",
+      "machine": "this",
+      "note": "signed by an untrusted key that claims key id 1",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_KEY",
+      "features": null,
+      "file": "unknown_key.license",
+      "machine": "this",
+      "note": "key id 9 is not embedded",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_CANON",
+      "features": null,
+      "file": "noncanonical.license",
+      "machine": "this",
+      "note": "pretty-printed payload, correctly signed",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_VERSION",
+      "features": null,
+      "file": "unknown_version.license",
+      "machine": "this",
+      "note": "format version byte = 3, one newer than this build",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_PRODUCT",
+      "features": null,
+      "file": "wrong_product.license",
+      "machine": "this",
+      "note": "product is undelete-lite",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_CONTAINER",
+      "features": null,
+      "file": "truncated.license",
+      "machine": "this",
+      "note": "file cut in half",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_CONTAINER",
+      "features": null,
+      "file": "not_a_license.license",
+      "machine": "this",
+      "note": "plain text",
+      "now": 1797120000
+    },
+    {
+      "app_major": 2,
+      "edition": "personal",
+      "expect": "E_APPVERSION",
+      "features": null,
+      "file": "app_too_new.license",
+      "machine": "this",
+      "note": "license covers major 1, app is 2.x",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_CANON",
+      "features": null,
+      "file": "duplicate_keys.license",
+      "machine": "this",
+      "note": "duplicate JSON key",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve"
+      ],
+      "file": "single_feature.license",
+      "machine": "this",
+      "note": "only scan.carve licensed",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_MACHINE",
+      "features": null,
+      "file": "wrong_machine.license",
+      "machine": "this",
+      "note": "valid license copied to another computer",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "os_reinstalled.license",
+      "machine": "reinstall",
+      "note": "OS reinstalled: os_machine_id changed, both firmware values match (2 of 3)",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "single_component.license",
+      "machine": "single",
+      "note": "only the OS id was readable at activation, threshold 1",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_FIELDS",
+      "features": null,
+      "file": "unbound.license",
+      "machine": "this",
+      "note": "no machine object (a version 1 style license)",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "commercial",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "commercial.license",
+      "machine": "this",
+      "note": "commercial edition, same two features as personal",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_EDITION",
+      "features": null,
+      "file": "unknown_edition.license",
+      "machine": "this",
+      "note": "edition 'education', correctly signed",
+      "now": 1797120000
+    }
+  ],
+  "machines": {
+    "other": {
+      "code": "UPRO1-01030085-144968D9-89523701-D5C144AE-0059B467-02513F8A-66B6C1C0-8A",
+      "components": {
+        "dmi_board_serial": "513f8a66b6c1c08a",
+        "dmi_product_uuid": "d5c144ae0059b467",
+        "os_machine_id": "85144968d9895237"
+      },
+      "threshold": 2
+    },
+    "reinstall": {
+      "code": "UPRO1-01030024-80AF5DE7-AE8EAD01-E806271E-E23163EA-024AAAD0-3521371C-DA",
+      "components": {
+        "dmi_board_serial": "4aaad03521371cda",
+        "dmi_product_uuid": "e806271ee23163ea",
+        "os_machine_id": "2480af5de7ae8ead"
+      },
+      "threshold": 2
+    },
+    "single": {
+      "code": "UPRO1-01010098-692EBC06-D5B16D",
+      "components": {
+        "os_machine_id": "98692ebc06d5b16d"
+      },
+      "threshold": 1
+    },
+    "this": {
+      "code": "UPRO1-01030098-692EBC06-D5B16D01-E806271E-E23163EA-024AAAD0-3521371C-DA",
+      "components": {
+        "dmi_board_serial": "4aaad03521371cda",
+        "dmi_product_uuid": "e806271ee23163ea",
+        "os_machine_id": "98692ebc06d5b16d"
+      },
+      "threshold": 2
+    }
+  },
+  "now_default": 1797120000
+}
