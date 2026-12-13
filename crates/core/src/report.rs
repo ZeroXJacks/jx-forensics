@@ -283,6 +283,27 @@ pub struct CarvedItem {
     pub complete: bool,
     pub sha256: Option<String>,
     pub extracted: Option<String>,
+    /// Free runs this file's bytes were joined from, in disk order. 0 when its
+    /// data was contiguous in free space and needed no joining.
+    ///
+    /// A joined file is not a weaker finding by accident: the free clusters on
+    /// each side are read in the order they appear on disk, so the bytes are
+    /// this file's, but another file's data sits between its pieces. Whether
+    /// anything of the file was lost cannot be told from free space alone, and
+    /// `gap_bytes` says how much allocated data is in between.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub stitched_gaps: u32,
+    /// Bytes of allocated data between those pieces.
+    #[serde(default, skip_serializing_if = "is_zero_u64")]
+    pub gap_bytes: u64,
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+fn is_zero_u64(value: &u64) -> bool {
+    *value == 0
 }
 
 /// What the carve pass covered, so nobody has to guess how complete it was.
@@ -295,6 +316,10 @@ pub struct CarveSummary {
     pub capped: bool,
     pub found: u64,
     pub complete: u64,
+    /// Items whose bytes had to be joined across a gap, because their data was
+    /// not contiguous in free space.
+    #[serde(default)]
+    pub stitched: u64,
 }
 
 /// Volume-level facts about the journal, for the scan header.

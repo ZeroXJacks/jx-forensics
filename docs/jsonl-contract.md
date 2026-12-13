@@ -105,11 +105,24 @@ their own JSONL stream (`--carve-jsonl <path>`), one object per file:
 | `complete` | boolean | false when no end marker was found inside the read window |
 | `sha256` | string or null | hash of the carved bytes, null when unfinished |
 | `extracted` | string or null | path the bytes were written to |
+| `stitched_gaps` | integer, absent when 0 | free runs this file's bytes were joined from, in disk order |
+| `gap_bytes` | integer, absent when 0 | bytes of allocated data between those pieces |
+
+Free clusters are read as one stream in disk order, not one run at a time, so a
+signature found in one run can be followed to its end marker in another. That is
+how a file whose middle was handed to another file is still recovered. Such an
+item carries `stitched_gaps` and `gap_bytes`: its bytes are the free clusters on
+each side of the gap, joined in disk order, and another file's data sits between
+them. Whether anything of the file itself was lost cannot be told from free
+space alone, which is why the count is reported rather than assumed to be zero.
+Both fields are left out when they are 0, so a contiguous carve reads exactly as
+it did before they existed.
 
 The scan header reports what the pass covered (`free_bytes`, `bytes_scanned`,
-`runs_scanned`, `capped`), so "found nothing" and "did not look there" are
-different statements. Only clusters `$Bitmap` marks free are read: a cluster
-another file owns is that file's.
+`runs_scanned`, `capped`, and `stitched`, the number of joined items), so "found
+nothing" and "did not look there" are different statements. Only clusters
+`$Bitmap` marks free are read: a cluster another file owns is that file's, and a
+joined item skips it rather than reading it.
 
 ## `$LogFile` is not in this stream
 

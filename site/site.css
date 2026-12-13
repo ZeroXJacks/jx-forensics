@@ -322,9 +322,13 @@ footer{padding-block:34px 40px;border-top:1px solid var(--line);margin-block-sta
   font-size:12.5px;
 }
 
-.lic{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.lic{display:flex;flex-direction:column;gap:2px}
 
-.sep{width:3px;height:3px;border-radius:50%;background:var(--line);display:inline-block}
+.sep{display:none;width:3px;height:3px;border-radius:50%;background:var(--line);flex:0 0 auto}
+
+/* the header lockup pushes the nav away with an auto margin; in the footer the
+   brand is the last item, so that margin cancels justify-content:space-between */
+footer .lockup{margin-inline-end:0}
 
 .foot .mark{width:18px;height:14px;flex:0 0 18px;color:var(--ink3)}
 
@@ -373,6 +377,11 @@ footer{padding-block:34px 40px;border-top:1px solid var(--line);margin-block-sta
     border-top:1px solid var(--line);
   }
   .limits .sec-head{max-width:62ch}
+
+  /* the copyright and the licence line sit on one row only where there is room
+     for both; the dot is the separator between them and appears only then */
+  .lic{flex-direction:row;align-items:center;gap:0}
+  .sep{display:inline-block;margin-inline:9px}
 }
 
 /* ---------- terms page ---------- */

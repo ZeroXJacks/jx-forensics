@@ -437,6 +437,13 @@ fn print_carved(report: &jx_forensics_core::ScanReport) {
         "           : {} signature(s), {} with an end marker; no name, owner or date exists for these",
         summary.found, summary.complete
     );
+    if summary.stitched > 0 {
+        println!(
+            "           : {} of them were joined across a gap: their data was not contiguous in \
+             free space, and another file's data sits between the pieces",
+            summary.stitched
+        );
+    }
     if report.carved.is_empty() {
         return;
     }
@@ -457,7 +464,9 @@ fn print_carved(report: &jx_forensics_core::ScanReport) {
             format!("0x{:x}", item.offset),
             item.kind,
             item.size,
-            if item.complete {
+            if item.stitched_gaps > 0 {
+                "stitched"
+            } else if item.complete {
                 "complete"
             } else {
                 "unfinished"
