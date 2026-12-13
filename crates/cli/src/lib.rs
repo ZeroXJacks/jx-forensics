@@ -15,7 +15,9 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use jx_forensics_core::pro::{Capability, ProFactory, ProRequest, ProStage, ProStatus};
+use jx_forensics_core::pro::{
+    Capability, LicenseReport, ProFactory, ProRequest, ProStage, ProStatus,
+};
 use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
 
 #[derive(Parser, Debug)]
@@ -86,6 +88,16 @@ pub enum Command {
     /// their receipt so a licence file can be bound to this machine.
     MachineCode {
         /// Print a JSON object instead of the bare code.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Install a licence file where this build looks for it, then say what it
+    /// grants. The file is verified first and only written if it verifies: a
+    /// refused licence leaves nothing behind.
+    LicenseInstall {
+        /// The licence file to install, usually the one the buyer was sent.
+        file: PathBuf,
+        /// Print a JSON object instead of a table.
         #[arg(long)]
         json: bool,
     },
@@ -278,23 +290,60 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             }
             Ok(ExitCode::SUCCESS)
         }
-        Command::LicenseInfo { file, json } => {
-            // The verifier is not in this build. Saying so is the honest answer:
-            // calling the file damaged would blame the buyer's file for a
-            // missing feature of the free edition.
-            let _ = file;
-            if json {
-                println!(
-                    "{}",
-                    serde_json::json!({
-                        "error": "E_BUILD",
-                        "message": "this build has no licence verifier: it is the free edition"
-                    })
-                );
+        Command::LicenseInstall { file, json } => {
+            let text = match std::fs::read_to_string(&file) {
+                Ok(text) => text,
+                Err(error) => {
+                    let report = LicenseReport::refused(format!(
+                        "cannot read the licence file {}: {error}",
+                        file.display()
+                    ))
+                    .with_code("E_UNREADABLE");
+                    print_license_report(&report, None, json)?;
+                    return Ok(ExitCode::from(2));
+                }
+            };
+            let report = match pro {
+                Some(factory) => factory.license_report_for(&text),
+                None => LicenseReport::not_in_this_build(),
+            };
+            // Verified first, written second.
+            let installed = if report.is_licensed() {
+                match jx_forensics_core::license_path::install(&text) {
+                    Ok(path) => Some(path),
+                    Err(error) => {
+                        let report = LicenseReport::refused(format!(
+                            "the licence verified but could not be saved: {error}"
+                        ))
+                        .with_code("E_UNREADABLE");
+                        print_license_report(&report, None, json)?;
+                        return Ok(ExitCode::from(2));
+                    }
+                }
             } else {
-                eprintln!("this build has no licence verifier: it is the free edition");
-            }
-            Ok(ExitCode::from(2))
+                None
+            };
+            print_license_report(&report, installed.as_deref(), json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::LicenseInfo { file, json } => {
+            // Ask whoever carries the verifier. The free build carries none, and
+            // says exactly that instead of blaming the buyer's file for a
+            // feature the free edition does not have.
+            let report = match (pro, file.as_ref()) {
+                (Some(factory), Some(path)) => match std::fs::read_to_string(path) {
+                    Ok(text) => factory.license_report_for(&text),
+                    Err(error) => LicenseReport::refused(format!(
+                        "cannot read the licence file {}: {error}",
+                        path.display()
+                    ))
+                    .with_code("E_UNREADABLE"),
+                },
+                (Some(factory), None) => factory.license_report(),
+                (None, _) => LicenseReport::not_in_this_build(),
+            };
+            print_license_report(&report, None, json)?;
+            Ok(ExitCode::SUCCESS)
         }
         Command::Info { image, json } => {
             let request = ProRequest {
@@ -364,6 +413,57 @@ enum Refusal {
     NotInBuild(String),
     /// The code is here and refused: no licence, or the licence does not cover it.
     Denied(String),
+}
+
+/// Print a licence report, with this computer's machine code beside it: the two
+/// go on one screen, because the code is what a licence is made for.
+fn print_license_report(
+    report: &LicenseReport,
+    installed: Option<&std::path::Path>,
+    json: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let machine_code = jx_forensics_core::machine::machine_code().ok();
+    if json {
+        let mut body = serde_json::to_value(report)?;
+        if let Some(map) = body.as_object_mut() {
+            map.insert("machine_code".to_string(), serde_json::json!(machine_code));
+            if let Some(path) = installed {
+                map.insert(
+                    "installed_at".to_string(),
+                    serde_json::json!(path.display().to_string()),
+                );
+            }
+        }
+        println!("{}", serde_json::to_string_pretty(&body)?);
+        return Ok(());
+    }
+    println!("state      : {}", report.state);
+    println!(
+        "verifier   : {}",
+        if report.verifier { "yes" } else { "no (free edition)" }
+    );
+    if let Some(edition) = report.edition.as_ref() {
+        println!("edition    : {edition}");
+    }
+    if let Some(terms) = report.terms.as_ref() {
+        println!("terms      : {terms}");
+    }
+    if let Some(id) = report.license_id.as_ref() {
+        println!("licence    : {id}");
+    }
+    if !report.features.is_empty() {
+        println!("features   : {}", report.features.join(", "));
+    }
+    if let Some(code) = machine_code.as_ref() {
+        println!("machine    : {code}");
+    }
+    if let Some(path) = installed {
+        println!("installed  : {}", path.display());
+    }
+    if let Some(message) = report.message.as_ref() {
+        println!("{message}");
+    }
+    Ok(())
 }
 
 fn resolve_pro(

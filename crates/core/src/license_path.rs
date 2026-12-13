@@ -31,6 +31,39 @@ pub fn candidates() -> Vec<PathBuf> {
     out
 }
 
+/// Where a licence is written when the app installs one: the user's own
+/// configuration directory, never the working directory, because a licence in
+/// whatever folder the app happened to start in is a licence that disappears.
+pub fn default_location() -> PathBuf {
+    candidates()
+        .into_iter()
+        .find(|path| path.components().count() > 1)
+        .unwrap_or_else(|| PathBuf::from("license.key"))
+}
+
+/// Write a licence where the engine will find it next time.
+///
+/// Only ever called with text that already verified: installing a file that was
+/// refused would leave a file behind that fails on every start, which reads as a
+/// broken app rather than as a refused licence.
+pub fn install(text: &str) -> std::io::Result<PathBuf> {
+    let path = default_location();
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    std::fs::write(&path, text)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(&path)?.permissions();
+        permissions.set_mode(0o600);
+        std::fs::set_permissions(&path, permissions)?;
+    }
+    Ok(path)
+}
+
 /// The first candidate that exists, if any.
 pub fn existing() -> Option<PathBuf> {
     candidates().into_iter().find(|path| path.exists())

@@ -65,6 +65,12 @@ impl std::fmt::Display for ProRefusal {
 /// about their own file.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct LicenseReport {
+    /// This executable carries a licence verifier. It is not the same question
+    /// as `state`: a paid build with no licence is `verifier: true, state:
+    /// no_license`, and that is what tells the screen its import button can do
+    /// something. Without this bit the screen has to guess from a message.
+    #[serde(default)]
+    pub verifier: bool,
     /// `licensed`, `no_license`, `refused` or `not_in_this_build`.
     pub state: String,
     /// `personal` or `commercial`, when there is a licence.
@@ -102,6 +108,7 @@ impl LicenseReport {
         license_id: String,
     ) -> Self {
         Self {
+            verifier: true,
             state: "licensed".to_string(),
             edition: Some(edition),
             terms: Some(terms),
@@ -117,6 +124,7 @@ impl LicenseReport {
     /// No licence file anywhere the app looks. `message` says where one goes.
     pub fn no_license(message: impl Into<String>) -> Self {
         Self {
+            verifier: true,
             state: "no_license".to_string(),
             edition: None,
             terms: None,
@@ -132,6 +140,7 @@ impl LicenseReport {
     /// A file was found and did not verify.
     pub fn refused(message: impl Into<String>) -> Self {
         Self {
+            verifier: true,
             state: "refused".to_string(),
             edition: None,
             terms: None,
@@ -146,10 +155,15 @@ impl LicenseReport {
 
     /// This build carries no verifier, so it cannot say what the licence is.
     pub fn not_in_this_build() -> Self {
-        Self::refused(
-            "not in this build: the licence verifier is part of the paid edition, and this build \
-             contains no paid code",
-        )
+        // The free edition: no verifier, so this is the one state that is not a
+        // statement about the buyer's file.
+        Self {
+            verifier: false,
+            ..Self::refused(
+                "not in this build: the licence verifier is part of the paid edition, and this \
+                 build contains no paid code",
+            )
+        }
     }
 
     /// Name the refusal with the verifier's code.
