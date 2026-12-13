@@ -26,7 +26,7 @@ use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
 )]
 pub struct Cli {
     #[command(subcommand)]
-    command: Command,
+    pub command: Command,
     /// Licence file for the paid edition. The free build contains no paid
     /// modules and says so if this is given.
     #[arg(long, global = true)]
@@ -34,7 +34,7 @@ pub struct Cli {
 }
 
 #[derive(Subcommand, Debug)]
-enum Command {
+pub enum Command {
     /// Scan an image for deleted MFT records.
     Scan {
         /// Disk image: raw (.dd/.img/.raw) or a single-segment .E01. Never written to.
@@ -76,6 +76,22 @@ enum Command {
         /// Write the carved items here as their own JSONL stream.
         #[arg(long)]
         carve_jsonl: Option<String>,
+    },
+    /// Print this computer's machine code: the identifier a buyer sends with
+    /// their receipt so a licence file can be bound to this machine.
+    MachineCode {
+        /// Print a JSON object instead of the bare code.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print what a licence file grants, for the interface to display. Only the
+    /// paid build carries a verifier; the free build says so and exits 2.
+    LicenseInfo {
+        /// Licence file to read. Falls back to the global --license.
+        file: Option<PathBuf>,
+        /// Print a JSON object instead of a table.
+        #[arg(long)]
+        json: bool,
     },
     /// Print what the image is, without scanning records.
     Info {
@@ -236,6 +252,33 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 }
             }
             Ok(ExitCode::SUCCESS)
+        }
+        Command::MachineCode { json } => {
+            let code = jx_forensics_core::machine::machine_code()?;
+            if json {
+                println!("{}", serde_json::json!({ "machine_code": code }));
+            } else {
+                println!("{code}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::LicenseInfo { file, json } => {
+            // The verifier is not in this build. Saying so is the honest answer:
+            // calling the file damaged would blame the buyer's file for a
+            // missing feature of the free edition.
+            let _ = file;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "error": "E_BUILD",
+                        "message": "this build has no licence verifier: it is the free edition"
+                    })
+                );
+            } else {
+                eprintln!("this build has no licence verifier: it is the free edition");
+            }
+            Ok(ExitCode::from(2))
         }
         Command::Info { image, json } => {
             let request = ProRequest {

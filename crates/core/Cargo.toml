@@ -16,6 +16,9 @@ thiserror = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
+
 [dev-dependencies]
 flate2 = "1"
 
