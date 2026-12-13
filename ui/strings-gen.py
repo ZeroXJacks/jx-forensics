@@ -13,6 +13,9 @@ TABLE = 'ui/JxForensics.Ui/Strings/StringTable.g.cs'
 LOC = 'ui/JxForensics.Ui/Strings/Loc.g.cs'
 
 NEW = {
+    "r2.free": ("بيانات حرة", "data still free"),
+    "r2.part": ("قطاعات مجزّأة", "sectors partly taken"),
+    "r2.claim": ("مكتوب فوقها", "written over"),
     "m.usn": ("MFT + USN", "MFT + USN"),
     "rec.path.usn": ("المسار من سجل التغييرات", "Path from the change journal"),
     "rec.path.usn.d": (
