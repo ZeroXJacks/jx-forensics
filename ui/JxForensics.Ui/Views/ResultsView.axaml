@@ -38,21 +38,21 @@
             <TextBlock Text="{Binding FreeText}" Classes="num" />
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,3,0,0">
               <controls:BandSwatch Shape="Solid" Ink="{DynamicResource InkBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Loc.R2Free}" Classes="label" />
+              <TextBlock Text="{Binding Loc.R2Free}" Classes="label" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="2">
             <TextBlock Text="{Binding PartialText}" Classes="num" />
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,3,0,0">
               <controls:BandSwatch Shape="Dashed" Ink="{DynamicResource InkBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Loc.R2Part}" Classes="label" />
+              <TextBlock Text="{Binding Loc.R2Part}" Classes="label" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="2">
             <TextBlock Text="{Binding ClaimText}" Classes="num" Foreground="{DynamicResource DangerBrush}" />
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,3,0,0">
               <controls:BandSwatch Shape="Dotted" Ink="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Loc.R2Claim}" Classes="label" />
+              <TextBlock Text="{Binding Loc.R2Claim}" Classes="label" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
           <TextBlock Grid.Column="4" Text="{Binding Loc.R2Note}" Classes="small" TextWrapping="Wrap"
@@ -66,7 +66,7 @@
 
       <!-- filters: which of the three states are in the register, and how the
            paths were rebuilt -->
-      <Border Grid.Column="{Binding RailColumn}" Width="224" Background="{DynamicResource Bg1Brush}"
+      <Border Grid.Column="{Binding RailColumn}" Width="264" Background="{DynamicResource Bg1Brush}"
               BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="Auto,*">
           <Border Height="44" Padding="16,0" BorderBrush="{DynamicResource LineBrush}"
@@ -85,7 +85,7 @@
 
               <TextBlock Text="{Binding Loc.FStatus}" Classes="label" Margin="0,18,0,4" />
 
-              <Button Classes="quiet" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
+              <Button Classes="quiet" Height="NaN" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
                       Command="{Binding ToggleFreeCommand}">
                 <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10">
                   <Border Grid.Column="0" Classes="cbx" VerticalAlignment="Center">
@@ -99,7 +99,7 @@
                 </Grid>
               </Button>
 
-              <Button Classes="quiet" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
+              <Button Classes="quiet" Height="NaN" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
                       Command="{Binding TogglePartialCommand}">
                 <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10">
                   <Border Grid.Column="0" Classes="cbx" VerticalAlignment="Center">
@@ -113,7 +113,7 @@
                 </Grid>
               </Button>
 
-              <Button Classes="quiet" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
+              <Button Classes="quiet" Height="NaN" MinHeight="32" Padding="0" HorizontalContentAlignment="Stretch"
                       Command="{Binding ToggleOverwrittenCommand}">
                 <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10">
                   <Border Grid.Column="0" Classes="cbx" VerticalAlignment="Center">
@@ -131,7 +131,7 @@
                       BorderThickness="0,1,0,0">
                 <StackPanel Spacing="8">
                   <TextBlock Text="{Binding Loc.FMethod}" Classes="label" />
-                  <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10" Height="24">
+                  <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="10" MinHeight="24">
                     <Border Grid.Column="0" Width="14" Height="14" CornerRadius="2" VerticalAlignment="Center"
                             Background="{DynamicResource AccentBrush}" />
                     <TextBlock Grid.Column="1" Text="{Binding MethodSummaryText}" FontSize="12.5"

@@ -13,8 +13,11 @@
 
   <!-- ============ type ============ -->
 
+  <!-- The face is not set here: the window sets it per language, and a setter
+       here would win over the window and force every language into the Arabic
+       face. That face has no Latin glyphs, so the shaper split the runs and the
+       space after a comma fell between them: "file,but" instead of "file, but". -->
   <Style Selector="TextBlock">
-    <Setter Property="FontFamily" Value="Noto Sans Arabic" />
     <Setter Property="FontSize" Value="12.5" />
     <Setter Property="LineHeight" Value="18" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
