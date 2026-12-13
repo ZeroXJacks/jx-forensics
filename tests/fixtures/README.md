@@ -355,41 +355,58 @@ were reused between the delete and the image being taken.
 
 ## The compressed-file fixture
 
-`jx-forensics-compressed.img.gz` is a 16 MB `mkntfs` volume with one deleted
-record whose `$DATA` carries the compressed flag and holds genuine LZNT1
+`jx-forensics-compressed.img.gz` is a 16 MB `mkntfs` volume with two deleted
+records whose `$DATA` carries the compressed flag and holds genuine LZNT1
 compression units: 86,800 bytes of plaintext in two units of 16 clusters, the
-compressed bytes in two and one cluster, the rest of each unit sparse. That is
+compressed bytes in one or two clusters, the rest of each unit sparse. That is
 the layout NTFS writes for a compressed stream.
+
+The two records differ in their last unit, which is the shape that decides
+whether the decoder is right:
+
+| record | last unit | what it holds |
+| --- | --- | --- |
+| `compressed-report.txt` | only the bytes that are left in it | the stream decodes to exactly what the record's data size asks for |
+| `compressed-frame.txt` | the whole 65,536-byte frame, tail padded with zeros | the stream decodes past the file's size, which is what Windows writes: a writer compresses the frame, not the file |
 
 The compressed bytes were produced by the `lznt1` Python package
 (you0708/lznt1 0.2, Apache-2.0), which implements the same Microsoft format and
 shares no code with the Rust decoder. `compressed-manifest.json` holds the
-SHA-256 of the plaintext.
+SHA-256 of both plaintexts.
 
 ## How it was made
 
 `tools/fixture/build-compressed.sh` formats the volume, unpacks the Python
-package, and runs `tools/fixture/mkcompressed.py`, which grows `$MFT` for a
-record slot, compresses each unit, writes its clusters, and builds the record
-with its runlist and its compression unit. The script refuses to build if the
-writer's own round trip does not match, and it prints the compression ratio of
-each unit, so a fixture that stopped compressing would be visible in the build
+package, and runs `tools/fixture/mkcompressed.py`, which grows `$MFT` for two
+record slots, compresses each unit, writes its clusters, and builds the records
+with their runlists and their compression unit. The script refuses to build if
+the writer's own round trip does not match, and it prints the compression ratio
+of each unit, so a fixture that stopped compressing would be visible in the build
 log rather than silently proving nothing.
+
+The MFT it grows is two extents on this volume, so the script maps record
+offsets through the MFT's own runlist. A linear `mft_lcn * cluster + index *
+record` offset writes the second record over another file's clusters, and the
+scan of the image then reports exactly that.
 
 `ntfsfix -n` reports the volume processed successfully.
 
 ## What this image does not prove
 
-That Windows writes the same shape. This stream was written by a Python
+That Windows writes the same shape. These streams were written by a Python
 implementation of the same document, so a pass here says the decoder reads a
 stream it did not write, and nothing more. `crates/core/tests/windows_lznt1.rs`
 is the test that covers a stream Windows' own driver compressed; it runs on the
 Windows runner in CI and builds its VHD there, so no Windows-produced image is
-committed here.
+committed here. That test is also where the whole-frame last unit was first
+seen: this image now carries that shape because the Windows job produced it, not
+because Windows was asked whether it would.
 
 Nothing here covers a sparse unit (a run of zeros stored as a hole), a
-non-default compression unit size, a compressed alternate data stream, or a unit
-whose clusters were partially reused.
+non-default compression unit size, a compressed alternate data stream, a unit
+whose clusters were partially reused, or a frame whose stream stops short of the
+frame (a run of zeros written as no chunks), which is the one case where the
+decoder fills bytes the image does not hold.
 
 # `jx-forensics-logfile.img.gz`: a transaction log
 

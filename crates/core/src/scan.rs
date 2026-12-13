@@ -955,17 +955,30 @@ fn extract_compressed(
         decode_compressed(reader, a, bitmap, n, &mut sink)?
     };
     match outcome {
-        Ok(units) => Ok((
-            Some(hex::encode(hasher.finalize())),
-            Some(ExtractNote {
-                code: "ntfs.compression_decoded",
-                text: format!(
-                    "the stream was stored in {units} compression unit(s) and decoded from them; \
-                     the bytes are the file's, not the compression units read as clusters"
-                ),
-                params: vec![("units", units.to_string())],
-            }),
-        )),
+        Ok(decoded) => {
+            let mut text = format!(
+                "the stream was stored in {} compression unit(s) and decoded from them; the bytes \
+                 are the file's, not the compression units read as clusters",
+                decoded.units
+            );
+            if decoded.zero_filled > 0 {
+                // The one place this decoder writes bytes the image does not
+                // hold, so the record says how many and why.
+                text.push_str(&format!(
+                    "; {} bytes of a compression unit were zeros the stream did not carry, which is \
+                     how this format stores a run of zeros, and are written as zeros",
+                    decoded.zero_filled
+                ));
+            }
+            Ok((
+                Some(hex::encode(hasher.finalize())),
+                Some(ExtractNote {
+                    code: "ntfs.compression_decoded",
+                    text,
+                    params: vec![("units", decoded.units.to_string())],
+                }),
+            ))
+        }
         Err(reason) => {
             let _ = std::fs::remove_file(path);
             Ok((
@@ -980,6 +993,15 @@ fn extract_compressed(
     }
 }
 
+/// What decoding a compressed stream has to report about itself.
+struct DecodedStream {
+    /// How many compression units the stream was stored in.
+    units: u64,
+    /// How many bytes of a frame the stream did not carry and that were
+    /// written as zeros, which is what this format means by a run of zeros.
+    zero_filled: u64,
+}
+
 /// The units of a compressed stream, decoded in order and handed to `sink`.
 ///
 /// The outer result is an I/O failure; the inner one is the reason the stream
@@ -991,7 +1013,7 @@ fn decode_compressed(
     bitmap: Option<&ClusterBitmap>,
     n: u64,
     sink: &mut dyn FnMut(&[u8]) -> Result<()>,
-) -> Result<std::result::Result<u64, String>> {
+) -> Result<std::result::Result<DecodedStream, String>> {
     let cluster_bytes = reader.boot.cluster_size as u64;
     let unit_clusters = match a.compression_unit {
         1..=16 => 1u64 << a.compression_unit,
@@ -1014,6 +1036,7 @@ fn decode_compressed(
 
     let mut written = 0u64;
     let mut unit = 0u64;
+    let mut zero_filled = 0u64;
     while written < n {
         let start = (unit * unit_clusters) as usize;
         if start >= clusters.len() {
@@ -1045,7 +1068,7 @@ fn decode_compressed(
             }
         }
         let want = (n - written).min(unit_bytes) as usize;
-        let plain = if allocated == 0 {
+        let mut plain = if allocated == 0 {
             vec![0u8; want]
         } else {
             let mut raw = Vec::with_capacity(allocated * cluster_bytes as usize);
@@ -1064,18 +1087,33 @@ fn decode_compressed(
                 }
             }
         };
-        if plain.len() != want {
-            return Ok(Err(format!(
-                "compression unit {unit} decoded to {} bytes and the stream needs exactly \
-                 {want} there, so these are not this stream's units",
-                plain.len()
-            )));
+        // A compression unit is a whole frame of plaintext, and the record's
+        // data size says where the file ends inside the last one: a writer
+        // compresses the frame, not the file, so the last unit decodes past the
+        // bytes that belong to it. The two readers that ship in an operating
+        // system - ntfs-3g's ntfs_compressed_attr_pread and the Linux ntfs3
+        // driver's ni_read_frame - both decode the frame and copy only the
+        // bytes the data size asks for, and neither requires the decode to be
+        // that long. Requiring it here refused every file whose size is not a
+        // whole number of frames, which is most of them.
+        if plain.len() > want {
+            plain.truncate(want);
+        } else if plain.len() < want {
+            // The stream ended before the frame did. In this format that means
+            // the rest of the frame is zeros: a run of zeros is stored as no
+            // chunks at all. Both of those readers fill it the same way, and
+            // the record says how much of the file was filled.
+            zero_filled += (want - plain.len()) as u64;
+            plain.resize(want, 0);
         }
         sink(&plain)?;
         written += want as u64;
         unit += 1;
     }
-    Ok(Ok(unit))
+    Ok(Ok(DecodedStream {
+        units: unit,
+        zero_filled,
+    }))
 }
 
 /// Extract one attribute's bytes, with the same cluster rules as the file's own

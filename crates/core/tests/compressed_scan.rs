@@ -1,10 +1,19 @@
 //! Regression test: a deleted NTFS file whose stream really is compressed.
 //!
-//! `jx-forensics-compressed.img.gz` is a 16 MB `mkntfs` volume with one deleted
-//! record whose `$DATA` carries the compressed flag and holds genuine LZNT1
+//! `jx-forensics-compressed.img.gz` is a 16 MB `mkntfs` volume with two deleted
+//! records whose `$DATA` carries the compressed flag and holds genuine LZNT1
 //! compression units: 86,800 bytes of plaintext in two units of 16 clusters,
-//! each unit's compressed bytes in two and one cluster, the rest of each unit
+//! each unit's compressed bytes in one or two clusters, the rest of each unit
 //! sparse, which is the layout NTFS uses.
+//!
+//! The two records differ in their last unit, which is the shape that matters
+//! most. `compressed-report.txt` holds only the bytes that are left in it, and
+//! `compressed-frame.txt` holds the whole frame, padded with zeros past the end
+//! of the file, which is what Windows writes: the writer compresses the frame,
+//! not the file, so the stream decodes past the size the record asks for. The
+//! first draft of the decoder required every unit to decode to exactly that size
+//! and refused the second shape, which is every file whose size is not a whole
+//! number of frames. The Windows CI test found it; this one keeps it found.
 //!
 //! The compressed bytes were written by the `lznt1` Python package
 //! (you0708/lznt1, Apache-2.0), an implementation that shares no code with this
@@ -80,6 +89,15 @@ fn hash(path: &Path) -> String {
     format!("{:x}", Sha256::finalize(Sha256::new_with_prefix(&bytes)))
 }
 
+fn by_name<'a>(records: &'a [RecoveredRecord], name: &str) -> &'a RecoveredRecord {
+    records.iter().find(|r| r.name == name).unwrap_or_else(|| {
+        panic!(
+            "the {name} record is in the scan: {:?}",
+            records.iter().map(|r| r.name.as_str()).collect::<Vec<_>>()
+        )
+    })
+}
+
 fn the_record(records: &[RecoveredRecord]) -> &RecoveredRecord {
     records
         .iter()
@@ -116,6 +134,49 @@ fn a_compressed_stream_is_decoded_and_written_byte_for_byte() {
         record.extract_refused.is_none(),
         "nothing was refused: {:?}",
         record.extract_refused
+    );
+}
+
+/// The last compression unit is a whole frame, and the record's data size says
+/// where the file ends inside it. A decoder that requires the unit to decode to
+/// exactly the remaining bytes refuses this file, which is the shape Windows
+/// writes for any file whose size is not a whole number of frames.
+#[test]
+fn a_last_unit_that_decodes_past_the_files_size_is_trimmed_to_it() {
+    let scratch = scratch("frame");
+    let (records, _) = scan(&scratch);
+    let record = by_name(&records, "compressed-frame.txt");
+
+    assert!(record.compressed, "the compressed flag is read");
+    assert_eq!(record.state, RecoveryState::Intact);
+    assert_eq!(record.size, REPORT_SIZE);
+    assert!(
+        record.extract_refused.is_none(),
+        "a frame that decodes past the file is trimmed, not refused: {:?}",
+        record.extract_refused
+    );
+    assert_eq!(
+        record.sha256.as_deref(),
+        Some(REPORT_SHA),
+        "the bytes are the file's, cut where the data size says"
+    );
+    let path = Path::new(record.extracted.as_deref().expect("written out"));
+    assert_eq!(
+        std::fs::metadata(path).expect("metadata").len(),
+        REPORT_SIZE,
+        "the file is its size, not the frame's"
+    );
+    assert_eq!(hash(path), REPORT_SHA);
+    // Nothing was invented: the stream carried the whole frame, so no byte of
+    // the file had to be filled with zeros.
+    let note = record
+        .notes
+        .iter()
+        .find(|n| n.contains("compression unit"))
+        .unwrap_or_else(|| panic!("no decode note: {:?}", record.notes));
+    assert!(
+        !note.contains("zeros the stream did not carry"),
+        "the frame was carried, so nothing was filled: {note}"
     );
 }
 

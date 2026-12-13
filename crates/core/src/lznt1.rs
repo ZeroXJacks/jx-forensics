@@ -21,11 +21,17 @@
 //!   means a two-byte symbol;
 //! * a symbol is a back-reference whose field widths grow with the distance
 //!   already written in the chunk, which is why a decoder has to track the
-//!   chunk's own output length rather than the stream's.
+//!   chunk's own output length rather than the stream's;
+//! * each chunk's plaintext is one 4096-byte slot of the unit, and the slots are
+//!   laid out in order. A chunk may stop short of its slot - a stretch of zeros
+//!   is often written as no bytes at all - and the rest of the slot is zeros.
 //!
-//! The last rule is the one that catches an implementation out: the length and
+//! The fourth rule is the one that catches an implementation out: the length and
 //! offset fields are not fixed width, and the widths change at every power of
-//! two past 16 bytes.
+//! two past 16 bytes. The fifth is the one that caught this one out: a decoder
+//! that appends each chunk's plaintext where the last one ended, instead of at
+//! its own slot boundary, puts every byte after a short chunk in the wrong
+//! place, and the file it writes looks recovered.
 
 use crate::error::{Error, Result};
 
@@ -35,14 +41,22 @@ const CHUNK_BYTES: usize = 4096;
 /// The bits a chunk header carries when it is an LZNT1 header at all.
 const SIGNATURE: u16 = 0x3000;
 
-/// Decompress one LZNT1 stream, refusing to produce more than `limit` bytes.
+/// Decompress one LZNT1 stream into the plaintext of the unit it came from.
 ///
-/// `limit` is the compression unit's plaintext size. A stream that would
-/// produce more than that is not this unit's stream, and saying so is better
-/// than handing back the extra.
+/// `limit` is the compression unit's plaintext size. What comes back is the
+/// unit's plaintext by slot, so its length is a whole number of 4096-byte slots
+/// and never more than `limit`: a chunk that stopped short of its slot is
+/// followed by the zeros the format says are there. A stream that would write
+/// past its last slot is not this unit's stream, and saying so is better than
+/// handing back the extra.
+///
+/// The caller trims: an NTFS compression unit is a whole frame of plaintext,
+/// and the record's data size - not the stream - says where the file ends inside
+/// the last one.
 pub fn decompress(stream: &[u8], limit: usize) -> Result<Vec<u8>> {
     let mut out: Vec<u8> = Vec::new();
     let mut at = 0usize;
+    let mut chunks = 0usize;
     while at < stream.len() {
         // A compression unit is stored in whole clusters, so the stream is
         // followed by zero padding. Zeros are not a chunk header and never can
@@ -57,6 +71,20 @@ pub fn decompress(stream: &[u8], limit: usize) -> Result<Vec<u8>> {
         }
         let header = u16::from_le_bytes([stream[at], stream[at + 1]]);
         at += 2;
+        if header == 0 {
+            // A zero header is the end of the stream, which is how both readers
+            // that ship in an operating system treat it. A stream whose *first*
+            // header is zero has no chunk in it at all, and that is the shape of
+            // a file carrying the compressed flag that was never compressed.
+            if chunks == 0 {
+                return Err(Error::Malformed(
+                    "LZNT1: the stream begins with a zero chunk header, so there is no chunk in \
+                     it and these bytes were never compressed"
+                        .to_string(),
+                ));
+            }
+            break;
+        }
         if header & SIGNATURE != SIGNATURE {
             return Err(Error::Malformed(format!(
                 "LZNT1: chunk header {header:#06x} is missing the 0x3000 signature, so these \
@@ -72,48 +100,51 @@ pub fn decompress(stream: &[u8], limit: usize) -> Result<Vec<u8>> {
         }
         let chunk = &stream[at..at + size];
         at += size;
-        let before = out.len();
+        // This chunk's plaintext is one slot of the unit, and it starts where
+        // the last slot ended, not where the last chunk's output ended.
+        let slot_start = out.len();
+        let slot_end = (slot_start + CHUNK_BYTES).min(limit);
         if header & 0x8000 == 0 {
             // Stored, not compressed. The size field is still the length.
-            if out.len() + size > limit {
-                return Err(too_much(limit));
+            if size > slot_end - slot_start {
+                return Err(Error::Malformed(format!(
+                    "LZNT1: a stored chunk of {size} bytes does not fit the {} bytes of its slot",
+                    slot_end - slot_start
+                )));
             }
             out.extend_from_slice(chunk);
         } else {
-            decompress_chunk(chunk, &mut out, limit)?;
+            decompress_chunk(chunk, &mut out, slot_end)?;
         }
-        if out.len() - before > CHUNK_BYTES {
-            return Err(Error::Malformed(format!(
-                "LZNT1: a chunk decompressed to {} bytes, more than the {CHUNK_BYTES} a chunk holds",
-                out.len() - before
-            )));
+        if out.len() < slot_end {
+            out.resize(slot_end, 0);
         }
+        chunks += 1;
     }
     Ok(out)
 }
 
-fn too_much(limit: usize) -> Error {
-    Error::Malformed(format!(
-        "LZNT1: the stream decompresses to more than the {limit} bytes its compression unit holds"
-    ))
-}
-
-/// One compressed chunk. `out` already holds everything before it, and the
-/// back-references of this chunk may only reach into this chunk's own bytes.
-fn decompress_chunk(chunk: &[u8], out: &mut Vec<u8>, limit: usize) -> Result<()> {
+/// One compressed chunk, into the slot that starts at `out.len()`.
+///
+/// The back-references of this chunk may only reach into this chunk's own bytes,
+/// and its output may not run past `slot_end`.
+fn decompress_chunk(chunk: &[u8], out: &mut Vec<u8>, slot_end: usize) -> Result<()> {
     let start = out.len();
     let mut at = 0usize;
-    while at < chunk.len() {
+    'chunk: while at < chunk.len() {
         let flags = chunk[at];
         at += 1;
         for bit in 0..8 {
+            // A slot holds one chunk's plaintext and nothing more: once it is
+            // full, whatever is left of this chunk is padding and is skipped,
+            // rather than read as more tokens.
+            if out.len() >= slot_end {
+                break 'chunk;
+            }
             if at >= chunk.len() {
                 break;
             }
             if flags >> bit & 1 == 0 {
-                if out.len() + 1 > limit {
-                    return Err(too_much(limit));
-                }
                 out.push(chunk[at]);
                 at += 1;
                 continue;
@@ -149,8 +180,11 @@ fn decompress_chunk(chunk: &[u8], out: &mut Vec<u8>, limit: usize) -> Result<()>
                      bytes the chunk has produced"
                 )));
             }
-            if out.len() + length > limit {
-                return Err(too_much(limit));
+            if out.len() + length > slot_end {
+                return Err(Error::Malformed(format!(
+                    "LZNT1: a back-reference of {length} bytes would run past the {CHUNK_BYTES} \
+                     bytes of the chunk's slot"
+                )));
             }
             // The copy may overlap itself: a run of one repeated byte is stored
             // as a reference to the byte just written, and each byte pushed
@@ -272,20 +306,27 @@ mod tests {
         digits.chunks(2).map(|p| (p[0] << 4) | p[1]).collect()
     }
 
+    /// The plaintext of a unit is its chunks' slots in order, so what comes back
+    /// is padded to the last slot the stream used: the caller trims to the data
+    /// size, which is where the file actually ends.
+    const SLOT: usize = 4096;
+
     #[test]
     fn a_stream_written_by_another_implementation_comes_back_byte_for_byte() {
         let plain = mixed_plaintext();
         assert_eq!(plain.len(), 12_344);
         let out = decompress(&from_hex(COMPRESSED_MIXED), 16 * 1024).expect("decodes");
-        assert_eq!(out.len(), plain.len());
-        assert_eq!(out, plain);
+        assert_eq!(out.len(), 4 * SLOT, "four chunks, four slots");
+        assert_eq!(&out[..plain.len()], &plain[..]);
+        assert!(out[plain.len()..].iter().all(|b| *b == 0));
     }
 
     #[test]
     fn a_chunk_the_writer_stored_rather_than_compressed_comes_back_too() {
         let plain = lcg(256, 12_345);
-        let out = decompress(&from_hex(COMPRESSED_STORED), 4096).expect("decodes");
-        assert_eq!(out, plain);
+        let out = decompress(&from_hex(COMPRESSED_STORED), SLOT).expect("decodes");
+        assert_eq!(out.len(), SLOT);
+        assert_eq!(&out[..plain.len()], &plain[..]);
     }
 
     #[test]
@@ -297,8 +338,12 @@ mod tests {
     fn bytes_that_are_not_an_lznt1_stream_are_refused() {
         // A chunk header without the signature bits is the shape of a stream
         // that carries the compressed flag but was never compressed.
-        let err = decompress(&[0x00, 0x00, 0xff, 0xff], 4096).expect_err("not LZNT1");
+        let err = decompress(&[0x2b, 0xa8, 0xff, 0xff], 4096).expect_err("not LZNT1");
         assert!(format!("{err}").contains("signature"), "{err}");
+        // And a stream whose first header is zero has no chunk in it at all,
+        // which is the same trap wearing the end-of-stream marker.
+        let err = decompress(&[0x00, 0x00, 0xff, 0xff], 4096).expect_err("no chunk");
+        assert!(format!("{err}").contains("zero chunk header"), "{err}");
     }
 
     #[test]
@@ -318,18 +363,21 @@ mod tests {
     }
 
     #[test]
-    fn a_stream_that_decompresses_past_its_unit_is_refused() {
-        // A stored chunk of 4 bytes into a limit of 2.
-        let err = decompress(&[0x03, 0x30, b'a', b'b', b'c', b'd'], 2).expect_err("over limit");
-        assert!(format!("{err}").contains("more than"), "{err}");
+    fn a_chunk_that_does_not_fit_its_slot_is_refused() {
+        // A stored chunk of 4 bytes into a unit that has 2 bytes left.
+        let err = decompress(&[0x03, 0x30, b'a', b'b', b'c', b'd'], 2).expect_err("over slot");
+        assert!(format!("{err}").contains("does not fit"), "{err}");
     }
 
     #[test]
-    fn a_stored_chunk_is_copied_and_its_length_comes_from_the_header() {
+    fn a_stored_chunk_fills_its_slot_and_the_header_says_how_much_is_data() {
         // The stored form is what a chunk that does not shrink is written as,
-        // and its length is in the low twelve bits like any other.
-        let out = decompress(&[0x03, 0x30, b'a', b'b', b'c', b'd'], 4096).expect("stored chunk");
-        assert_eq!(out, b"abcd");
+        // and its length is in the low twelve bits like any other. What it
+        // declares is the data; the rest of the slot is zeros.
+        let out = decompress(&[0x03, 0x30, b'a', b'b', b'c', b'd'], SLOT).expect("stored chunk");
+        assert_eq!(out.len(), SLOT);
+        assert_eq!(&out[..4], b"abcd");
+        assert!(out[4..].iter().all(|b| *b == 0));
     }
 
     #[test]
@@ -344,7 +392,64 @@ mod tests {
             .to_le_bytes()
             .to_vec();
         stream.append(&mut chunk);
-        let out = decompress(&stream, 4096).expect("a run of one byte");
-        assert_eq!(out, b"aaaa");
+        let out = decompress(&stream, SLOT).expect("a run of one byte");
+        assert_eq!(&out[..4], b"aaaa");
+        assert_eq!(out.len(), SLOT);
+    }
+
+    /// A chunk that stops short of its slot does not move the next chunk. A
+    /// decoder that appended the next chunk where the last one ended would put
+    /// every byte of the unit after it in the wrong place, and the file it
+    /// wrote would look recovered.
+    #[test]
+    fn a_short_chunk_leaves_the_next_one_at_its_own_slot() {
+        // Chunk 0: two literals, 'a' and 'b'.
+        let mut stream = (0xb000u16 | 2).to_le_bytes().to_vec();
+        stream.extend_from_slice(&[0x00, b'a', b'b']);
+        // Chunk 1: two literals, 'X' and 'Y'.
+        stream.extend_from_slice(&(0xb000u16 | 2).to_le_bytes());
+        stream.extend_from_slice(&[0x00, b'X', b'Y']);
+
+        let out = decompress(&stream, 2 * SLOT).expect("two short chunks");
+        assert_eq!(out.len(), 2 * SLOT);
+        assert_eq!(&out[..2], b"ab");
+        assert!(out[2..SLOT].iter().all(|b| *b == 0), "the slot is zeros");
+        assert_eq!(&out[SLOT..SLOT + 2], b"XY");
+        assert!(out[SLOT + 2..].iter().all(|b| *b == 0));
+    }
+
+    /// A zero header ends the stream, which is how the readers in the operating
+    /// systems treat it: the clusters after a stream are padding.
+    #[test]
+    fn a_zero_header_ends_the_stream() {
+        let mut stream = (0xb000u16 | 1).to_le_bytes().to_vec();
+        stream.extend_from_slice(&[0x00, b'a']);
+        stream.extend_from_slice(&[0x00, 0x00, 0xde, 0xad, 0xbe, 0xef]);
+
+        let out = decompress(&stream, SLOT).expect("a stream and its padding");
+        assert_eq!(out.len(), SLOT);
+        assert_eq!(out[0], b'a');
+        assert!(out[1..].iter().all(|b| *b == 0));
+    }
+
+    /// A chunk whose output fills its slot exactly stops there: what is left of
+    /// its bytes is padding, not another token.
+    #[test]
+    fn a_chunk_that_fills_its_slot_skips_what_is_left_of_it() {
+        // One literal 'a', then a back-reference of length 4095 at offset 1,
+        // which fills the 4096-byte slot with 'a'. Two junk bytes follow inside
+        // the same chunk; read as tokens they would run past the slot.
+        let mut chunk = vec![0x02u8, b'a', 0xfc, 0x0f, 0xaa, 0xbb];
+        let mut stream = (0xb000u16 | (chunk.len() as u16 - 1))
+            .to_le_bytes()
+            .to_vec();
+        stream.append(&mut chunk);
+
+        let out = decompress(&stream, SLOT).expect("the slot fills and the rest is skipped");
+        assert_eq!(out.len(), SLOT);
+        assert!(
+            out.iter().all(|b| *b == b'a'),
+            "a slot of one repeated byte"
+        );
     }
 }

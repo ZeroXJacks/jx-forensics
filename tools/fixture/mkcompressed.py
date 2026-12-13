@@ -15,10 +15,21 @@ with the Rust one. What it does not prove is that Windows writes the same shape,
 and `tests/fixtures/README.md` says so; the Windows CI test is the one that
 covers a stream Windows compressed itself.
 
-Layout: the file is `UNITS * 65536` bytes of plaintext (a compression unit of 16
-clusters of 4096 bytes), each unit compressed separately, its clusters written
-and the rest of the unit left sparse, which is how NTFS stores a compressed
-stream.
+Layout: each file is a run of compression units (16 clusters of 4096 bytes), each
+unit compressed separately, its clusters written and the rest of the unit left
+sparse, which is how NTFS stores a compressed stream.
+
+Two files, because the last unit can be written two ways and the decoder has to
+take both:
+
+* `compressed-report.txt` - the last unit holds only the bytes that are left, so
+  the stream decodes to exactly what the record's data size asks for;
+* `compressed-frame.txt` - the last unit is compressed as the whole frame it
+  occupies, its tail padded with zeros, so the stream decodes *past* the file's
+  size. That is what Windows does: it compresses the frame, not the file. The
+  first draft of the decoder required every unit to decode to exactly the bytes
+  the data size asked for, refused this shape, and so refused every file whose
+  size is not a whole number of frames; the Windows CI test caught it.
 
 Usage: mkcompressed.py IMAGE OUT_MANIFEST.json
 """
@@ -31,6 +42,7 @@ import lznt1
 
 from mkcoverage import (
     AT_DATA,
+    apply_fixup,
     nonresident_attr,
     parse_attrs,
     AT_FN,
@@ -51,7 +63,8 @@ from mkcoverage import (
 
 UNIT_CLUSTERS = 16  # 2^4, the compression unit Windows writes
 UNIT_BYTES = UNIT_CLUSTERS * CLUSTER
-NAME = "compressed-report.txt"
+REPORT = "compressed-report.txt"
+FRAME = "compressed-frame.txt"
 
 
 
@@ -77,6 +90,11 @@ def grow_mft(v, clusters):
             out.append(a["raw"])
     rec0_new = build_record(0, seq0, False, out)
     v.put_record(0, rec0_new)
+    # Record 0 is the MFT's own, so the runlist the rest of this script maps
+    # through has to be re-read from it: the new cluster may not be adjacent,
+    # and then the MFT is two extents and the linear offset is wrong.
+    v.mft = v.data_attr(rec0_new)
+    v.record_count = records_after
     off = v.mftmirr_lcn * CLUSTER
     v.img[off:off + REC] = rec0_new
     for i in range(clusters * CLUSTER):
@@ -117,34 +135,69 @@ def compressed_attr(runs, data_size, attr_id):
     return bytes(b)
 
 
-def main():
-    if len(sys.argv) != 3:
-        raise SystemExit(__doc__.strip())
-    path, manifest_path = sys.argv[1], sys.argv[2]
-    v = Volume(path)
-    print("volume: %d clusters, %d MFT records" % (v.clusters, v.record_count))
+def mft_offset(v, index):
+    """Where record @index of $MFT lives in the image, through the MFT's runs.
 
-    records = v.record_count
-    if not any(v.img[v.mft_lcn * CLUSTER + i * REC:v.mft_lcn * CLUSTER + i * REC + 4] != b"FILE"
-               for i in range(FIRST_USER_RECORD, records)):
-        records = grow_mft(v, 1)
+    `mft_lcn * CLUSTER + index * REC` is only right while the MFT is one extent.
+    This script grows the MFT, and the allocator is free to put the new cluster
+    somewhere else, so the offset has to come from the runlist. Getting this
+    wrong writes a record over another file's clusters, which is exactly what a
+    scan of the image then reports.
+    """
+    byte = index * REC
+    at = 0
+    for length, lcn in v.mft["runs"]:
+        span = length * CLUSTER
+        if byte < at + span:
+            if lcn is None:
+                raise SystemExit("$MFT record %d lands in a sparse run" % index)
+            return lcn * CLUSTER + (byte - at)
+        at += span
+    raise SystemExit("$MFT record %d is past the runs of $MFT" % index)
 
+
+def read_record(v, index):
+    off = mft_offset(v, index)
+    raw = bytearray(v.img[off:off + REC])
+    if raw[:4] != b"FILE":
+        return None
+    apply_fixup(raw)
+    return raw
+
+
+def write_record(v, index, raw):
+    off = mft_offset(v, index)
+    v.img[off:off + REC] = raw
+
+
+def free_slots(v, records):
+    """Record slots that are unused or deleted, the way mkcoverage.py finds them."""
     slots = []
     for i in range(FIRST_USER_RECORD, records):
-        raw = v.img[v.mft_lcn * CLUSTER + i * REC:v.mft_lcn * CLUSTER + (i + 1) * REC]
-        if raw[:4] != b"FILE" or u16(raw, 0x16) & 1 == 0:
+        raw = read_record(v, i)
+        if raw is None or u16(raw, 0x16) & 1 == 0:
             slots.append(i)
-    if not slots:
-        raise SystemExit("no free record slot")
+    return slots
 
-    body = plaintext()
+
+def write_stream(v, body, whole_last_frame):
+    """Write @body's compression units into free clusters and return its runlist.
+
+    With @whole_last_frame the last unit is compressed as the whole frame it
+    occupies, its tail padded with zeros, which is what Windows writes: the
+    stream then decodes past the bytes that belong to the file, and the record's
+    data size says where the file ends inside it.
+    """
     runs = []
     units = 0
     at = 0
     while at < len(body):
         chunk = body[at:at + UNIT_BYTES]
-        packed = lznt1.compress(chunk)
-        if lznt1.decompress(packed) != chunk:
+        frame = chunk
+        if whole_last_frame and len(chunk) < UNIT_BYTES:
+            frame = chunk + bytes(UNIT_BYTES - len(chunk))
+        packed = lznt1.compress(frame)
+        if lznt1.decompress(packed) != frame:
             raise SystemExit("the writer's own round trip failed at unit %d" % units)
         need = max(1, -(-len(packed) // CLUSTER))
         if need >= UNIT_CLUSTERS:
@@ -153,29 +206,50 @@ def main():
         v.img[lcn * CLUSTER:(lcn + need) * CLUSTER] = packed + bytes(need * CLUSTER - len(packed))
         runs.append((need, lcn))
         runs.append((UNIT_CLUSTERS - need, None))
-        print("unit %d: %6d bytes -> %5d bytes in %d cluster(s) at %d"
-              % (units, len(chunk), len(packed), need, lcn))
+        print("unit %d: %6d bytes of plaintext -> %5d bytes in %d cluster(s) at %d"
+              % (units, len(frame), len(packed), need, lcn))
         at += UNIT_BYTES
         units += 1
+    return runs, units
 
-    index = slots[0]
-    seq = 3
-    t = 132000000000000000
-    root_seq = u16(v.raw_record(5), 0x10)
-    attrs = [
-        resident_attr(AT_SI, si_value(t), 0),
-        resident_attr(AT_FN, fn_value(5, root_seq, NAME, len(body), t), 1),
-        compressed_attr(runs, len(body), 2),
-    ]
-    v.put_record(index, build_record(index, seq, False, attrs))
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__.strip())
+    path, manifest_path = sys.argv[1], sys.argv[2]
+    v = Volume(path)
+    print("volume: %d clusters, %d MFT records" % (v.clusters, v.record_count))
+
+    wanted = [(REPORT, False), (FRAME, True)]
+    records = v.record_count
+    while len(free_slots(v, records)) < len(wanted):
+        records = grow_mft(v, 1)
+    slots = free_slots(v, records)
+    if len(slots) < len(wanted):
+        raise SystemExit("no free record slot")
+
+    body = plaintext()
+    manifest = {}
+    for (name, whole_last_frame), index in zip(wanted, slots):
+        print("%s: %d bytes of plaintext" % (name, len(body)))
+        runs, units = write_stream(v, body, whole_last_frame)
+        seq = 3
+        t = 132000000000000000
+        root_seq = u16(read_record(v, 5), 0x10)
+        attrs = [
+            resident_attr(AT_SI, si_value(t), 0),
+            resident_attr(AT_FN, fn_value(5, root_seq, name, len(body), t), 1),
+            compressed_attr(runs, len(body), 2),
+        ]
+        write_record(v, index, build_record(index, seq, False, attrs))
+        digest = hashlib.sha256(body).hexdigest()
+        print("record %d: %s, %d bytes in %d compression unit(s)"
+              % (index, name, len(body), units))
+        print("%s %6d %s" % (digest, len(body), name))
+        manifest[name] = {"size": len(body), "sha256": digest}
     v.save()
 
-    digest = hashlib.sha256(body).hexdigest()
-    print("record %d: %s, %d bytes in %d compression unit(s)"
-          % (index, NAME, len(body), units))
-    print("%s %6d %s" % (digest, len(body), NAME))
-    json.dump({NAME: {"size": len(body), "sha256": digest}},
-              open(manifest_path, "w"), indent=1, sort_keys=True)
+    json.dump(manifest, open(manifest_path, "w"), indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":
