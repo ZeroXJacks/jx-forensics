@@ -304,18 +304,13 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                             .to_string(),
                     );
                 } else {
-                    let outcome = extract(&mut reader, &rec, bitmap.as_ref())?;
-                    if let Some(note) = outcome.note {
+                    let out = output_path(dir, &path_str, &fn0.name, index);
+                    let (digest, note) = extract_to_file(&mut reader, &rec, bitmap.as_ref(), &out)?;
+                    if let Some(note) = note {
                         notes.coded_with(note.code, note.text, &note.params);
                     }
-                    if let Some(bytes) = outcome.bytes {
-                        let digest = hex::encode(Sha256::digest(&bytes));
-                        sha256 = Some(digest.clone());
-                        let out = output_path(dir, &path_str, &fn0.name, index);
-                        if let Some(parent) = out.parent() {
-                            std::fs::create_dir_all(parent)?;
-                        }
-                        std::fs::write(&out, &bytes)?;
+                    if let Some(digest) = digest {
+                        sha256 = Some(digest);
                         extracted = Some(out.display().to_string());
                     }
 
@@ -655,16 +650,11 @@ fn confidence(
     score.min(1.0)
 }
 
-/// What an extraction actually produced.
+/// How much of a file extraction holds in memory at once.
 ///
-/// The bytes are `None` when nothing could honestly be written. A cluster that
-/// now belongs to another file is never read into the output: writing those
-/// bytes would hand the user another file's content under the deleted file's
-/// name, which is the one failure this tool exists to prevent.
-struct ExtractOutcome {
-    bytes: Option<Vec<u8>>,
-    note: Option<ExtractNote>,
-}
+/// This is a cap on memory, not on what can be recovered: a file larger than
+/// this is read, hashed and written in chunks, and the record says so.
+const EXTRACT_CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 
 /// What extraction has to say about itself, with the code the UI localizes.
 struct ExtractNote {
@@ -673,29 +663,40 @@ struct ExtractNote {
     params: Vec<(&'static str, String)>,
 }
 
-fn extract(
+/// Read a record's stream, hash it and write it, in bounded chunks.
+///
+/// The whole file is never held in memory. A cluster that now belongs to
+/// another file is skipped rather than read: writing those bytes would hand the
+/// user another file's content under the deleted file's name, which is the one
+/// failure this tool exists to prevent.
+///
+/// Returns the SHA-256 of what was written, and what has to be said about it.
+/// Nothing is written, and no hash is returned, when every cluster was taken.
+fn extract_to_file(
     reader: &mut MftReader<'_>,
     rec: &MftRecord,
     bitmap: Option<&ClusterBitmap>,
-) -> Result<ExtractOutcome> {
+    path: &Path,
+) -> Result<(Option<String>, Option<ExtractNote>)> {
     let a = match rec.data() {
         Some(a) => a.clone(),
         None => {
-            return Ok(ExtractOutcome {
-                bytes: None,
-                note: Some(ExtractNote {
+            return Ok((
+                None,
+                Some(ExtractNote {
                     code: "ntfs.extract_no_data",
                     text: "no $DATA attribute left: nothing extracted".to_string(),
                     params: Vec::new(),
                 }),
-            })
+            ))
         }
     };
+
+    // A resident stream lives inside the record, so it is already bounded.
     if !a.non_resident {
-        return Ok(ExtractOutcome {
-            bytes: Some(a.value.clone()),
-            note: None,
-        });
+        ensure_parent(path)?;
+        std::fs::write(path, &a.value)?;
+        return Ok((Some(hex::encode(Sha256::digest(&a.value))), None));
     }
 
     let n = if a.init_size > 0 {
@@ -704,26 +705,33 @@ fn extract(
         a.data_size
     };
     if n == 0 {
-        return Ok(ExtractOutcome {
-            bytes: Some(Vec::new()),
-            note: None,
-        });
+        ensure_parent(path)?;
+        std::fs::write(path, b"")?;
+        return Ok((Some(hex::encode(Sha256::digest([]))), None));
     }
 
     let cluster_bytes = reader.boot.cluster_size as u64;
-    let mut out: Vec<u8> = Vec::new();
+    let mut hasher = Sha256::new();
+    let mut file: Option<std::fs::File> = None;
+    let mut written = 0u64;
     let mut kept = 0u64;
     let mut taken = 0u64;
 
     for run in &a.runs {
         match run.lcn {
             None => {
-                // a sparse run is a hole: zeros, exactly as the stream defines it
-                out.extend(std::iter::repeat(0u8).take((run.clusters * cluster_bytes) as usize));
+                // A sparse run is a hole: zeros, exactly as the stream defines it.
+                let mut left = run.clusters * cluster_bytes;
+                let zeros = vec![0u8; EXTRACT_CHUNK_BYTES.min(left.max(1)) as usize];
+                while left > 0 && written < n {
+                    let want = left.min(zeros.len() as u64).min(n - written);
+                    let buf = zeros[..want as usize].to_vec();
+                    write_chunk(path, &mut file, &buf, &mut hasher, &mut written)?;
+                    left -= want;
+                }
             }
             Some(lcn) => {
-                // Walk the run and keep only the clusters that are still free, so
-                // a reused cluster is skipped instead of being read out.
+                // Walk the run and keep only the clusters that are still free.
                 let mut c = lcn;
                 let end = lcn + run.clusters as i64;
                 while c < end {
@@ -731,35 +739,36 @@ fn extract(
                         Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
                         None => true,
                     };
-                    if free {
-                        let start = c;
-                        while c < end {
-                            let still_free = match bitmap {
-                                Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
-                                None => true,
-                            };
-                            if !still_free {
-                                break;
-                            }
-                            c += 1;
-                        }
-                        let clusters = (c - start) as u64;
-                        let offset = start as u64 * cluster_bytes;
-                        let want = (clusters * cluster_bytes) as usize;
-                        let bytes = reader.image().read_at(offset, want)?;
-                        out.extend_from_slice(&bytes);
-                        kept += clusters;
-                    } else {
+                    if !free {
                         taken += 1;
                         c += 1;
+                        continue;
+                    }
+                    let start = c;
+                    while c < end {
+                        let still_free = match bitmap {
+                            Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
+                            None => true,
+                        };
+                        if !still_free {
+                            break;
+                        }
+                        c += 1;
+                    }
+                    let clusters = (c - start) as u64;
+                    kept += clusters;
+                    let mut offset = start as u64 * cluster_bytes;
+                    let mut left = clusters * cluster_bytes;
+                    while left > 0 && written < n {
+                        let want = left.min(EXTRACT_CHUNK_BYTES).min(n - written);
+                        let buf = reader.image().read_at(offset, want as usize)?;
+                        write_chunk(path, &mut file, &buf, &mut hasher, &mut written)?;
+                        offset += want;
+                        left -= want;
                     }
                 }
             }
         }
-    }
-
-    if out.len() as u64 > n {
-        out.truncate(n as usize);
     }
 
     let note = if taken > 0 {
@@ -775,32 +784,35 @@ fn extract(
                 ("kept", kept.to_string()),
             ],
         })
-    } else if (out.len() as u64) < n {
+    } else if written < n {
         Some(ExtractNote {
             code: "ntfs.extract_short_read",
-            text: format!("short read: {} of {} bytes", out.len(), n),
-            params: vec![("got", out.len().to_string()), ("want", n.to_string())],
+            text: format!("short read: {} of {} bytes", written, n),
+            params: vec![("got", written.to_string()), ("want", n.to_string())],
+        })
+    } else if n > EXTRACT_CHUNK_BYTES {
+        Some(ExtractNote {
+            code: "ntfs.extract_chunked",
+            text: format!(
+                "{n} bytes is larger than the {EXTRACT_CHUNK_BYTES} byte working buffer, so the file was read, hashed and written in chunks; the bytes are the file's, unchanged"
+            ),
+            params: vec![
+                ("size", n.to_string()),
+                ("chunk", EXTRACT_CHUNK_BYTES.to_string()),
+            ],
         })
     } else {
         None
     };
 
-    Ok(ExtractOutcome {
-        bytes: if kept == 0 && taken > 0 {
-            None
-        } else {
-            Some(out)
-        },
-        note,
-    })
+    if kept == 0 && taken > 0 {
+        // Every cluster was taken: no file, no hash, and the note says why.
+        return Ok((None, note));
+    }
+
+    Ok((Some(hex::encode(hasher.finalize())), note))
 }
 
-/// Where a recovered file is written: under the folder path it came from, so a
-/// recovered tree keeps its shape instead of arriving as a flat list.
-///
-/// A path the table could not resolve (`<?67>\notes.txt`) is written under
-/// `_unresolved` with the record number, so a broken chain is visible in the
-/// output rather than silently flattened.
 fn output_path(dir: &Path, path: &str, name: &str, index: u32) -> PathBuf {
     let mut out = dir.to_path_buf();
     let mut parts: Vec<String> = path
@@ -825,6 +837,40 @@ fn output_path(dir: &Path, path: &str, name: &str, index: u32) -> PathBuf {
         out.push(part);
     }
     out
+}
+
+/// Create the directory a record's file will be written into.
+fn ensure_parent(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    Ok(())
+}
+
+/// Append one chunk to the output, hashing exactly the bytes written.
+fn write_chunk(
+    path: &Path,
+    file: &mut Option<std::fs::File>,
+    buf: &[u8],
+    hasher: &mut Sha256,
+    written: &mut u64,
+) -> Result<()> {
+    use std::io::Write;
+    if buf.is_empty() {
+        return Ok(());
+    }
+    if file.is_none() {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        *file = Some(std::fs::File::create(path)?);
+    }
+    if let Some(f) = file.as_mut() {
+        f.write_all(buf)?;
+    }
+    hasher.update(buf);
+    *written += buf.len() as u64;
+    Ok(())
 }
 
 /// Extract one attribute's bytes, with the same cluster rules as the file's own

@@ -14,6 +14,7 @@ so.
 | `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
 | `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
 | `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
+| `jx-forensics-chunk.img.gz` | yes, `crates/core/tests/chunk_extract.rs` |
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
@@ -317,3 +318,21 @@ and, for a split set, `next` with the segment numbering. The reader walks the
 section chain and only looks at the sections it needs, so it should survive those
 - but "should" is not a test, and none of them is in this image. The evidence
 that would settle it is an E01 produced by one of those tools.
+
+# The large-file fixture
+
+`jx-forensics-chunk.img.gz` is a 64 MB NTFS volume with one 12,000,000 byte file
+written to it and then deleted. Its SHA-256 before deletion was
+`89a6480caea26e4a4deda0dce2145940dc676739a5c9ed6a66c63aadfd6e3b5d`.
+
+It exists because extraction used to read a whole file into memory before
+hashing and writing it, which peaked at about twice the file size: a 400 MB
+deleted file cost 822 MB of memory. Extraction now reads, hashes and writes in
+8 MB chunks, and this file is well over that buffer, so the chunked path is
+covered by a test rather than only by a measurement. The record for it carries
+the `ntfs.extract_chunked` note, so a user can see that a large file was written
+in pieces.
+
+The file is made of a repeating pattern, which is why a 12 MB file compresses to
+232 KB here. It is still the exact bytes that were written, and the test hashes
+what came back.

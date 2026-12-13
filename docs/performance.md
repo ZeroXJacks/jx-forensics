@@ -22,6 +22,23 @@ file written and deleted on the same kind of volume.
 | 4 GB | 80,000 | 40,000 | 0.476 s | 187 MB | 2.021 s | 197 MB |
 | 4 GB | 1 | 1 (400 MB file) | - | - | 0.586 s | 822 MB |
 
+## After the chunked extraction change
+
+Same fixtures, same machine, same release profile, after extraction stopped
+holding a whole file in memory (`extract_to_file` reads, hashes and writes in
+8 MB chunks):
+
+| Image | Deleted records | Scan wall | Scan peak RSS | Scan + extract wall | Extract peak RSS |
+|---|---|---|---|---|---|
+| 4 GB | 20,000 | 0.226 s (was 0.255 s) | 116 MB (was 116 MB) | 0.838 s (was 0.688 s) | 121 MB (was 121 MB) |
+| 4 GB | 40,000 | 0.535 s (was 0.476 s) | 187 MB (was 187 MB) | 1.953 s (was 2.021 s) | 197 MB (was 197 MB) |
+| 4 GB, one 400 MB file | 1 | - | - | 0.524 s (was 0.586 s) | **53 MB** (was 822 MB) |
+
+The 400 MB file's SHA-256 after extraction is still the source's
+(`674916e8...`), and its record now carries the `ntfs.extract_chunked` note.
+The row-to-row scan memory is unchanged because the scan still collects every
+record before writing: that is the next change, not this one.
+
 The 20,000-record extraction wrote 20,000 files (157 MB) and the 40,000-record
 one wrote 40,000 files (314 MB). The 400 MB file was written back byte-exact:
 its SHA-256 in the JSONL equals the source's
