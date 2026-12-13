@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,6 +70,15 @@ public sealed class LicenceViewModel : ObservableObject
     public bool WeakCode => _facts > 0 && _facts < 2;
 
     /// <summary>This build carries a licence verifier, so a file can be imported.</summary>
+    /// <summary>What the licence covers, from the engine's report.</summary>
+    public IReadOnlyList<string> Features => _info.Features ?? Array.Empty<string>();
+
+    /// <summary>
+    /// Called after the licence is read or imported, so the rest of the window
+    /// can follow it: the source screen's paid rows depend on these features.
+    /// </summary>
+    public Action? Changed { get; set; }
+
     public bool FreeBuild => !_info.Verifier && !_info.IsUnknown;
 
     /// <summary>
@@ -224,6 +234,8 @@ public sealed class LicenceViewModel : ObservableObject
         Raise(nameof(FreeBuild));
         Raise(nameof(NeedsLicenceHeading));
         Raise(nameof(ShowLicenceSteps));
+        Raise(nameof(Features));
+        Changed?.Invoke();
         Raise(nameof(CanImport));
         Raise(nameof(ShowStateA));
         Raise(nameof(HasLicence));

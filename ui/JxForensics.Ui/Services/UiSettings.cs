@@ -1,8 +1,24 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace JxForensics.Ui.Services;
+
+/// <summary>
+/// The settings file's shape, serialised by generated code rather than by
+/// reflection.
+///
+/// The shipping build is published trimmed, and a trimmed application turns
+/// reflection-based System.Text.Json off: the first launch of a trimmed build
+/// died in <see cref="UiSettings.Load"/> before the window appeared. A source
+/// generated context keeps the file format and removes the reflection, which is
+/// also what the trimmer was warning about.
+/// </summary>
+[JsonSerializable(typeof(UiSettings))]
+internal sealed partial class UiSettingsJsonContext : JsonSerializerContext
+{
+}
 
 /// <summary>
 /// What the app remembers between runs: one small JSON file in the platform's
@@ -28,7 +44,8 @@ public sealed class UiSettings
             var file = FilePath;
             if (File.Exists(file))
             {
-                var read = JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(file));
+                var read = JsonSerializer.Deserialize(
+                    File.ReadAllText(file), UiSettingsJsonContext.Default.UiSettings);
                 if (read is not null)
                 {
                     return read;
@@ -56,7 +73,8 @@ public sealed class UiSettings
         try
         {
             Directory.CreateDirectory(Folder);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+            File.WriteAllText(
+                FilePath, JsonSerializer.Serialize(this, UiSettingsJsonContext.Default.UiSettings));
         }
         catch (IOException)
         {

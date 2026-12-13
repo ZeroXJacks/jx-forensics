@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -297,6 +298,16 @@ public sealed class SourceViewModel : ObservableObject
         Raise(nameof(HasSummary));
     }
 
+    /// <summary>
+    /// The features the engine's licence covers, from the engine's own report.
+    /// The paid rows used to say "not in this build" in every edition, which is
+    /// false in the paid one: it says the capability does not exist while the
+    /// user is holding a licence for it.
+    /// </summary>
+    public IReadOnlyList<string> LicenceFeatures { get; set; } = Array.Empty<string>();
+
+    private bool Licensed(string feature) => LicenceFeatures.Any(f => f == feature);
+
     public void BuildMethods()
     {
         Methods.Clear();
@@ -324,23 +335,31 @@ public sealed class SourceViewModel : ObservableObject
                 StatusText = _loc.SrcMUnavailable,
             });
         }
-        foreach (var (name, symbol, description) in new[]
+        foreach (var (name, symbol, description, feature) in new[]
                  {
-                     (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD),
-                     (_loc.MVss, "Volume Shadow Copy", _loc.SrcMVssD),
-                     (_loc.MCarve, "Carving", _loc.SrcMCarveD),
+                     (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
+                     // VSS is named in licences but not implemented, so it is
+                     // not available whatever the licence says.
+                     (_loc.MVss, "Volume Shadow Copy", _loc.SrcMVssD, ""),
+                     (_loc.MCarve, "Carving", _loc.SrcMCarveD, CarveFeature),
                  })
         {
+            var available = feature.Length > 0 && Licensed(feature);
             Methods.Add(new MethodRowViewModel
             {
                 Name = name,
                 Symbol = symbol,
                 Description = description,
-                IsAvailable = false,
-                StatusText = _loc.SrcMUnavailable,
+                IsAvailable = available,
+                StatusText = available ? _loc.SrcMReady : _loc.SrcMUnavailable,
             });
         }
     }
+
+    /// <summary>The two features this component implements, as the engine names them.</summary>
+    public const string JournalFeature = "scan.usnjrnl";
+
+    public const string CarveFeature = "scan.carve";
 
     private void RaiseVolume()
     {

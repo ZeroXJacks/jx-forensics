@@ -59,6 +59,15 @@ public sealed class MainWindowViewModel : ObservableObject
                 Extract.RunCommand.Execute(null);
             }
         };
+        // The source screen's paid rows are the licence's business, so the
+        // licence tells it when it changes and the app reads it once at start
+        // rather than only when someone opens the Licence screen.
+        Licence.Changed = () =>
+        {
+            Source.LicenceFeatures = Licence.Features;
+            Source.BuildMethods();
+        };
+        _ = Licence.LoadAsync();
         Source.PickImageAsync = () => PickImageAsync?.Invoke() ?? Task.FromResult<string?>(null);
         Extract.PickDestinationAsync = () => PickOutputAsync?.Invoke() ?? Task.FromResult<string?>(null);
         GoSourceCommand = new RelayCommand(() => Step = Step.Source);
