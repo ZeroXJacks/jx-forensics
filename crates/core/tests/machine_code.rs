@@ -116,43 +116,79 @@ fn a_damaged_code_is_refused_rather_than_guessed_at() {
 }
 
 #[test]
-fn the_threshold_comes_from_the_stored_binding() {
+fn the_threshold_counts_facts_from_the_stored_binding() {
+    // 2.1.0 groups the four components into three facts: the OS id, the DMI
+    // pair as one hardware fact, and the system volume id. A licence is
+    // licensed when the facts that match reach min(2, facts it names).
     let stored = parse_code(ALL_FOUR).expect("stored binding");
-    assert_eq!(stored.threshold(), 2, "two of four must match");
+    assert_eq!(stored.facts_present(), 3);
+    assert_eq!(stored.threshold(), 2, "two facts of three must match");
 
-    // Clean reinstall: the machine id changes, three of four still match.
-    let reinstalled = code_from_raw([
+    let licensed = |pairs: Vec<(&str, &str)>| {
+        let current = parse_code(&code_from_raw(pairs).expect("a code")).expect("parses");
+        stored.matched(&current) >= stored.threshold()
+    };
+
+    // Nothing changed: every fact still matches.
+    assert!(licensed(vec![
+        ("os_machine_id", OS_MACHINE_ID),
+        ("dmi_product_uuid", DMI_PRODUCT_UUID),
+        ("dmi_board_serial", DMI_BOARD_SERIAL),
+        ("system_volume_id", SYSTEM_VOLUME_ID),
+    ]));
+
+    // Clean reinstall that keeps the volume: the OS id changes, the firmware
+    // and the volume still match, so two of three facts hold.
+    assert!(licensed(vec![
         ("os_machine_id", "ffffffffffffffffffffffffffffffff"),
         ("dmi_product_uuid", DMI_PRODUCT_UUID),
         ("dmi_board_serial", DMI_BOARD_SERIAL),
         ("system_volume_id", SYSTEM_VOLUME_ID),
-    ])
-    .expect("reinstalled");
-    let reinstalled = parse_code(&reinstalled).expect("parses");
-    assert_eq!(stored.matched(&reinstalled), 3);
-    assert!(stored.matched(&reinstalled) >= stored.threshold());
+    ]));
 
-    // System volume reformatted as well: two of four, still licensed.
-    let reformatted = code_from_raw([
+    // A new mainboard: the firmware fact is gone, the OS and the volume hold.
+    assert!(licensed(vec![
+        ("os_machine_id", OS_MACHINE_ID),
+        ("dmi_product_uuid", "BBBBBBBB-1111-2222-3333-444444444444"),
+        ("dmi_board_serial", "ZZZZ9999"),
+        ("system_volume_id", SYSTEM_VOLUME_ID),
+    ]));
+
+    // A full wipe and reinstall loses the OS id and the volume id, so only the
+    // firmware fact survives: refused. This is the cost the buyer copy states.
+    assert!(!licensed(vec![
         ("os_machine_id", "ffffffffffffffffffffffffffffffff"),
         ("dmi_product_uuid", DMI_PRODUCT_UUID),
         ("dmi_board_serial", DMI_BOARD_SERIAL),
-        ("system_volume_id", "0000000-0000-0000-0000-00000000000f"),
-    ])
-    .expect("reformatted");
-    let reformatted = parse_code(&reformatted).expect("parses");
-    assert_eq!(stored.matched(&reformatted), 2);
-    assert!(stored.matched(&reformatted) >= stored.threshold());
+        ("system_volume_id", "00000000-0000-0000-0000-00000000000f"),
+    ]));
+
+    // A batch sibling: the firmware pair is identical, which is exactly why the
+    // pair counts as one fact. One fact is not enough.
+    let sibling = parse_code(
+        &code_from_raw([
+            ("os_machine_id", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ("dmi_product_uuid", DMI_PRODUCT_UUID),
+            ("dmi_board_serial", DMI_BOARD_SERIAL),
+            ("system_volume_id", "99999999-8888-7777-6666-555555555555"),
+        ])
+        .expect("sibling code"),
+    )
+    .expect("parses");
+    assert_eq!(stored.matched(&sibling), 1, "the firmware fact alone");
+    assert!(stored.matched(&sibling) < stored.threshold());
 
     // Another computer entirely: nothing matches.
-    let other = code_from_raw([
-        ("os_machine_id", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
-        ("dmi_product_uuid", "BBBBBBBB-1111-2222-3333-444444444444"),
-        ("dmi_board_serial", "ZZZZ9999"),
-        ("system_volume_id", "99999999-8888-7777-6666-555555555555"),
-    ])
-    .expect("other");
-    let other = parse_code(&other).expect("parses");
+    let other = parse_code(
+        &code_from_raw([
+            ("os_machine_id", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ("dmi_product_uuid", "BBBBBBBB-1111-2222-3333-444444444444"),
+            ("dmi_board_serial", "ZZZZ9999"),
+            ("system_volume_id", "99999999-8888-7777-6666-555555555555"),
+        ])
+        .expect("other code"),
+    )
+    .expect("parses");
     assert_eq!(stored.matched(&other), 0);
     assert!(stored.matched(&other) < stored.threshold());
 }

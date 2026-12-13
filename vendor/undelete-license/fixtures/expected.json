@@ -178,7 +178,43 @@
       ],
       "file": "os_reinstalled.license",
       "machine": "reinstall",
-      "note": "OS reinstalled: os_machine_id changed, both firmware values match (2 of 3)",
+      "note": "OS reinstalled, volume kept: OS id changed, firmware and volume match (2 of 3 facts)",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "mainboard_replaced.license",
+      "machine": "mainboard",
+      "note": "mainboard replaced: firmware fact changed, OS id and volume match (2 of 3 facts)",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "ok",
+      "features": [
+        "scan.carve",
+        "scan.usnjrnl"
+      ],
+      "file": "volume_reformatted.license",
+      "machine": "volume",
+      "note": "system volume reformatted: volume fact changed, OS id and firmware match (2 of 3 facts)",
+      "now": 1797120000
+    },
+    {
+      "app_major": 1,
+      "edition": "personal",
+      "expect": "E_MACHINE",
+      "features": null,
+      "file": "batch_copy.license",
+      "machine": "batch",
+      "note": "copied to a batch sibling with identical firmware: one fact matches, refused",
       "now": 1797120000
     },
     {
@@ -229,21 +265,43 @@
     }
   ],
   "machines": {
+    "batch": {
+      "code": "UPRO1-01040013-A0473187-05BBC701-E806271E-E23163EA-024AAAD0-3521371C-DA03CE56-C68C0105-2EC5",
+      "components": {
+        "dmi_board_serial": "4aaad03521371cda",
+        "dmi_product_uuid": "e806271ee23163ea",
+        "os_machine_id": "13a047318705bbc7",
+        "system_volume_id": "ce56c68c01052ec5"
+      },
+      "threshold": 2
+    },
+    "mainboard": {
+      "code": "UPRO1-01040098-692EBC06-D5B16D01-3B0EA67B-41B4F594-0205F711-F2A35203-D50309DE-D9F6610D-FFE3",
+      "components": {
+        "dmi_board_serial": "05f711f2a35203d5",
+        "dmi_product_uuid": "3b0ea67b41b4f594",
+        "os_machine_id": "98692ebc06d5b16d",
+        "system_volume_id": "09ded9f6610dffe3"
+      },
+      "threshold": 2
+    },
     "other": {
-      "code": "UPRO1-01030085-144968D9-89523701-D5C144AE-0059B467-02513F8A-66B6C1C0-8A",
+      "code": "UPRO1-01040085-144968D9-89523701-D5C144AE-0059B467-02513F8A-66B6C1C0-8A0385A2-16694BF8-62CA",
       "components": {
         "dmi_board_serial": "513f8a66b6c1c08a",
         "dmi_product_uuid": "d5c144ae0059b467",
-        "os_machine_id": "85144968d9895237"
+        "os_machine_id": "85144968d9895237",
+        "system_volume_id": "85a216694bf862ca"
       },
       "threshold": 2
     },
     "reinstall": {
-      "code": "UPRO1-01030024-80AF5DE7-AE8EAD01-E806271E-E23163EA-024AAAD0-3521371C-DA",
+      "code": "UPRO1-01040024-80AF5DE7-AE8EAD01-E806271E-E23163EA-024AAAD0-3521371C-DA0309DE-D9F6610D-FFE3",
       "components": {
         "dmi_board_serial": "4aaad03521371cda",
         "dmi_product_uuid": "e806271ee23163ea",
-        "os_machine_id": "2480af5de7ae8ead"
+        "os_machine_id": "2480af5de7ae8ead",
+        "system_volume_id": "09ded9f6610dffe3"
       },
       "threshold": 2
     },
@@ -255,11 +313,22 @@
       "threshold": 1
     },
     "this": {
-      "code": "UPRO1-01030098-692EBC06-D5B16D01-E806271E-E23163EA-024AAAD0-3521371C-DA",
+      "code": "UPRO1-01040098-692EBC06-D5B16D01-E806271E-E23163EA-024AAAD0-3521371C-DA0309DE-D9F6610D-FFE3",
       "components": {
         "dmi_board_serial": "4aaad03521371cda",
         "dmi_product_uuid": "e806271ee23163ea",
-        "os_machine_id": "98692ebc06d5b16d"
+        "os_machine_id": "98692ebc06d5b16d",
+        "system_volume_id": "09ded9f6610dffe3"
+      },
+      "threshold": 2
+    },
+    "volume": {
+      "code": "UPRO1-01040098-692EBC06-D5B16D01-E806271E-E23163EA-024AAAD0-3521371C-DA0309A0-08748169-B757",
+      "components": {
+        "dmi_board_serial": "4aaad03521371cda",
+        "dmi_product_uuid": "e806271ee23163ea",
+        "os_machine_id": "98692ebc06d5b16d",
+        "system_volume_id": "09a008748169b757"
       },
       "threshold": 2
     }

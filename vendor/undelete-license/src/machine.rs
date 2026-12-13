@@ -41,6 +41,17 @@ pub const COMPONENTS: [&str; 4] = [
     "dmi_board_serial",
     "system_volume_id",
 ];
+/// Components grouped into independent hardware facts. A fact matches only when
+/// every component of it that the licence names is present and equal now. The
+/// firmware pair is one fact on purpose: two machines from the same batch really
+/// do ship identical SMBIOS values, and counting them separately would let such
+/// a copy match two components on its own.
+pub const FACTS: [&[&str]; 3] = [
+    &["os_machine_id"],
+    &["dmi_product_uuid", "dmi_board_serial"],
+    &["system_volume_id"],
+];
+
 /// Bytes of SHA-256 kept per component.
 pub const HASH_BYTES: usize = 8;
 /// How many components must match, when that many exist.
@@ -145,9 +156,17 @@ impl Components {
         self.hashes.keys().map(String::as_str)
     }
 
-    /// How many components must match for this set: two, or all if fewer exist.
+    /// The facts this set actually names, in FACTS order.
+    pub fn facts_present(&self) -> usize {
+        FACTS
+            .iter()
+            .filter(|fact| fact.iter().any(|name| self.hashes.contains_key(*name)))
+            .count()
+    }
+
+    /// How many facts must match for this set: two, or all if fewer exist.
     pub fn threshold(&self) -> usize {
-        DEFAULT_THRESHOLD.min(self.hashes.len()).max(1)
+        DEFAULT_THRESHOLD.min(self.facts_present()).max(1)
     }
 
     /// The short pasteable code for these components.
@@ -245,12 +264,24 @@ impl Components {
         Ok(Components { hashes })
     }
 
-    /// How many of `other`'s components this machine has too.
+    /// How many of `other`'s hardware facts this machine satisfies.
+    ///
+    /// A fact counts only when every component of it that `other` names is
+    /// present here and equal. The firmware pair is one fact, so two machines
+    /// with identical SMBIOS values cannot satisfy two facts between them.
     pub fn matched(&self, other: &Components) -> usize {
-        other
-            .hashes
+        FACTS
             .iter()
-            .filter(|(name, digest)| self.hashes.get(*name) == Some(*digest))
+            .filter(|fact| {
+                let named: Vec<&&str> = fact
+                    .iter()
+                    .filter(|name| other.hashes.contains_key(**name))
+                    .collect();
+                !named.is_empty()
+                    && named
+                        .iter()
+                        .all(|name| self.hashes.get(**name) == other.hashes.get(**name))
+            })
             .count()
     }
 }
@@ -421,10 +452,11 @@ fn run_capture(command: &mut Command) -> String {
 mod tests {
     use super::*;
 
-    const THIS: [(&str, &str); 3] = [
+    const THIS: [(&str, &str); 4] = [
         ("os_machine_id", "8f3c1e2a9b7d4c5e8f1a2b3c4d5e6f70"),
         ("dmi_product_uuid", "4C4C4544-0037-3010-8051-B4C04F4E4E31"),
         ("dmi_board_serial", "PF2AB1C2"),
+        ("system_volume_id", "a4f1c2d3-5b6e-4f70-8192-a3b4c5d6e7f8"),
     ];
 
     #[test]
@@ -445,7 +477,7 @@ mod tests {
         let components = Components::from_raw(THIS);
         assert_eq!(
             components.code().unwrap(),
-            "UPRO1-01030098-692EBC06-D5B16D01-E806271E-E23163EA-024AAAD0-3521371C-DA"
+            "UPRO1-01040098-692EBC06-D5B16D01-E806271E-E23163EA-024AAAD0-3521371C-DA0309DE-D9F6610D-FFE3"
         );
     }
 
@@ -462,25 +494,69 @@ mod tests {
     }
 
     #[test]
-    fn a_different_machine_matches_nothing() {
-        let mine = Components::from_raw(THIS);
-        let theirs = Components::from_raw([
-            ("os_machine_id", "0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f6"),
-            ("dmi_product_uuid", "03000200-0400-0500-0006-000700080009"),
-            ("dmi_board_serial", "CZC1234XYZ"),
-        ]);
-        assert_eq!(mine.matched(&theirs), 0);
-    }
-
-    #[test]
-    fn a_reinstalled_os_still_matches_two_of_three() {
+    fn a_reinstalled_os_still_matches_two_facts() {
         let mine = Components::from_raw(THIS);
         let reinstalled = Components::from_raw([
             ("os_machine_id", "b1a2c3d4e5f60718293a4b5c6d7e8f90"),
             ("dmi_product_uuid", "4C4C4544-0037-3010-8051-B4C04F4E4E31"),
             ("dmi_board_serial", "PF2AB1C2"),
+            ("system_volume_id", "a4f1c2d3-5b6e-4f70-8192-a3b4c5d6e7f8"),
         ]);
         assert_eq!(mine.matched(&reinstalled), 2);
+    }
+
+    /// The four cases the matching rule exists for. Each one is a test in the
+    /// issuer too: tests/test_machine.py, class FactMatching.
+    #[test]
+    fn a_reformatted_system_volume_keeps_the_licence_working() {
+        let mine = Components::from_raw(THIS);
+        let reformatted = Components::from_raw([
+            ("os_machine_id", "8f3c1e2a9b7d4c5e8f1a2b3c4d5e6f70"),
+            ("dmi_product_uuid", "4C4C4544-0037-3010-8051-B4C04F4E4E31"),
+            ("dmi_board_serial", "PF2AB1C2"),
+            ("system_volume_id", "ffff1111-2222-4333-8444-555566667777"),
+        ]);
+        assert_eq!(mine.matched(&reformatted), 2);
+        assert!(mine.matched(&reformatted) >= mine.threshold());
+    }
+
+    #[test]
+    fn a_replaced_mainboard_keeps_the_licence_working() {
+        let mine = Components::from_raw(THIS);
+        let new_board = Components::from_raw([
+            ("os_machine_id", "8f3c1e2a9b7d4c5e8f1a2b3c4d5e6f70"),
+            ("dmi_product_uuid", "4C4C4544-0037-3010-8051-B4C04F4E4E99"),
+            ("dmi_board_serial", "PF2AB1C3"),
+            ("system_volume_id", "a4f1c2d3-5b6e-4f70-8192-a3b4c5d6e7f8"),
+        ]);
+        assert_eq!(mine.matched(&new_board), 2);
+        assert!(mine.matched(&new_board) >= mine.threshold());
+    }
+
+    #[test]
+    fn a_batch_sibling_with_the_same_firmware_is_refused() {
+        let mine = Components::from_raw(THIS);
+        let sibling = Components::from_raw([
+            ("os_machine_id", "5e6f708192a3b4c5d6e7f8091a2b3c4d"),
+            ("dmi_product_uuid", "4C4C4544-0037-3010-8051-B4C04F4E4E31"),
+            ("dmi_board_serial", "PF2AB1C2"),
+            ("system_volume_id", "c6f3e4d5-7d80-4192-a3b4-c5d6e7f80912"),
+        ]);
+        // identical firmware is one fact, not two
+        assert_eq!(mine.matched(&sibling), 1);
+        assert!(mine.matched(&sibling) < mine.threshold());
+    }
+
+    #[test]
+    fn an_unrelated_machine_matches_nothing() {
+        let mine = Components::from_raw(THIS);
+        let unrelated = Components::from_raw([
+            ("os_machine_id", "0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f6"),
+            ("dmi_product_uuid", "03000200-0400-0500-0006-000700080009"),
+            ("dmi_board_serial", "CZC1234XYZ"),
+            ("system_volume_id", "b5e2d3c4-6c7f-4081-92a3-b4c5d6e7f809"),
+        ]);
+        assert_eq!(mine.matched(&unrelated), 0);
     }
 
     #[test]
@@ -518,12 +594,13 @@ mod tests {
             "UPRO1-010300D7-8A772157-37DCE201-9A0B9AE2-67D51B56-0277EEAA-A2563332-E8"
         );
 
-        // reformatted system volume and a reinstalled OS: both firmware values stay
+        // a new OS install on a reformatted volume: only the firmware fact
+        // survives, which is one fact of three, so this needs a re-issue
         let mut after = raw;
         after[0].1 = "ffffffffffffffffffffffffffffffff";
         after[3].1 = "99999999-8888-7777-6666-555544443333";
         let after = Components::from_raw(after);
-        assert_eq!(four.matched(&after), 2);
-        assert!(four.matched(&after) >= after.threshold());
+        assert_eq!(four.matched(&after), 1);
+        assert!(four.matched(&after) < four.threshold());
     }
 }

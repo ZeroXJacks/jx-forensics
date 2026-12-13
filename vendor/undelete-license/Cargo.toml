@@ -1,6 +1,6 @@
 [package]
 name = "undelete-license"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 description = "Offline verification of UNDELETE PRO license files (Ed25519, no network)"
 license = "MIT OR Apache-2.0"

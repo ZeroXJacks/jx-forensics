@@ -94,29 +94,64 @@ Reading it back:
 A code is a **hash set**, not an identity document. It proves nothing about who
 is asking, which is why the issuer still matches it against a paid sale.
 
-## 5. The threshold
+## 5. The threshold: facts, not components
+
+The four components are not four independent votes. They are grouped into three
+hardware facts:
+
+| fact | components | what it is |
+| --- | --- | --- |
+| 0 | `os_machine_id` | this operating system install |
+| 1 | `dmi_product_uuid`, `dmi_board_serial` | this mainboard |
+| 2 | `system_volume_id` | this system volume |
+
+A fact matches only when **every** component of that fact which the licence
+names is present now and equal. The firmware pair is deliberately one fact: two
+machines from the same batch really do ship identical SMBIOS values, and if the
+pair counted as two, a copied licence on such a machine would reach a threshold
+of two on the firmware alone.
 
 ```
-required = min(2, number of components in the stored binding)
-matched  = components present in both the stored binding and the current machine
-           whose hashes are equal
+required = min(2, number of facts the stored binding names)
+matched  = facts the current machine satisfies
 licensed = matched >= required
 ```
 
-The threshold is computed from the **stored** binding (what the licence names),
-not from what the machine can read today, so a machine that loses a component
-later does not silently lower its own bar. A component that cannot be read now
-simply does not match.
+`required` is computed from the **stored** binding, not from what the machine can
+read today, so a machine that loses a component later cannot lower its own bar.
+The `threshold` field in the licence records that number; on verification it is
+clamped to the facts the binding names, so a licence minted under the older
+component-counting rule still verifies instead of failing on a technicality.
 
-What that buys, with four components:
+### The four cases this rule exists for
 
-| what happened | components that change | result |
+| case | what changed | facts matched | result |
+| --- | --- | --- | --- |
+| reformatted system volume, same machine | fact 2 | 2 of 3 | **licensed** |
+| replaced mainboard, same machine | fact 1 | 2 of 3 | **licensed** |
+| copied to another machine from the same batch with identical firmware UUIDs | facts 0 and 2 | 1 of 3 | **refused** |
+| copied to an unrelated machine | all | 0 of 3 | **refused** |
+
+Each of those four is a test on both sides: `tests/test_machine.py` (class
+`FactMatching`) and `client-rust/src/machine.rs`, plus the fixtures
+`mainboard_replaced.license` and `batch_copy.license`.
+
+**The cost, stated plainly.** A wipe-and-reinstall that replaces both the OS
+install and the system volume looks exactly like a copied licence: only the
+firmware fact survives. It is refused, and the buyer uses their one machine
+change per 90 days to get a new licence. That is the price of closing the
+same-batch hole, and it is the right way round: an honest buyer can always get
+the file reissued, while a copy cannot be made to look like an honest buyer.
+
+| what happened | facts | result |
 | --- | --- | --- |
-| reboot, OS update, driver update, RAM/GPU/disk swap | none | works |
-| clean OS reinstall | `os_machine_id` | works (3 of 4 match) |
-| system volume reformatted | `os_machine_id`, `system_volume_id` | works (2 of 4 match) |
-| mainboard replaced | `dmi_product_uuid`, `dmi_board_serial` | refused, needs a re-issue |
-| moved to another computer | all four | refused, needs a purchase |
+| reboot, OS update, driver update, RAM/GPU/disk swap | 3 of 3 | works |
+| clean OS reinstall that kept the system volume | 2 of 3 | works |
+| system volume reformatted, OS kept | 2 of 3 | works |
+| mainboard replaced | 2 of 3 | works |
+| wipe-and-reinstall (new OS install, reformatted system volume) | 1 of 3 | refused, re-issue |
+| copied to another computer, same batch firmware | 1 of 3 | refused |
+| copied to an unrelated computer | 0 of 3 | refused |
 
 ## 6. The shared test vector
 

@@ -33,15 +33,37 @@ THIS_MACHINE_RAW = {
     "os_machine_id": "8f3c1e2a9b7d4c5e8f1a2b3c4d5e6f70",
     "dmi_product_uuid": "4C4C4544-0037-3010-8051-B4C04F4E4E31",
     "dmi_board_serial": "PF2AB1C2",
+    "system_volume_id": "a4f1c2d3-5b6e-4f70-8192-a3b4c5d6e7f8",
 }
 # A different computer: nothing matches.
 OTHER_MACHINE_RAW = {
     "os_machine_id": "0d1e2f3a4b5c6d7e8f90a1b2c3d4e5f6",
     "dmi_product_uuid": "03000200-0400-0500-0006-000700080009",
     "dmi_board_serial": "CZC1234XYZ",
+    "system_volume_id": "b5e2d3c4-6c7f-4081-92a3-b4c5d6e7f809",
 }
-# The same laptop after a clean OS reinstall: the OS id changed, the firmware did not.
+# The same laptop after a clean OS reinstall that kept the system volume: the OS
+# id changed, the firmware and the volume did not. Two facts still match.
 REINSTALLED_RAW = dict(THIS_MACHINE_RAW, os_machine_id="b1a2c3d4e5f60718293a4b5c6d7e8f90")
+# The same laptop with a new mainboard: the firmware pair changed, nothing else.
+MAINBOARD_RAW = dict(
+    THIS_MACHINE_RAW,
+    dmi_product_uuid="4C4C4544-0037-3010-8051-B4C04F4E4E99",
+    dmi_board_serial="PF2AB1C3",
+)
+# Another computer from the same batch: identical firmware, its own OS install
+# and its own volume. This is what a copied licence looks like from here, and
+# also what a wipe-and-reinstall looks like; the two cannot be told apart.
+# The same laptop after the system volume was reformatted: only the volume changed.
+VOLUME_RAW = dict(
+    THIS_MACHINE_RAW,
+    system_volume_id="d7a4f5e6-8e91-42a3-b4c5-d6e7f8091a2b",
+)
+BATCH_RAW = dict(
+    THIS_MACHINE_RAW,
+    os_machine_id="5e6f708192a3b4c5d6e7f8091a2b3c4d",
+    system_volume_id="c6f3e4d5-7d80-4192-a3b4-c5d6e7f80912",
+)
 
 
 def write(name: str, text: str) -> None:
@@ -64,6 +86,9 @@ def main() -> int:
         "this": machine.components_from_raw(THIS_MACHINE_RAW),
         "other": machine.components_from_raw(OTHER_MACHINE_RAW),
         "reinstall": machine.components_from_raw(REINSTALLED_RAW),
+        "mainboard": machine.components_from_raw(MAINBOARD_RAW),
+        "volume": machine.components_from_raw(VOLUME_RAW),
+        "batch": machine.components_from_raw(BATCH_RAW),
     }
     # A machine where only the OS id could be read: the binding has one component.
     machines["single"] = {"os_machine_id": machines["this"]["os_machine_id"]}
@@ -189,11 +214,33 @@ def main() -> int:
     add("wrong_machine.license", expect="E_MACHINE",
         note="valid license copied to another computer")
 
-    # 17. the same laptop after a clean OS reinstall: one component changed, two match
+    # 17. the same laptop after a clean OS reinstall that kept the system volume
     text, _ = licensefmt.sign_license(payload(), key["key_id"], seed)
     write("os_reinstalled.license", text)
     add("os_reinstalled.license", on="reinstall", features=PRO_FEATURES,
-        note="OS reinstalled: os_machine_id changed, both firmware values match (2 of 3)")
+        note="OS reinstalled, volume kept: OS id changed, firmware and volume match (2 of 3 facts)")
+
+    # 17b. the same laptop with a replaced mainboard: the firmware fact is gone,
+    # the OS id and the volume still match, so an honest repair stays licensed
+    text, _ = licensefmt.sign_license(payload(), key["key_id"], seed)
+    write("mainboard_replaced.license", text)
+    add("mainboard_replaced.license", on="mainboard", features=PRO_FEATURES,
+        note="mainboard replaced: firmware fact changed, OS id and volume match (2 of 3 facts)")
+
+    # 17bb. the same laptop after its system volume was reformatted: the volume
+    # fact is gone, the OS id and the firmware still match
+    text, _ = licensefmt.sign_license(payload(), key["key_id"], seed)
+    write("volume_reformatted.license", text)
+    add("volume_reformatted.license", on="volume", features=PRO_FEATURES,
+        note="system volume reformatted: volume fact changed, OS id and firmware match (2 of 3 facts)")
+
+    # 17c. the same licence on another computer from the same batch: identical
+    # firmware, different OS install and volume, so one fact matches and it is
+    # refused. A wipe-and-reinstall looks exactly like this and is also refused.
+    text, _ = licensefmt.sign_license(payload(), key["key_id"], seed)
+    write("batch_copy.license", text)
+    add("batch_copy.license", on="batch", expect="E_MACHINE",
+        note="copied to a batch sibling with identical firmware: one fact matches, refused")
 
     # 18. a machine where only one component was readable, so one has to match
     text, _ = licensefmt.sign_license(payload(bound_to="single"), key["key_id"], seed)

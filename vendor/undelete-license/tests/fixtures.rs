@@ -82,7 +82,7 @@ fn valid_license_is_accepted() {
     assert_eq!(license.features.len(), 2);
     assert_eq!(license.email_sha256.len(), 64);
     assert_eq!(license.order_ref, "lemonsqueezy:5521");
-    assert_eq!(license.machine.len(), 3);
+    assert_eq!(license.machine.len(), 4);
     assert_eq!(license.machine_threshold, 2);
 }
 
@@ -109,8 +109,8 @@ fn a_license_for_another_machine_is_rejected() {
     }
 }
 
-/// A clean OS reinstall changes one identifier; two still match, so the buyer
-/// keeps working without asking for a new license.
+/// A clean OS reinstall that kept the system volume changes the OS id only; the
+/// firmware and volume facts still match, so the buyer keeps working.
 #[test]
 fn an_os_reinstall_keeps_the_license_working() {
     let reinstalled = machine("reinstall");
@@ -122,8 +122,51 @@ fn an_os_reinstall_keeps_the_license_working() {
         None,
         Some(&reinstalled),
     )
-    .expect("reinstall still matches two of three");
+    .expect("reinstall still matches two of three facts");
     assert_eq!(license.machine_threshold, 2);
+}
+
+/// A replaced mainboard is an honest repair, not a new computer: the firmware
+/// fact is gone, the OS id and the volume still match, so the licence keeps
+/// working and the buyer does not spend their one machine change.
+#[test]
+fn a_replaced_mainboard_keeps_the_license_working() {
+    let new_board = machine("mainboard");
+    let license = verify_license_with(
+        &fixture("mainboard_replaced.license"),
+        &Keyring::embedded(),
+        1_797_120_000,
+        1,
+        None,
+        Some(&new_board),
+    )
+    .expect("a new mainboard still matches two facts");
+    assert_eq!(license.machine_threshold, 2);
+}
+
+/// The same licence on another computer from the same batch: identical SMBIOS
+/// values are one fact, not two, so the copy is refused. A wipe-and-reinstall
+/// looks the same from here and is also refused.
+#[test]
+fn a_batch_sibling_with_the_same_firmware_is_refused() {
+    let sibling = machine("batch");
+    let error = verify_license_with(
+        &fixture("batch_copy.license"),
+        &Keyring::embedded(),
+        1_797_120_000,
+        1,
+        None,
+        Some(&sibling),
+    )
+    .expect_err("a batch copy");
+    assert_eq!(error.code(), "E_MACHINE", "{error}");
+    match error {
+        LicenseError::WrongMachine { matched, required } => {
+            assert_eq!(matched, 1);
+            assert_eq!(required, 2);
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
 }
 
 /// The two editions carry the same features and different terms, and an edition

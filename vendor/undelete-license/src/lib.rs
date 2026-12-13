@@ -157,7 +157,7 @@ impl fmt::Display for LicenseError {
             ),
             LicenseError::WrongMachine { matched, required } => write!(
                 f,
-                "E_MACHINE: this license was activated on a different machine ({matched} of the {required} required identifiers match)"
+                "E_MACHINE: this license was activated on a different machine ({matched} of the {required} required hardware facts match)"
             ),
             LicenseError::UnknownEdition(edition) => write!(
                 f,
@@ -358,10 +358,10 @@ pub fn verify_license_with(
             return Err(LicenseError::Fields("machine component is not a hash"));
         }
     }
-    let threshold = binding.threshold as usize;
-    if threshold == 0 || threshold > binding.components.len() {
+    let stored_threshold = binding.threshold as usize;
+    if stored_threshold == 0 {
         return Err(LicenseError::Fields(
-            "machine binding threshold does not fit its components",
+            "machine binding threshold must be at least 1",
         ));
     }
     if let Some(this_machine) = this_machine {
@@ -372,12 +372,13 @@ pub fn verify_license_with(
                 .map(|(name, digest)| (name.as_str(), digest.as_str())),
         )
         .map_err(|_| LicenseError::Fields("machine binding is malformed"))?;
+        // Counted in hardware facts, not components: the firmware pair is one
+        // fact. The recorded threshold is clamped to the facts this binding
+        // names, so a licence minted under the component rule still verifies.
+        let required = stored_threshold.min(stored.facts_present()).max(1);
         let matched = this_machine.matched(&stored);
-        if matched < threshold {
-            return Err(LicenseError::WrongMachine {
-                matched,
-                required: threshold,
-            });
+        if matched < required {
+            return Err(LicenseError::WrongMachine { matched, required });
         }
     }
 
@@ -415,7 +416,7 @@ pub fn verify_license_with(
                 .map(|(name, digest)| (name.as_str(), digest.as_str())),
         )
         .map_err(|_| LicenseError::Fields("machine binding is malformed"))?,
-        machine_threshold: threshold,
+        machine_threshold: stored_threshold,
     })
 }
 
