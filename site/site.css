@@ -270,6 +270,36 @@ h3{font-size:16px}
   cursor:not-allowed;
 }
 
+.dl-meta{font-size:12px;color:var(--ink3);margin-block-start:10px}
+
+.dl-btns{display:grid;gap:8px;width:100%}
+
+.dl-btn{
+  width:100%;
+  min-height:48px;
+  padding-inline:16px;
+  justify-content:space-between;
+  gap:12px;
+}
+
+.dl-size{
+  font-size:12px;
+  font-weight:500;
+  letter-spacing:0;
+  padding:2px 8px;
+  border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--bg) 26%,transparent);
+  opacity:.82;
+  white-space:nowrap;
+}
+
+.dl-line{font-size:13px;color:var(--ink2);line-height:1.7}
+.dl-line a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line);white-space:nowrap}
+.dl-line a:hover{border-bottom-color:var(--ink2)}
+.dl-cli-sep{display:inline-block;white-space:nowrap}
+.dl-links{margin-block-start:-6px}
+.dl-dot{color:var(--ink3);padding-inline:4px}
+
 .repo{
   font-size:13px;
   color:var(--ink2);
