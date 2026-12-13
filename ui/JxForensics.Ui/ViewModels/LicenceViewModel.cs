@@ -109,8 +109,17 @@ public sealed class LicenceViewModel : ObservableObject
     public string ActivatedRowLabel => Localization.T("lic.row.activated");
     public string ValidForRowLabel => Localization.T("lic.row.validFor");
     public string ExpiryRowLabel => Localization.T("lic.row.expiry");
-    public string EditionRowValue => EditionText.Replace(Localization.T("lic.row.edition") + ": ", "");
+    // The value never repeats the label: the row reads "Edition | Personal",
+    // not "Edition | Edition: Personal".
+    public string EditionRowValue => _info.Edition == "commercial"
+        ? Localization.T("lic.edition.commercialValue")
+        : Localization.T("lic.edition.personalValue");
+
     public string ThisMachineRowValue => Localization.T("lic.thisLicensedValue");
+
+    public string ActivatedRowValue => _info.Activated is { } when ? FormatDate(when) : string.Empty;
+
+    public string ValidForRowValue => Localization.T("lic.validForValue");
 
     /// <summary>The engine could not be asked about the licence at all.</summary>
     public bool ShowEngineUnknown => _info.IsUnknown;
@@ -210,6 +219,12 @@ public sealed class LicenceViewModel : ObservableObject
         Raise(nameof(ActivatedText));
         Raise(nameof(HasActivated));
         Raise(nameof(ExpiresText));
+        // the rows are separate bindings, so they need raising too, or a row
+        // keeps whatever it drew before the licence was read
+        Raise(nameof(EditionRowValue));
+        Raise(nameof(ActivatedRowValue));
+        Raise(nameof(ValidForRowValue));
+        Raise(nameof(RefusalText));
     }
 
     /// <summary>Dates as the screen's contract writes them: 13 ديسمبر 2026.</summary>

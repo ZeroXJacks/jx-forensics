@@ -274,10 +274,11 @@ public class LicenceScreenTests
                 await AssertState(pro, LicenceState.Licensed, verifier: true);
 
                 // The same licensed screen in English, so the two can be read
-                // side by side when the Arabic is being checked.
-                Localization.Set(Lang.English);
-                await Render("licence-licensed-en-light", new CliScanEngine(pro));
-                Localization.Set(Lang.Arabic);
+                // side by side when the Arabic is being checked. The language is
+                // switched the way the app switches it: Localization.Set alone
+                // changes the table but not the Loc the bindings hold, so the
+                // render would silently come out in the previous language.
+                await Render("licence-licensed-en-light", new CliScanEngine(pro), Lang.English);
             }
 
             // 3. a paid build holding a licence for another computer
@@ -332,7 +333,7 @@ public class LicenceScreenTests
         Assert.Equal(verifier, info.Verifier);
     }
 
-    private static async Task Render(string name, IScanEngine engine)
+    private static async Task Render(string name, IScanEngine engine, Lang? language = null)
     {
         var window = new MainWindow
         {
@@ -341,6 +342,14 @@ public class LicenceScreenTests
             Height = 900,
         };
         var vm = (MainWindowViewModel)window.DataContext!;
+        if (language is { } wanted)
+        {
+            while (vm.Language != wanted)
+            {
+                vm.ToggleLanguageCommand.Execute(null);
+            }
+        }
+
         vm.SetTheme(ThemeKind.Light);
         vm.Step = Step.Licence;
         window.Show();

@@ -104,11 +104,11 @@
                        LineHeight="22" FontWeight="SemiBold" Foreground="{DynamicResource SpotBrush}" />
             <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding ActivatedRowLabel}" FontSize="13"
                        LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ActivatedText}" FontSize="13"
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ActivatedRowValue}" FontSize="13"
                        LineHeight="22" Foreground="{DynamicResource InkBrush}" />
             <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding ValidForRowLabel}" FontSize="13"
                        LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Loc.LicValidFor}" FontSize="13"
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ValidForRowValue}" FontSize="13"
                        LineHeight="22" Foreground="{DynamicResource InkBrush}" />
             <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding ExpiryRowLabel}" FontSize="13"
                        LineHeight="22" Foreground="{DynamicResource Ink2Brush}" />

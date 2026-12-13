@@ -165,6 +165,9 @@ public sealed class Loc
     public string LicRowvalidFor => Localization.T("lic.row.validFor");
     public string LicRowexpiry => Localization.T("lic.row.expiry");
     public string LicThisLicensedValue => Localization.T("lic.thisLicensedValue");
+    public string LicEditionPersonalValue => Localization.T("lic.edition.personalValue");
+    public string LicEditionCommercialValue => Localization.T("lic.edition.commercialValue");
+    public string LicValidForValue => Localization.T("lic.validForValue");
     public string LicRefused => Localization.T("lic.refused");
     public string LicStateA => Localization.T("lic.stateA");
     public string LicStep1 => Localization.T("lic.step1");
