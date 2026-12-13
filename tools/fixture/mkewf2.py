@@ -100,7 +100,7 @@ def digest_section() -> Section:
 
 
 def chunk_table(entries, base_offset: int) -> bytes:
-    array = b"".join(struct.pack("<II", off, size) for off, size in entries)
+    array = b"".join(struct.pack("<I", entry) for entry in entries)
     head = bytearray(24)
     struct.pack_into("<I", head, 0, len(entries))
     struct.pack_into("<Q", head, 8, base_offset)
@@ -113,16 +113,15 @@ def build_segment(number: int, chunks, sectors_per_chunk: int, total_sectors: in
     """One segment file: its header, its sections and its chunk data."""
     header = SIG + bytes([1]) + struct.pack("<HH", number, 0)
 
+    # A chunk is compressed unless the writer chooses to store it as it is, and a
+    # stored chunk carries its own Adler-32 in the four bytes after it.
     stored = []
-    for chunk in chunks:
-        if args.sparse_zeros and not any(chunk):
-            stored.append((None, 0))
-            continue
+    for i, chunk in enumerate(chunks):
         packed = zlib.compress(chunk, 9)
-        if args.store_raw and len(packed) >= len(chunk):
-            stored.append((chunk, len(chunk)))
+        if args.store_raw and (len(packed) >= len(chunk) or i in (0, len(chunks) - 1)):
+            stored.append((chunk + struct.pack("<I", adler(chunk)), False))
         else:
-            stored.append((packed, len(packed) | 0x8000_0000))
+            stored.append((packed, True))
 
     sections = []
     if args.extra_sections:
@@ -144,17 +143,18 @@ def build_segment(number: int, chunks, sectors_per_chunk: int, total_sectors: in
     for section in sections:
         at += section.span()
     sectors_at = at
-    payload = b"".join(blob for blob, _ in stored if blob is not None)
+    payload = b"".join(blob for blob, _ in stored)
     sectors = Section("sectors", payload)
     table_at = sectors_at + sectors.span()
-    base = sectors_at + DESC
+    # Four-byte entries: the chunk's offset from the sectors section, with the
+    # most significant bit saying it is compressed. The first entry is the
+    # descriptor's 76 bytes, because the base is the section's own start.
     entries = []
-    cursor = 0
-    for blob, size in stored:
-        entries.append((cursor, size))
-        if blob is not None:
-            cursor += len(blob)
-    body = chunk_table(entries, base)
+    cursor = DESC
+    for blob, compressed in stored:
+        entries.append(cursor | (0x8000_0000 if compressed else 0))
+        cursor += len(blob)
+    body = chunk_table(entries, sectors_at)
     if args.damage_table_footer:
         body = body[:-4] + struct.pack("<I", (adler(body[24:-4]) ^ 0xFFFF) & 0xFFFFFFFF)
     table = Section("table", body)
@@ -162,7 +162,7 @@ def build_segment(number: int, chunks, sectors_per_chunk: int, total_sectors: in
     sections.append(sectors)
     sections.append(table)
     if args.table2:
-        sections.append(Section("table2", chunk_table(entries, base)))
+        sections.append(Section("table2", chunk_table(entries, sectors_at)))
     if args.extra_sections:
         sections.append(hash_section())
         sections.append(digest_section())
@@ -239,6 +239,80 @@ def ad_wrap(plain: bytes, password: str, segment_index: int, with_header: bool,
     return bytes(head) + ciphertext
 
 
+def build_v2(image: bytes, sectors_per_chunk: int, pattern_fill: bool) -> bytes:
+    """An EWF version 2 (Ex01) single-segment image.
+
+    Version 2 keeps its descriptors at the END of each section, pointing
+    backwards, and carries an MD5 of every section's data. The geometry lives in
+    two serialized text objects rather than a fixed volume layout.
+    """
+    chunk_bytes = sectors_per_chunk * SECTOR
+    chunks = [image[i:i + chunk_bytes] for i in range(0, len(image), chunk_bytes)]
+    total_sectors = len(image) // SECTOR
+
+    head = (b"EVF2\r\n\x81\x00" + bytes([2, 1]) + struct.pack("<H", 1)
+            + struct.pack("<I", 1) + SET_GUID)
+
+    out = bytearray(head)
+    previous = [0]  # offset of the previous section's descriptor
+
+    def emit(type_id: int, data: bytes) -> None:
+        pad = -len(data) % 16
+        payload = data + b"\0" * pad
+        desc = bytearray(64)
+        struct.pack_into("<I", desc, 0, type_id)
+        struct.pack_into("<I", desc, 4, 1)  # the data integrity hash is set
+        struct.pack_into("<Q", desc, 8, previous[0])
+        struct.pack_into("<Q", desc, 16, len(payload))
+        struct.pack_into("<I", desc, 24, 64)
+        struct.pack_into("<I", desc, 28, pad)
+        desc[32:48] = hashlib.md5(payload).digest()
+        struct.pack_into("<I", desc, 60, adler(bytes(desc[0:60])))
+        previous[0] = len(out) + len(payload)
+        out.extend(payload)
+        out.extend(desc)
+
+    device = (f"1\nmain\nts\tbp\tdt\tsn\tmd\tph\n"
+              f"{total_sectors}\t{SECTOR}\tf\tSN-FIXTURE\tDisk\t1\n\n").encode()
+    emit(0x01, device)
+    case = (f"1\nmain\ntb\tsb\tcp\tgr\n"
+            f"{len(chunks)}\t{sectors_per_chunk}\t1\t1\n\n").encode()
+    emit(0x02, case)
+
+    # The chunk data: each chunk padded to a 16-byte boundary, and the table
+    # records where each one landed.
+    data_start = len(out)
+    body = bytearray()
+    entries = []
+    for chunk in chunks:
+        offset = data_start + len(body)
+        if pattern_fill and not any(chunk):
+            # A repeated fill: the entry's offset field is the 8-byte pattern and
+            # the size is zero.
+            entries.append((0, 0, 0x0000_0001 | 0x0000_0004))
+            continue
+        packed = zlib.compress(chunk, 9)
+        if len(packed) < len(chunk):
+            entries.append((offset, len(packed), 0x0000_0001))
+            stored = packed
+        else:
+            entries.append((offset, len(chunk), 0x0000_0002))
+            stored = chunk + struct.pack("<I", adler(chunk))
+        body.extend(stored)
+        body.extend(b"\0" * (-len(stored) % 16))
+    emit(0x03, bytes(body))
+
+    header = bytearray(20)
+    struct.pack_into("<Q", header, 0, 0)              # first chunk number
+    struct.pack_into("<I", header, 8, len(entries))
+    struct.pack_into("<I", header, 16, adler(bytes(header[0:16])))
+    array = b"".join(struct.pack("<QII", off, size, flags) for off, size, flags in entries)
+    table = bytes(header) + b"\0" * 12 + array + struct.pack("<I", adler(array)) + b"\0" * 12
+    emit(0x04, table)
+    emit(0x0f, b"")  # done
+    return bytes(out)
+
+
 def segment_path(out_path: str, number: int) -> str:
     """Where segment `number` (1-based) is written, by the format's sequence."""
     if number <= 99:
@@ -261,16 +335,22 @@ def main() -> None:
     ap.add_argument("--segments", type=int, default=1)
     ap.add_argument("--sectors-per-chunk", type=int, default=64)
     ap.add_argument("--store-raw", action="store_true")
-    ap.add_argument("--sparse-zeros", action="store_true")
     ap.add_argument("--table2", action="store_true")
     ap.add_argument("--extra-sections", action="store_true")
     ap.add_argument("--ad-password")
     ap.add_argument("--ad-counter", choices=["little", "big"], default="little")
     ap.add_argument("--drop-segment", type=int, default=0)
     ap.add_argument("--damage-table-footer", action="store_true")
+    ap.add_argument("--format", choices=["v1", "v2"], default="v1")
     args = ap.parse_args()
 
     image = open(args.raw, "rb").read()
+    if args.format == "v2":
+        blob = build_v2(image, args.sectors_per_chunk, pattern_fill=True)
+        open(args.out, "wb").write(blob)
+        print(f"wrote {args.out}: {len(blob)} bytes, EWF version 2, "
+              f"{len(image) // (args.sectors_per_chunk * SECTOR)} chunk(s)")
+        return
     if len(image) % SECTOR:
         raise SystemExit(f"{args.raw} is not a whole number of {SECTOR}-byte sectors")
     total_sectors = len(image) // SECTOR

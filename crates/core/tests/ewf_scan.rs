@@ -143,6 +143,28 @@ fn a_container_from_a_second_writer_reports_the_same_records() {
 }
 
 #[test]
+fn a_container_written_by_another_tool_reports_the_same_records() {
+    // Written by `ewfacquire` from libewf 20140813, the reference implementation
+    // of the format, fetched as a Debian package and run without root:
+    //   ewfacquire -u -q -c best -f encase6 -S 8388608 -t OUT fat32.img
+    // This is the only fixture here that no code of ours produced, and it is what
+    // proved the chunk table holds four-byte entries rather than the eight-byte
+    // ones our reader and our writers had agreed on between themselves.
+    let scratch = scratch("ewfacquire");
+    let raw = raw_image(&scratch);
+    let e01 = fixture_dir().join("jx-forensics-fat32-ewfacquire.e01");
+
+    let from_raw = scan(&raw);
+    let from_container = scan(&e01);
+    assert!(!from_raw.is_empty(), "the raw fixture recovers records");
+    assert_eq!(
+        digest(&from_raw),
+        digest(&from_container),
+        "a container written by libewf's ewfacquire must yield the same records, hashes and states"
+    );
+}
+
+#[test]
 fn a_raw_image_is_not_mistaken_for_a_container() {
     let scratch = scratch("raw");
     let raw = raw_image(&scratch);

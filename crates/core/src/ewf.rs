@@ -93,8 +93,10 @@ pub struct Ewf {
     pub media_type: u8,
     /// Media flags byte from the volume section: bit 0 image, bit 1 physical.
     pub media_flags: u8,
-    /// One entry per chunk: absolute file offset and the table's size word.
-    table: Vec<(u64, u32)>,
+    /// One entry per chunk: absolute file offset, the bytes stored there (an
+    /// uncompressed chunk ends with its own Adler-32) and whether it is
+    /// compressed.
+    table: Vec<(u64, u32, bool)>,
     /// The last chunk decoded, so a sequential scan decompresses each once.
     cache: Option<(usize, Vec<u8>)>,
 }
@@ -271,19 +273,40 @@ impl Ewf {
                 "the chunk table lists {entries} chunks but the volume section says {chunk_count}"
             )));
         }
-        let mut table = Vec::with_capacity(entries);
-        let mut entry_bytes = vec![0u8; entries * 8];
+        // An entry is four bytes: the chunk's offset from the table's base
+        // offset, with the most significant bit saying the chunk is compressed.
+        // A chunk runs until the next entry, and the last until its sectors
+        // section ends, so no length is stored anywhere.
+        let mut entry_bytes = vec![0u8; entries * 4];
         file.read_exact(&mut entry_bytes)?;
+        let mut starts = Vec::with_capacity(entries);
         for i in 0..entries {
-            let offset = u32le(&entry_bytes, i * 8) as u64;
-            let size = u32le(&entry_bytes, i * 8 + 4);
-            table.push((base_offset + offset, size));
+            let word = u32le(&entry_bytes, i * 4);
+            starts.push((
+                base_offset + (word & 0x7FFF_FFFF) as u64,
+                word & 0x8000_0000 != 0,
+            ));
+        }
+        let sectors_end = sectors.offset + sectors.size;
+        let mut table = Vec::with_capacity(entries);
+        for (i, (start, compressed)) in starts.iter().enumerate() {
+            let end = match starts.get(i + 1) {
+                Some((next, _)) => *next,
+                None => sectors_end,
+            };
+            if end < *start {
+                return Err(Error::Malformed(format!(
+                    "the E01's chunk table puts chunk {i} at {start} and the one after it at \
+                     {end}, which is behind it"
+                )));
+            }
+            table.push((*start, (end - *start) as u32, *compressed));
         }
         // The table's footer is the Adler-32 of the offset array alone. Read it
         // when the section is large enough to hold one, which every table
         // written by the tools that define this layout is.
         let body_len = table_section.size.saturating_sub(SECTION_HEADER_LEN as u64);
-        if body_len >= TABLE_HEADER_LEN as u64 + (entries as u64) * 8 + 4 {
+        if body_len >= TABLE_HEADER_LEN as u64 + (entries as u64) * 4 + 4 {
             let mut footer = [0u8; 4];
             file.read_exact(&mut footer)?;
             let footer_checksum = u32le(&footer, 0);
@@ -330,7 +353,7 @@ impl Ewf {
                 return Ok(bytes.clone());
             }
         }
-        let (offset, size) = match self.table.get(index) {
+        let (offset, stored, compressed) = match self.table.get(index) {
             Some(entry) => *entry,
             None => {
                 return Err(Error::Malformed(format!(
@@ -338,8 +361,7 @@ impl Ewf {
                 )))
             }
         };
-        let compressed = size & 0x8000_0000 != 0;
-        let stored = (size & 0x7FFF_FFFF) as usize;
+        let stored = stored as usize;
         if stored == 0 {
             // An empty chunk is a run of zeros, which the format allows.
             let zeros = vec![0u8; self.chunk_bytes() as usize];
@@ -358,7 +380,22 @@ impl Ewf {
                 })?;
             out
         } else {
-            raw
+            // A stored chunk ends with the Adler-32 of the bytes before it.
+            if raw.len() < 4 {
+                return Err(Error::Malformed(format!(
+                    "E01 chunk {index} is stored as {} bytes, too few to hold the checksum a \
+                     stored chunk ends with",
+                    raw.len()
+                )));
+            }
+            let stored_checksum = u32le(&raw, raw.len() - 4);
+            let data = raw[..raw.len() - 4].to_vec();
+            if stored_checksum != 0 && stored_checksum != adler32(&data) {
+                return Err(Error::Malformed(format!(
+                    "E01 chunk {index} fails its Adler-32 check"
+                )));
+            }
+            data
         };
         self.cache = Some((index, bytes.clone()));
         Ok(bytes)

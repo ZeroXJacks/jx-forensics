@@ -72,13 +72,6 @@ def main() -> None:
     # "sectors": the compressed chunks, back to back.
     payload = b"".join(zlib.compress(chunk, 9) for chunk in chunks)
 
-    # "table": one entry per chunk, offset relative to the sectors section.
-    table = bytearray()
-    cursor = 0
-    for chunk in chunks:
-        stored = zlib.compress(chunk, 9)
-        table += struct.pack("<II", cursor, len(stored) | 0x8000_0000)
-        cursor += len(stored)
 
     # Lay the sections out: header -> volume -> sectors -> table -> done.
     # Every section is padded to a 16-byte boundary and each descriptor's
@@ -90,13 +83,18 @@ def main() -> None:
     volume_at = len(head)
     sectors_at = volume_at + span(len(volume))
     table_at = sectors_at + span(len(payload))
-    # The chunk table's entries are relative to the first byte of chunk data,
-    # which follows the sectors section's descriptor, so the table is built once
-    # that offset is known: its header checksum covers the base offset.
-    chunk_data_at = sectors_at + SECTION_LEN
+    # An entry is four bytes: the chunk's offset from the table's base offset,
+    # with the most significant bit saying the chunk is compressed. The base is
+    # the start of the sectors section, so the first entry is the descriptor's
+    # own 76 bytes, and a chunk runs until the next entry.
+    table = bytearray()
+    cursor = SECTION_LEN
+    for blob in (zlib.compress(chunk, 9) for chunk in chunks):
+        table += struct.pack("<I", cursor | 0x8000_0000)
+        cursor += len(blob)
     table_head = bytearray(24)
     struct.pack_into("<I", table_head, 0, len(chunks))
-    struct.pack_into("<Q", table_head, 8, chunk_data_at)
+    struct.pack_into("<Q", table_head, 8, sectors_at)
     struct.pack_into("<I", table_head, 20, adler32(bytes(table_head[0:20])))
     # The footer is the Adler-32 of the offset array alone, as the format
     # defines it, not of the header and the array together.
