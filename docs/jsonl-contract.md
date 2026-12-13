@@ -159,6 +159,40 @@ them visible in the fields rather than implied:
 directories own, so a deleted entry whose first cluster was handed to a later
 file comes back as `overwritten` with nothing written for it.
 
+## Note codes
+
+`notes` holds the engine's own English sentences and is unchanged. Beside it,
+`note_codes` maps a position in `notes` to a stable code and the values that
+sentence needs:
+
+```json
+"notes": ["the record says the stream was one contiguous extent, ..."],
+"note_codes": [{"index": 0, "code": "exfat.extent_recorded_contiguous"}]
+```
+
+The desktop app shows the localized sentence for a code, substituting `{name}`
+with the value from `params`, and falls back to the sentence in `notes` when a
+record has no code for that position or the app has no string for the code. A
+new note therefore renders as written rather than rendering blank.
+
+Codes in this version, all lowercase with a dotted namespace:
+
+| Code | Meaning |
+|---|---|
+| `exfat.extent_recorded_contiguous` | the stream extension says the file was one contiguous extent, so the extent is the record's, not a guess |
+| `exfat.extent_assumed_fragmented` | the file was fragmented, its chain was cleared on deletion, and the extent is an assumption that may be wrong |
+| `exfat.stream_missing` | the stream extension is gone, so first cluster and size are unknown |
+| `exfat.no_first_cluster` | the record names no first cluster |
+| `exfat.empty` | the record says the file held no data |
+| `volume.not_clean` | the volume was not cleanly unmounted |
+| `fat32.name_lost` | the long name was lost on deletion; the 8.3 name is shown |
+| `fat32.no_first_cluster` | the entry names no first cluster |
+| `fat32.no_size` | the entry records no size |
+| `fat32.chain_assumed_contiguous` | FAT cleared the chain on deletion, so the extent is an assumption |
+
+A note from the paid stage is free text with no code, which is why the field is
+a list of positions rather than one code per record.
+
 ## exFAT records
 
 The same object carries an exFAT deleted entry set (the 0x85 file entry, 0xC0

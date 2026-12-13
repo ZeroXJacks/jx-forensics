@@ -149,6 +149,16 @@ public sealed class Loc
     public string MUsn => Localization.T("m.usn");
     public string MVss => Localization.T("m.vss");
     public string NavReadonly => Localization.T("nav.readonly");
+    public string NoteExfatEmpty => Localization.T("note.exfat.empty");
+    public string NoteExfatExtent_assumed_fragmented => Localization.T("note.exfat.extent_assumed_fragmented");
+    public string NoteExfatExtent_recorded_contiguous => Localization.T("note.exfat.extent_recorded_contiguous");
+    public string NoteExfatNo_first_cluster => Localization.T("note.exfat.no_first_cluster");
+    public string NoteExfatStream_missing => Localization.T("note.exfat.stream_missing");
+    public string NoteFat32Chain_assumed_contiguous => Localization.T("note.fat32.chain_assumed_contiguous");
+    public string NoteFat32Name_lost => Localization.T("note.fat32.name_lost");
+    public string NoteFat32No_first_cluster => Localization.T("note.fat32.no_first_cluster");
+    public string NoteFat32No_size => Localization.T("note.fat32.no_size");
+    public string NoteVolumeNot_clean => Localization.T("note.volume.not_clean");
     public string PvExtract => Localization.T("pv.extract");
     public string PvMeta => Localization.T("pv.meta");
     public string PvPreview => Localization.T("pv.preview");

@@ -410,6 +410,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             verdict,
             confidence: (confidence * 100.0).round() / 100.0,
             notes,
+            note_codes: Vec::new(),
             created: ntfs::filetime_string(
                 times.as_ref().map(|t| t.created).unwrap_or(fn0.created),
             ),

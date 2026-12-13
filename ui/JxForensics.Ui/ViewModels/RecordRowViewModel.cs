@@ -300,7 +300,57 @@ public sealed class RecordRowViewModel
 
     public bool CanExtract => State is RecoveryState.Intact or RecoveryState.Partial or RecoveryState.Resident;
 
-    public string NotesText => _record.Notes is { Count: > 0 } ? string.Join(" · ", _record.Notes) : string.Empty;
+    /// <summary>
+    /// The engine's notes, each in the user's language when the record carries a
+    /// code for it. A note without a code, or one whose code this build has no
+    /// string for, is shown exactly as the engine wrote it: the panel must never
+    /// go blank where the tool is explaining what it does not know.
+    /// </summary>
+    public string NotesText
+    {
+        get
+        {
+            if (_record.Notes is not { Count: > 0 } notes)
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>(notes.Count);
+            for (var i = 0; i < notes.Count; i++)
+            {
+                parts.Add(LocalizedNote(notes[i], i));
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    private string LocalizedNote(string fallback, int index)
+    {
+        var coded = _record.NoteCodes?.FirstOrDefault(c => c.Index == index);
+        if (coded is null || string.IsNullOrEmpty(coded.Code))
+        {
+            return fallback;
+        }
+
+        var key = "note." + coded.Code;
+        var text = Localization.T(key);
+        if (text == key)
+        {
+            // No string for this code yet: the engine's sentence is the truth.
+            return fallback;
+        }
+
+        if (coded.Params is { Count: > 0 } values)
+        {
+            foreach (var pair in values)
+            {
+                text = text.Replace("{" + pair.Key + "}", pair.Value, StringComparison.Ordinal);
+            }
+        }
+
+        return text;
+    }
 
     /// <summary>The three times the record itself carries, kept apart: a file's
     /// creation time and its last write are different facts and a recovery

@@ -1,6 +1,8 @@
 //! The output contract: one [`RecoveredRecord`] per deleted record, serialised
 //! as a single JSON object per line.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// A mapping-pairs entry: `lcn = None` is a sparse (hole) run.
@@ -87,6 +89,72 @@ pub struct StreamInfo {
     pub extracted: Option<String>,
 }
 
+/// A note's stable code, and the values its sentence needs.
+///
+/// The English sentence stays in `notes`; this says which localized sentence
+/// belongs in its place and what to put in it. The codes are part of the JSONL
+/// contract, so they change only with a contract version bump.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteCode {
+    /// Position in the record's `notes` array.
+    pub index: usize,
+    /// Stable identifier, e.g. `exfat.extent_assumed_fragmented`.
+    pub code: String,
+    /// Values the localized sentence needs, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
+}
+
+/// Builds a record's notes and their codes together, so the index in a code
+/// cannot drift from the sentence it explains.
+#[derive(Debug, Default, Clone)]
+pub struct Notes {
+    texts: Vec<String>,
+    codes: Vec<NoteCode>,
+}
+
+impl Notes {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A note with no code: the sentence is shown as written.
+    pub fn push(&mut self, text: impl Into<String>) {
+        self.texts.push(text.into());
+    }
+
+    /// A note the UI can localize.
+    pub fn coded(&mut self, code: &str, text: impl Into<String>) {
+        self.coded_with(code, text, &[]);
+    }
+
+    /// A note the UI can localize, with the values its sentence needs.
+    pub fn coded_with(&mut self, code: &str, text: impl Into<String>, params: &[(&str, String)]) {
+        let mut map = BTreeMap::new();
+        for (name, value) in params {
+            map.insert((*name).to_string(), value.clone());
+        }
+        self.codes.push(NoteCode {
+            index: self.texts.len(),
+            code: code.to_string(),
+            params: map,
+        });
+        self.texts.push(text.into());
+    }
+
+    pub fn len(&self) -> usize {
+        self.texts.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.texts.is_empty()
+    }
+
+    pub fn into_parts(self) -> (Vec<String>, Vec<NoteCode>) {
+        (self.texts, self.codes)
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecoveredRecord {
     pub mft_record: u32,
@@ -118,6 +186,12 @@ pub struct RecoveredRecord {
     pub verdict: String,
     pub confidence: f64,
     pub notes: Vec<String>,
+    /// A stable code for each note the UI can localize, with the position of
+    /// the sentence it explains in `notes`. A note without a code (a paid
+    /// stage's free text, say) has no entry here and the UI shows `notes`
+    /// itself, so a new note can never render blank.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub note_codes: Vec<NoteCode>,
     pub created: Option<String>,
     pub modified: Option<String>,
     pub mft_changed: Option<String>,

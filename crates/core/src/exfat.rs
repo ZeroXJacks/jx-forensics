@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
-use crate::report::{RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
+use crate::report::{Notes, RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
 use crate::scan::{ScanOptions, ScanReport};
 use crate::Image;
 
@@ -404,35 +404,38 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 0
             };
 
-            let mut notes: Vec<String> = Vec::new();
+            let mut notes = Notes::new();
             if !set.has_stream {
-                notes.push(
-                    "the stream extension is gone, so the first cluster and size are unknown"
-                        .to_string(),
+                notes.coded(
+                    "exfat.stream_missing",
+                    "the stream extension is gone, so the first cluster and size are unknown",
                 );
             } else if first < 2 {
-                notes.push("the record names no first cluster; nothing to read".to_string());
+                notes.coded(
+                    "exfat.no_first_cluster",
+                    "the record names no first cluster; nothing to read",
+                );
             } else if size == 0 {
-                notes.push("the record says the file held no data".to_string());
+                notes.coded("exfat.empty", "the record says the file held no data");
             } else if set.no_fat_chain {
-                notes.push(
+                notes.coded(
+                    "exfat.extent_recorded_contiguous",
                     "the record says the stream was one contiguous extent, so the extent is \
                      read from the record rather than guessed; the clusters themselves were \
-                     freed on deletion and may have been reused"
-                        .to_string(),
+                     freed on deletion and may have been reused",
                 );
             } else {
-                notes.push(
+                notes.coded(
+                    "exfat.extent_assumed_fragmented",
                     "the file was fragmented: its FAT chain was cleared on deletion, so the \
-                     extent is taken as contiguous from the first cluster and may be wrong"
-                        .to_string(),
+                     extent is taken as contiguous from the first cluster and may be wrong",
                 );
             }
             if !boot.clean() {
-                notes.push(
+                notes.coded(
+                    "volume.not_clean",
                     "the volume was not cleanly unmounted, so its directory tree may be \
-                     mid-update"
-                        .to_string(),
+                     mid-update",
                 );
             }
 
@@ -521,6 +524,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
 
             let modified = exfat_timestamp(set.modified_stamp);
 
+            let (note_texts, note_codes) = notes.into_parts();
             index += 1;
             records.push(RecoveredRecord {
                 mft_record: index,
@@ -547,7 +551,8 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 runs: run_details,
                 verdict,
                 confidence: (confidence.min(1.0) * 100.0).round() / 100.0,
-                notes,
+                notes: note_texts,
+                note_codes,
                 created: None,
                 modified,
                 mft_changed: None,

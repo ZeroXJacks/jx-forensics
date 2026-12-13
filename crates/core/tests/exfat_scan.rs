@@ -190,6 +190,32 @@ fn every_record_carries_the_limit_on_what_was_read() {
 }
 
 #[test]
+fn every_note_carries_a_code_the_ui_can_localize() {
+    let scratch = scratch("codes");
+    let (records, _) = scan(&scratch);
+
+    for r in &records {
+        assert_eq!(
+            r.note_codes.len(),
+            r.notes.len(),
+            "{} has {} notes and {} codes",
+            r.name,
+            r.notes.len(),
+            r.note_codes.len()
+        );
+        for (i, code) in r.note_codes.iter().enumerate() {
+            assert_eq!(code.index, i, "{} code index out of step", r.name);
+            assert!(
+                code.code.starts_with("exfat.") || code.code == "volume.not_clean",
+                "{} has an unexpected code {}",
+                r.name,
+                code.code
+            );
+        }
+    }
+}
+
+#[test]
 fn the_reported_geometry_is_the_volume_the_formatter_made() {
     let scratch = scratch("geometry");
     let gz = fixture_dir().join("jx-forensics-exfat.img.gz");

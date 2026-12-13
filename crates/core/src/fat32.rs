@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
-use crate::report::{RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
+use crate::report::{Notes, RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
 use crate::scan::{ScanOptions, ScanReport};
 use crate::Image;
 
@@ -499,23 +499,29 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
 
             let first = e.first_cluster();
             let size = e.size() as u64;
-            let mut notes: Vec<String> = Vec::new();
+            let mut notes = Notes::new();
             if long.is_none() {
-                notes.push(
+                notes.coded(
+                    "fat32.name_lost",
                     "long name lost on deletion; the 8.3 name is shown, with its first \
-                     character unknown"
-                        .to_string(),
+                     character unknown",
                 );
             }
             if first < 2 {
-                notes.push("the entry names no first cluster; nothing to read".to_string());
+                notes.coded(
+                    "fat32.no_first_cluster",
+                    "the entry names no first cluster; nothing to read",
+                );
             } else if size == 0 {
-                notes.push("the entry records no size; nothing to read".to_string());
+                notes.coded(
+                    "fat32.no_size",
+                    "the entry records no size; nothing to read",
+                );
             } else {
-                notes.push(
+                notes.coded(
+                    "fat32.chain_assumed_contiguous",
                     "FAT was cleared on deletion, so the chain is taken as contiguous from \
-                     the first cluster"
-                        .to_string(),
+                     the first cluster",
                 );
             }
 
@@ -614,6 +620,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 u16::from_le_bytes([e.raw[0x16], e.raw[0x17]]),
             );
 
+            let (note_texts, note_codes) = notes.into_parts();
             records.push(RecoveredRecord {
                 mft_record: e.index as u32,
                 sequence: 0,
@@ -639,7 +646,8 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 runs: run_details,
                 verdict,
                 confidence: (confidence.min(1.0) * 100.0).round() / 100.0,
-                notes,
+                notes: note_texts,
+                note_codes,
                 created: create_time,
                 modified: write_time,
                 mft_changed: None,

@@ -374,8 +374,6 @@
                     <TextBlock Text="{Binding SelectedStateTitle}" Classes="h2" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding SelectedVerdictDetail}" FontSize="11.5" TextWrapping="Wrap"
                                Foreground="{DynamicResource Ink2Brush}" />
-                    <TextBlock Text="{Binding SelectedEngineVerdict}" Classes="mono" FontSize="10"
-                               TextWrapping="Wrap" Foreground="{DynamicResource Ink3Brush}" />
                     <TextBlock Text="{Binding TakenNote}" Classes="small" TextWrapping="Wrap"
                                Foreground="{DynamicResource Ink3Brush}" />
                   </StackPanel>

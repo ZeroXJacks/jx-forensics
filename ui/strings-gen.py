@@ -51,6 +51,43 @@ NEW = {
     "carve.band": ("القطع لا تدخل في أعداد الأحكام", "carved items are not counted in the verdict numbers"),
     "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
     "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
+    "note.exfat.stream_missing": (
+        "ملحق التدفق (0xC0) غير موجود، فأول عنقود والحجم غير معروفين.",
+        "the stream extension is gone, so the first cluster and size are unknown"),
+    "note.exfat.no_first_cluster": (
+        "السجل لا يذكر أول عنقود، فلا شيء يُقرأ.",
+        "the record names no first cluster; nothing to read"),
+    "note.exfat.empty": (
+        "السجل يقول إن الملف كان بلا بيانات.",
+        "the record says the file held no data"),
+    "note.exfat.extent_recorded_contiguous": (
+        "السجل يقول إن التدفق كان مدى متتاليًا واحدًا، فالمدى مقروء من السجل لا مُخمَّن؛ "
+        "والعناقيد نفسها تحررت عند الحذف وقد تكون استُخدمت من جديد.",
+        "the record says the stream was one contiguous extent, so the extent is read from the "
+        "record rather than guessed; the clusters themselves were freed on deletion and may "
+        "have been reused"),
+    "note.exfat.extent_assumed_fragmented": (
+        "الملف كان متقطعًا: سلسلته في FAT مُسحت عند الحذف، فالمدى مأخوذ متتاليًا من أول "
+        "عنقود وقد يكون خطأ.",
+        "the file was fragmented: its FAT chain was cleared on deletion, so the extent is "
+        "taken as contiguous from the first cluster and may be wrong"),
+    "note.volume.not_clean": (
+        "الوحدة لم تُفصل فصلًا نظيفًا، فشجرة المجلدات قد تكون في منتصف تحديث.",
+        "the volume was not cleanly unmounted, so its directory tree may be mid-update"),
+    "note.fat32.name_lost": (
+        "الاسم الطويل ضاع عند الحذف؛ يُعرض الاسم القصير 8.3 وحرفه الأول غير معروف.",
+        "long name lost on deletion; the 8.3 name is shown, with its first character unknown"),
+    "note.fat32.no_first_cluster": (
+        "المُدخل لا يذكر أول عنقود، فلا شيء يُقرأ.",
+        "the entry names no first cluster; nothing to read"),
+    "note.fat32.no_size": (
+        "المُدخل لا يسجل حجمًا، فلا شيء يُقرأ.",
+        "the entry records no size; nothing to read"),
+    "note.fat32.chain_assumed_contiguous": (
+        "السلسلة في FAT مُسحت عند الحذف، فالمدى مأخوذ متتاليًا من أول عنقود. هذا افتراض "
+        "مكتوب، لا سجل.",
+        "FAT was cleared on deletion, so the chain is taken as contiguous from the first "
+        "cluster"),
     "m.fat": ("FAT32", "FAT32"),
     "m.exfat": ("exFAT", "exFAT"),
     "src.m.exfat.d": (

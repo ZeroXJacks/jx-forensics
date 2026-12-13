@@ -44,6 +44,13 @@ public sealed class ScanRecord
 
     [JsonPropertyName("notes")] public List<string>? Notes { get; set; }
 
+    /// <summary>
+    /// A code for each note the engine can have localized, with the position of
+    /// the sentence it explains in <see cref="Notes"/>. A note with no code is
+    /// shown as the engine wrote it, so an unknown code never renders blank.
+    /// </summary>
+    [JsonPropertyName("note_codes")] public List<NoteCode>? NoteCodes { get; set; }
+
     [JsonPropertyName("created")] public string? Created { get; set; }
 
     [JsonPropertyName("modified")] public string? Modified { get; set; }
@@ -150,4 +157,14 @@ public sealed class RunDetail
     public bool IsSparse => Lcn is null;
 
     public bool IsBroken => ClustersReallocated >= Clusters && Clusters > 0;
+}
+
+/// <summary>One note's stable code, and the values its localized sentence needs.</summary>
+public sealed class NoteCode
+{
+    [JsonPropertyName("index")] public int Index { get; set; }
+
+    [JsonPropertyName("code")] public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("params")] public Dictionary<string, string>? Params { get; set; }
 }
