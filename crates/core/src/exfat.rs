@@ -563,6 +563,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 streams: Vec::new(),
                 compressed: false,
                 extract_refused: None,
+                efs: None,
             });
 
             if set.directory && first >= 2 && taken == 0 {

@@ -28,7 +28,8 @@ been reused, and extracts what is still there. It is not a finished product.
 | `ui/` (Avalonia) | builds on Linux, 5 tests pass (headless render + extraction verification); lists every record with name, path, size, three timestamps and confidence, and saves through a destination picker whose result is re-hashed on disk |
 | CI | green on GitHub: fmt, clippy, tests and the release build on Linux and Windows |
 | `$UsnJrnl`, carving | built, in the paid component, not in this repository |
-| NTFS compression, EFS | detected and refused, **not decoded**: the record says so and no bytes are written |
+| NTFS compression | detected and refused, **not decoded**: the record says so and no bytes are written |
+| EFS | detected, read, and refused **with the certificate the file needs**: the `$EFS` stream is parsed, the record carries every DDF and DRF entry with the user, SID and certificate thumbprint, and the refusal names the thumbprint and the `certutil -exportPFX` command that produces the key file. Not decrypted: there is no way to decrypt EFS without the private half of one of those certificates, and this build is not given one. A record whose `$EFS` stream is gone says so instead, because no key brings that file back |
 | `$LogFile` | read, not replayed: 6 tests on a fixture log written by `tools/fixture/mklogfile.py` (2 pages of records, an LSN range, both clients, three `$MFT` changes attributed to records 33, 34 and 35). No log written by Windows has been tested, and `tests/fixtures/README.md` says why |
 | E01 (Expert Witness) | read: 4 tests on a container built by `tools/fixture/mkewf.py` - the same records, hashes and states as the raw FAT32 image, geometry read from the volume section, a damaged chunk refused rather than read. Single segment, EWF v1, zlib chunks only: multi-segment sets, EWF v2 (`LVF`), LZ4 chunks and encrypted segments are refused with a reason |
 | VSS | not built |

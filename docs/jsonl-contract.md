@@ -48,7 +48,7 @@ Fixed strings, so a script can match on them:
 - `no $DATA attribute left`
 - `directory record (no data stream)`
 - `compressed stream: NTFS compression units are not decoded in this build`
-- `encrypted stream: EFS is not decrypted in this build`
+- `EFS-encrypted: the file's key is encrypted to certificate <thumbprint> for <user>. ... certutil -exportPFX ...` (the sentence is built from the record's own `$EFS` stream, so the thumbprint and the user are the file's, not a template)
 
 ## What extraction writes, and what it refuses
 
@@ -64,6 +64,27 @@ Content is written only when the bytes can be stated honestly:
 - a compressed or encrypted stream is refused with the reason in
   `extract_refused`, because reading compression units as plain clusters would
   write noise and call it the file.
+
+## The efs section
+
+An EFS-encrypted record carries `efs` when its `$EFS` stream could be read:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `efs.version` | number | EFS version the stream declares (2 on every file seen so far) |
+| `efs.crypto_api_version` | number | CryptoAPI version the stream declares |
+| `efs.ddf` | array | one entry per user who may open the file |
+| `efs.drf` | array | one entry per recovery agent |
+| `efs.notes` | array | anything about the stream a reader should know before trusting it |
+
+Each entry has `kind` (`ddf` or `drf`), `thumbprint` (SHA-1 of the certificate the
+file's key was encrypted to, hex), and, when the stream carries them,
+`user_name`, `sid`, `container` and `provider`, plus `encrypted_key_bytes`.
+
+The section says what the file needs, not that it was decrypted: the bytes are
+not written, `state` is `refused`, and `extract_refused` carries the same
+sentence. A record whose `$EFS` attribute is gone has no `efs` section, and its
+refusal says the key went with the attribute.
 
 ## The journal fields
 

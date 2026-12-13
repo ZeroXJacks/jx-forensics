@@ -658,6 +658,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 streams: Vec::new(),
                 compressed: false,
                 extract_refused: None,
+                efs: None,
             });
 
             if e.is_directory() && e.deleted() && first >= 2 {

@@ -368,6 +368,33 @@ fn build_record(
 
     let compressed = data.map(|a| a.is_compressed()).unwrap_or(false);
     let encrypted = data.map(|a| a.is_encrypted()).unwrap_or(false);
+    // An encrypted record's $EFS stream is what says which certificate the
+    // file's key was encrypted to. Read it before the refusal is written, so
+    // the refusal can name that certificate instead of saying "encrypted".
+    let efs_raw = if encrypted {
+        match crate::efs::stream_of(&rec).cloned() {
+            Some(attr) => extract_attr(reader, &attr)?,
+            None => None,
+        }
+    } else {
+        None
+    };
+    let efs_parsed: Option<crate::efs::EfsStream> = match efs_raw.as_deref() {
+        Some(bytes) => Some(crate::efs::parse(bytes)?),
+        None => None,
+    };
+    let efs_verdict = if !encrypted {
+        None
+    } else if let Some(stream) = efs_parsed.as_ref() {
+        Some(stream.refusal(false))
+    } else {
+        Some(
+            "EFS-encrypted: the record has no $EFS stream left, so the file's key is gone with it. \
+             No certificate brings this file back; only the bytes of the record's own $EFS \
+             attribute would, and that attribute is not in the table any more"
+                .to_string(),
+        )
+    };
     // A compressed or encrypted stream is not a recoverable stream in this
     // build, whatever the bitmap says about its clusters. Saying "intact"
     // here would read as "you can have these bytes", and the user cannot.
@@ -377,7 +404,7 @@ fn build_record(
             "compressed stream: NTFS compression units are not decoded in this build".to_string();
     } else if encrypted {
         state = RecoveryState::Refused;
-        verdict = "encrypted stream: EFS is not decrypted in this build".to_string();
+        verdict = efs_verdict.clone().unwrap_or_default();
     }
     let mut extract_refused: Option<String> = None;
     let mut sha256 = None;
@@ -395,10 +422,7 @@ fn build_record(
                         .to_string(),
                 );
             } else if encrypted {
-                extract_refused = Some(
-                    "encrypted: the stream is EFS-encrypted, so the bytes are not written"
-                        .to_string(),
-                );
+                extract_refused = efs_verdict.clone();
             } else {
                 let out = output_path(dir, &path_str, &fn0.name, index);
                 let (digest, note) = extract_to_file(reader, &rec, bitmap, &out)?;
@@ -518,6 +542,7 @@ fn build_record(
         streams,
         compressed,
         extract_refused,
+        efs: efs_parsed,
     }))
 }
 /// Rebuild a record's path from parent references.
