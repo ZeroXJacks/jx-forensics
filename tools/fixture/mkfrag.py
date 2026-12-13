@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Write the fragmented carve fixture's source files.
 
-The point of this fixture is a file whose data is not in one place. Three
-filler files are written first; the first and the third are deleted, leaving two
-holes with the second still live between them. A JPEG is written into those
-holes, so its clusters sit on both sides of a file that is still there, and it
-is deleted last. Its bytes are free but no longer contiguous.
+The point of this fixture is a file whose data is in three places. Five filler
+files are written first; the first, third and fifth are deleted, leaving three
+holes with a live filler still between each pair of them. A JPEG is written into
+those holes, so its clusters sit on both sides of two files that are still
+there, and it is deleted last. Its bytes are free but no longer contiguous, and
+putting it back together means crossing two gaps.
 
 Everything is a multiple of the volume's 4096-byte cluster, so the layout is
-predictable: each filler is exactly 25 clusters, and the JPEG is 39, which is
-more than one hole and less than both, so it has to be split.
+predictable: each filler is exactly 15 clusters, and the JPEG is 39, which is
+more than two holes and less than three, so it has to use all three holes:
+15 clusters, then 15, then the remaining 9.
 
-The fill file takes the rest of the volume, so the two holes are the only free
+The fill file takes the rest of the volume, so the three holes are the only free
 space big enough for the JPEG: without it the allocator would simply put the
 JPEG at the end and the fixture would prove nothing.
 
@@ -28,7 +30,10 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/jx-frag-src"
 FILL = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 
 CLUSTER = 4096
-FILLER = CLUSTER * 25
+# Small enough that the JPEG cannot fit in two holes, big enough that it cannot
+# need a fourth.
+FILLER_CLUSTERS = 15
+FILLER = CLUSTER * FILLER_CLUSTERS
 
 
 def noise_png(path, width, height, seed=7):
@@ -56,16 +61,24 @@ def main():
 
     png = os.path.join(OUT, "noise.png")
     noise_png(png, 480, 300)
-    # A real JPEG, from a real encoder, sized to cross one hole and land in the
-    # next one.
+    # A real JPEG, from a real encoder, sized to cross two holes and land in the
+    # third one. If the encoder ever changes its output size out of this band
+    # the fixture stops proving what it says, so the size is checked here rather
+    # than discovered by a failing test later.
+    jpeg = os.path.join(OUT, "photo.jpg")
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-i", png, "-q:v", "8",
-         os.path.join(OUT, "photo.jpg")],
+        ["ffmpeg", "-v", "error", "-y", "-i", png, "-q:v", "8", jpeg],
         check=True)
     os.unlink(png)
+    clusters = (os.path.getsize(jpeg) + CLUSTER - 1) // CLUSTER
+    if not 2 * FILLER_CLUSTERS < clusters <= 3 * FILLER_CLUSTERS:
+        sys.exit(
+            f"photo.jpg is {clusters} clusters; the fixture needs more than "
+            f"{2 * FILLER_CLUSTERS} (two holes) and no more than "
+            f"{3 * FILLER_CLUSTERS} (three holes)")
 
     rng = random.Random(11)
-    for name in ("p1.bin", "p2.bin", "p3.bin"):
+    for name in ("p1.bin", "p2.bin", "p3.bin", "p4.bin", "p5.bin"):
         with open(os.path.join(OUT, name), "wb") as fh:
             fh.write(bytes(rng.getrandbits(8) for _ in range(FILLER)))
 

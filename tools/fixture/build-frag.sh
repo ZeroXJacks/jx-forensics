@@ -1,14 +1,15 @@
 #!/bin/sh
-# Rebuild the fragmented carving fixture: a real JPEG whose data is split by a
-# file that is still allocated, deleted with its clusters left free.
+# Rebuild the fragmented carving fixture: a real JPEG whose data is split by two
+# files that are still allocated, deleted with its clusters left free.
 #
 # Usage: tools/fixture/build-frag.sh [out.img.gz] [work-dir]
 #
-# The fill file has to take the rest of the volume so the two holes are the only
-# free space the JPEG can go into. How much that is depends on the volume's
+# The fill file has to take the rest of the volume so the three holes are the
+# only free space the JPEG can go into. How much that is depends on the volume's
 # metadata, so this measures it on a probe image and then shrinks the fill until
 # the volume accepts it. The result is checked by the tests: if the JPEG came out
-# contiguous the fixture proves nothing and the test that reads it fails.
+# in one piece, or in two, the fixture proves less than it says and the test that
+# reads it fails.
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:-"$HERE/../../tests/fixtures/jx-forensics-frag.img.gz"}
@@ -41,8 +42,9 @@ cp "$SRC/photo.jpg" "$HERE/../../tests/fixtures/frag-src/"
 rm -f "$PROBE"
 truncate -s "$SIZE" "$PROBE"
 "$WORK/root/sbin/mkntfs" -F -Q -L JXFRAG -c "$CLUSTER" "$PROBE" >/dev/null
-printf 'mkdir /Frag\nput %s /Frag/p1.bin\nput %s /Frag/p2.bin\nput %s /Frag/p3.bin\n' \
-    "$SRC/p1.bin" "$SRC/p2.bin" "$SRC/p3.bin" | "$WORK/ntfsbuild" "$PROBE" >/dev/null
+printf 'mkdir /Frag\nput %s /Frag/p1.bin\nput %s /Frag/p2.bin\nput %s /Frag/p3.bin\nput %s /Frag/p4.bin\nput %s /Frag/p5.bin\n' \
+    "$SRC/p1.bin" "$SRC/p2.bin" "$SRC/p3.bin" "$SRC/p4.bin" "$SRC/p5.bin" \
+    | "$WORK/ntfsbuild" "$PROBE" >/dev/null
 INFO=$("$WORK/root/sbin/ntfsresize" --info --force "$PROBE" 2>&1)
 VOL=$(printf '%s\n' "$INFO" | sed -n 's/^Current volume size: \([0-9]*\) bytes.*/\1/p')
 TOP=$(printf '%s\n' "$INFO" | sed -n 's/^You might resize at \([0-9]*\) bytes.*/\1/p')

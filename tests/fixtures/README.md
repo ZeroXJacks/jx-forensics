@@ -19,6 +19,7 @@ so.
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
+| `jx-forensics-frag.img.gz` | yes, `crates/core/tests/frag_fixture.rs` (the fixture's own geometry; the stitching test is the carver's) |
 
 ## What is on the volume
 
@@ -337,3 +338,55 @@ in pieces.
 The file is made of a repeating pattern, which is why a 12 MB file compresses to
 232 KB here. It is still the exact bytes that were written, and the test hashes
 what came back.
+
+# The fragmented carving fixture
+
+`jx-forensics-frag.img.gz` is a 16 MB NTFS volume with one deleted JPEG whose
+data is in three pieces. Five filler files of 15 clusters each are written, the
+first, third and fifth are deleted, and a fill takes the rest of the volume so
+the three holes are the only free space there is. The JPEG is 158,647 bytes, 39
+clusters: more than two holes and fewer than three, so the allocator has to use
+all of them, with `p2.bin` and `p4.bin` still allocated between the pieces. The
+JPEG is deleted last. Its bytes are free, they are not contiguous, and putting
+them back together means crossing two gaps.
+
+The record survives, so the free engine reads the runlist and gets the file back
+(`crates/core/tests/frag_fixture.rs` checks exactly that, byte for byte). The
+image exists for the paid carver, which has no record to ask: the signature is
+in one free run and the end marker is two runs later.
+
+## What a carver has to report on it
+
+These are the numbers `crates/core/tests/frag_fixture.rs` asserts from the
+image, so the paid test cannot disagree with the fixture it reads:
+
+| | |
+|---|---|
+| the item's `size` | 158,647 |
+| the item's `sha256` | the SHA-256 of `frag-src/photo.jpg` |
+| `stitched_gaps` | 2 |
+| `gap_bytes` | 122,880 (two gaps of 15 clusters of 4096 bytes) |
+| `complete` | false: joined bytes are never called whole |
+| `CarveSummary.found` / `.complete` / `.stitched` | 1 / 0 / 1 |
+| the bytes written by extraction | equal to `frag-src/photo.jpg`, and to the item's own hash |
+
+A carver that reads one free run at a time finds the signature in the first run
+and reports the item unfinished, with no gaps and no gap bytes. That is the
+failure this fixture is built to catch.
+
+## How it was made, and regenerating
+
+No root and no FUSE: `mkntfs` formats the image, and the files are written and
+deleted through `libntfs-3g`'s own `ntfs_create()` / `ntfs_delete()` by
+`tools/fixture/ntfsbuild.c`. `tools/fixture/mkfrag.py` writes the sources, and
+refuses to build if the JPEG stops being the right number of clusters for the
+three holes. `tools/fixture/build-frag.sh` measures the volume's own overhead on
+a probe image and shrinks the fill until the layout fits.
+
+```sh
+tools/fixture/build-frag.sh          # rewrites tests/fixtures/jx-forensics-frag.img.gz
+```
+
+The build is deterministic apart from the volume serial and timestamps, and
+nothing here compares a recorded stream, so a rebuild does not invalidate
+`expected.jsonl` or `expected-stream.jsonl`.

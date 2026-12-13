@@ -1,16 +1,20 @@
-# The fragmented carve fixture: a JPEG whose data is split by a live file.
+# The fragmented carve fixture: a JPEG whose data is split by two live files.
 #
-# p1, p2 and p3 are written in that order and fill takes the rest of the volume.
-# p1 and p3 are then deleted, leaving two holes with p2 still allocated between
-# them. The JPEG is bigger than one hole, so it has to be written across both,
-# with p2's clusters in the middle. It is deleted last: its bytes are free, but
-# they are not contiguous any more.
+# p1 to p5 are written in that order and fill takes the rest of the volume.
+# p1, p3 and p5 are then deleted, leaving three holes with p2 and p4 still
+# allocated between them. The JPEG is bigger than two holes, so it has to be
+# written across all three, with p2's and p4's clusters in the middle. It is
+# deleted last: its bytes are free, but they are in three pieces and putting
+# them back together means crossing two gaps.
 mkdir /Frag
 put @ORIG@/p1.bin /Frag/p1.bin
 put @ORIG@/p2.bin /Frag/p2.bin
 put @ORIG@/p3.bin /Frag/p3.bin
+put @ORIG@/p4.bin /Frag/p4.bin
+put @ORIG@/p5.bin /Frag/p5.bin
 put @ORIG@/fill.bin /Frag/fill.bin
 rm /Frag/p1.bin
 rm /Frag/p3.bin
+rm /Frag/p5.bin
 put @ORIG@/photo.jpg /Frag/photo.jpg
 rm /Frag/photo.jpg
