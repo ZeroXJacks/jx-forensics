@@ -16,7 +16,17 @@ pub struct MftReader<'a> {
     pub mft_bytes: u64,
     pub record_count: u32,
     cache: HashMap<u32, MftRecord>,
+    /// The last block of raw records read, and the index it starts at.
+    ///
+    /// A record is 1 KB and a scan asks for every one of them in order, so
+    /// reading a record at a time costs one seek and one read per record. A
+    /// block is the same bytes fetched once: 64 records, 64 KB, and the scan
+    /// asks the image 64 times less often for the same data.
+    block: Option<(u32, Vec<u8>)>,
 }
+
+/// Records read from the image in one go.
+const BLOCK_RECORDS: u32 = 64;
 
 impl<'a> MftReader<'a> {
     pub fn open(img: &'a mut Image) -> Result<Self> {
@@ -50,6 +60,7 @@ impl<'a> MftReader<'a> {
             mft_bytes,
             record_count,
             cache: HashMap::new(),
+            block: None,
         })
     }
 
@@ -60,27 +71,7 @@ impl<'a> MftReader<'a> {
     /// Read `len` bytes at `offset` of a runlist-addressed stream.
     pub fn read_vcn_runs(&mut self, runs: &[DataRun], offset: u64, len: u64) -> Result<Vec<u8>> {
         let cs = self.boot.cluster_size as u64;
-        let mut out = Vec::with_capacity(len as usize);
-        let mut pos: u64 = 0;
-        for run in runs {
-            let run_start = pos;
-            let run_end = pos + run.clusters * cs;
-            pos = run_end;
-            let lo = offset.max(run_start);
-            let hi = (offset + len).min(run_end);
-            if hi <= lo {
-                continue;
-            }
-            let want = (hi - lo) as usize;
-            match run.lcn {
-                Some(lcn) => {
-                    let abs = lcn as u64 * cs + (lo - run_start);
-                    out.extend_from_slice(&self.img.read_at(abs, want)?);
-                }
-                None => out.extend(std::iter::repeat(0u8).take(want)),
-            }
-        }
-        Ok(out)
+        read_stream(self.img, runs, cs, offset, len)
     }
 
     pub fn record_raw(&mut self, index: u32) -> Result<Option<Vec<u8>>> {
@@ -89,12 +80,44 @@ impl<'a> MftReader<'a> {
         if off + size > self.mft_bytes {
             return Ok(None);
         }
-        if self.mft_runs.is_empty() {
-            let abs = self.boot.mft_lcn * self.boot.cluster_size as u64 + off;
-            return Ok(Some(self.img.read_at(abs, size as usize)?));
+
+        // Inside the block that was read last: hand back the slice.
+        if let Some((first, bytes)) = &self.block {
+            if index >= *first {
+                let start = (index - *first) as usize * size as usize;
+                if start + size as usize <= bytes.len() {
+                    return Ok(Some(bytes[start..start + size as usize].to_vec()));
+                }
+            }
         }
-        let runs = self.mft_runs.clone();
-        Ok(Some(self.read_vcn_runs(&runs, off, size)?))
+
+        // Read the block this record belongs to. The block starts on a
+        // multiple of BLOCK_RECORDS so consecutive records share it.
+        let first = index - (index % BLOCK_RECORDS);
+        let block_off = first as u64 * size;
+        let records_left = (self.mft_bytes - block_off) / size;
+        let count = BLOCK_RECORDS.min(records_left as u32).max(1);
+        let want = count as u64 * size;
+        let bytes = if self.mft_runs.is_empty() {
+            let abs = self.boot.mft_lcn * self.boot.cluster_size as u64 + block_off;
+            self.img.read_at(abs, want as usize)?
+        } else {
+            let Self { img, mft_runs, .. } = self;
+            read_stream(
+                img,
+                mft_runs,
+                self.boot.cluster_size as u64,
+                block_off,
+                want,
+            )?
+        };
+        let start = (index - first) as usize * size as usize;
+        if start + size as usize > bytes.len() {
+            return Ok(None);
+        }
+        let out = bytes[start..start + size as usize].to_vec();
+        self.block = Some((first, bytes));
+        Ok(Some(out))
     }
 
     /// Parse (and cache) one MFT record.
@@ -185,4 +208,38 @@ mod tests {
         assert!(!bm.is_allocated(16));
         assert_eq!(bm.allocated_count(), 3);
     }
+}
+
+/// Read `len` bytes at `offset` of a runlist-addressed stream, straight from the
+/// image. Free of `self` so a caller can hold the runlist by reference while the
+/// image is borrowed mutably.
+fn read_stream(
+    img: &mut Image,
+    runs: &[DataRun],
+    cluster_size: u64,
+    offset: u64,
+    len: u64,
+) -> Result<Vec<u8>> {
+    let cs = cluster_size;
+    let mut out = Vec::with_capacity(len as usize);
+    let mut pos: u64 = 0;
+    for run in runs {
+        let run_start = pos;
+        let run_end = pos + run.clusters * cs;
+        pos = run_end;
+        let lo = offset.max(run_start);
+        let hi = (offset + len).min(run_end);
+        if hi <= lo {
+            continue;
+        }
+        let want = (hi - lo) as usize;
+        match run.lcn {
+            Some(lcn) => {
+                let abs = lcn as u64 * cs + (lo - run_start);
+                out.extend_from_slice(&img.read_at(abs, want)?);
+            }
+            None => out.extend(std::iter::repeat(0u8).take(want)),
+        }
+    }
+    Ok(out)
 }
