@@ -74,21 +74,22 @@ public sealed class CliScanEngine : IScanEngine
         var carvedJsonl = Path.Combine(Path.GetTempPath(), $"jx-carved-{Guid.NewGuid():N}.jsonl");
         try
         {
-            var result = await RunAsync(
-                    new[]
-                    {
-                        "scan", imagePath, "--jsonl", jsonl,
-                        "--carve", "--carve-jsonl", carvedJsonl,
-                    },
-                    null,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            // Ask what this build can do before asking it to do it: the free
+            // edition exits 2 on --carve, and a scan that died on a flag the
+            // build does not have would report an empty volume as an answer.
+            var volume = await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false);
+            var args = new List<string> { "scan", imagePath, "--jsonl", jsonl };
+            if (volume?.CanCarve == true)
+            {
+                args.Add("--carve");
+                args.Add("--carve-jsonl");
+                args.Add(carvedJsonl);
+            }
+
+            await RunAsync(args.ToArray(), null, cancellationToken).ConfigureAwait(false);
             var records = ReadJsonl(jsonl);
-            var carved = ReadCarvedJsonl(carvedJsonl);
-            return new ScanOutcome(
-                await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false),
-                records,
-                carved);
+            var carved = volume?.CanCarve == true ? ReadCarvedJsonl(carvedJsonl) : null;
+            return new ScanOutcome(volume, records, carved);
         }
         finally
         {
@@ -108,13 +109,21 @@ public sealed class CliScanEngine : IScanEngine
         try
         {
             // --carve with --extract also writes the carved bytes, into
-            // <destination>/carved, so one pass fills both folders.
-            var args = new[]
+            // <destination>/carved, so one pass fills both folders. Only when
+            // this build has a carver: the free edition exits 2 on the flag.
+            var probed = await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false);
+            var args = new List<string>
             {
-                "scan", imagePath, "--jsonl", jsonl, "--extract", destination,
-                "--progress", "--carve", "--carve-jsonl", carvedJsonl,
+                "scan", imagePath, "--jsonl", jsonl, "--extract", destination, "--progress",
             };
-            var result = await RunAsync(args, line =>
+            if (probed?.CanCarve == true)
+            {
+                args.Add("--carve");
+                args.Add("--carve-jsonl");
+                args.Add(carvedJsonl);
+            }
+
+            var result = await RunAsync(args.ToArray(), line =>
             {
                 const string marker = "@record ";
                 if (!line.StartsWith(marker, StringComparison.Ordinal))
@@ -137,8 +146,8 @@ public sealed class CliScanEngine : IScanEngine
             }, cancellationToken).ConfigureAwait(false);
 
             var records = ReadJsonl(jsonl);
-            var carved = ReadCarvedJsonl(carvedJsonl);
-            var volume = await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false);
+            var carved = probed?.CanCarve == true ? ReadCarvedJsonl(carvedJsonl) : null;
+            var volume = probed;
             if (result.ExitCode != 0 && records.Count == 0)
             {
                 throw new InvalidOperationException(

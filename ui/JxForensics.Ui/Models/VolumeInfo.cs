@@ -26,4 +26,24 @@ public sealed class VolumeInfo
     [JsonPropertyName("volume_serial")] public ulong VolumeSerial { get; set; }
 
     [JsonPropertyName("clusters_allocated")] public ulong? ClustersAllocated { get; set; }
+
+    /// <summary>What the paid stage can do in this build, and why when it cannot.</summary>
+    [JsonPropertyName("pro")] public ProStages? Pro { get; set; }
+
+    public bool CanCarve => Pro?.Carve?.Available == true;
+}
+
+/// <summary>The two paid capabilities, as <c>info --json</c> reports them.</summary>
+public sealed class ProStages
+{
+    [JsonPropertyName("carve")] public ProStage? Carve { get; set; }
+
+    [JsonPropertyName("journal")] public ProStage? Journal { get; set; }
+}
+
+public sealed class ProStage
+{
+    [JsonPropertyName("available")] public bool Available { get; set; }
+
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
 }
