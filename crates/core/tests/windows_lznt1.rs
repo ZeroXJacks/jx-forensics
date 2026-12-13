@@ -48,6 +48,41 @@ fn diskpart(script: &str) -> String {
     text
 }
 
+/// The NTFS volume inside the VHD, as its own file.
+///
+/// `diskpart` writes a partition table, so the volume does not start at byte 0
+/// of the VHD and the engine, which takes a volume image, would see the MBR and
+/// say `NotNtfs`. This finds the first partition the table names and copies the
+/// volume out, which is what a forensic reader does with a partitioned disk.
+fn volume_slice(vhd: &Path) -> Vec<u8> {
+    let disk = std::fs::read(vhd).expect("the VHD reads back");
+    assert!(disk.len() > 512, "a VHD should be bigger than one sector");
+    assert_eq!(
+        &disk[510..512],
+        &[0x55, 0xAA],
+        "the VHD should carry a partition table"
+    );
+    let mut start = None;
+    for i in 0..4 {
+        let entry = 0x1BE + 16 * i;
+        let kind = disk[entry + 4];
+        let lba = u32::from_le_bytes([
+            disk[entry + 8],
+            disk[entry + 9],
+            disk[entry + 10],
+            disk[entry + 11],
+        ]) as usize;
+        if kind != 0 && lba != 0 {
+            start = Some((kind, lba * 512));
+            break;
+        }
+    }
+    let (kind, offset) = start.expect("the partition table names a partition");
+    assert_eq!(kind, 0x07, "the partition should be NTFS (type 0x07)");
+    assert!(offset < disk.len(), "the partition starts inside the VHD");
+    disk[offset..].to_vec()
+}
+
 /// A drive letter nothing is using, so the test does not collide with the
 /// runner's own volumes.
 fn spare_letter() -> char {
@@ -178,7 +213,10 @@ fn a_file_windows_compressed_itself_is_detected_and_refused() {
         extract_dir: Some(out.clone()),
         ..ScanOptions::default()
     };
-    let report = scan_image(&fixture.vhd, &opts).expect("the VHD scans as an image");
+    let slice = PathBuf::from(r"C:\jx-lznt1-volume.img");
+    std::fs::write(&slice, volume_slice(&fixture.vhd)).expect("the volume slice is written");
+    let report = scan_image(&slice, &opts).expect("the volume scans as an image");
+    let _ = std::fs::remove_file(&slice);
     let record = report
         .records
         .iter()
