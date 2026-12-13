@@ -37,10 +37,18 @@
         <StackPanel Spacing="10">
           <TextBlock Text="{Binding Loc.LicStateA}" FontSize="15" LineHeight="24" FontWeight="SemiBold"
                      Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding Loc.LicStep1}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
-                     Foreground="{DynamicResource Ink2Brush}" />
-          <TextBlock Text="{Binding Loc.LicStep2}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
-                     Foreground="{DynamicResource Ink2Brush}" />
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" Text="1." Classes="mono" FontSize="13" LineHeight="22"
+                       FlowDirection="LeftToRight" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Column="1" Text="{Binding Loc.LicStep1}" FontSize="13" LineHeight="22"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" Text="2." Classes="mono" FontSize="13" LineHeight="22"
+                       FlowDirection="LeftToRight" Foreground="{DynamicResource Ink2Brush}" />
+            <TextBlock Grid.Column="1" Text="{Binding Loc.LicStep2}" FontSize="13" LineHeight="22"
+                       TextWrapping="Wrap" Foreground="{DynamicResource Ink2Brush}" />
+          </Grid>
           <Button Classes="primary" Content="{Binding Loc.LicImport}"
                   Command="{Binding ImportCommand}" IsVisible="{Binding CanImport}"
                   HorizontalAlignment="Left" Margin="0,4,0,0" />
