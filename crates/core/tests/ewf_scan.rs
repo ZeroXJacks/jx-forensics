@@ -97,6 +97,8 @@ fn the_container_geometry_is_read_from_the_volume_section() {
     let container = ewf::Ewf::open(&e01).expect("container opens");
 
     assert_eq!(container.bytes_per_sector, 512);
+    assert_eq!(container.media_type, 0x01, "a fixed disk");
+    assert_eq!(container.media_flags, 0x03, "an image of physical media");
     assert_eq!(container.sectors_per_chunk, 64);
     assert_eq!(
         container.sector_count, 131_072,

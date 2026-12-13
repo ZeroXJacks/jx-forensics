@@ -11,9 +11,10 @@
 //! (`.E02`, `.E03` ...), EWF version 2 (`LVF`), LZ4 chunks, and encrypted
 //! segments. Those are real parts of the format and are not implemented.
 //!
-//! Every section descriptor and the chunk table carry Adler-32 checksums; both
-//! are verified here, because a container that has been damaged in transit is
-//! exactly the kind of thing a forensic tool must not read past silently.
+//! Every section descriptor carries an Adler-32 checksum, and so do the chunk
+//! table's header and its offset array; all three are verified here, because a
+//! container that has been damaged in transit is exactly the kind of thing a
+//! forensic tool must not read past silently.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -31,6 +32,9 @@ pub const SIGNATURE_V2: &[u8; 8] = b"LVF\x09\x0d\x0a\xff\x00";
 const SECTION_HEADER_LEN: usize = 76;
 const TABLE_HEADER_LEN: usize = 24;
 const VOLUME_LEN: usize = 1052;
+/// The largest chunk the format allows: 32768 sectors of 4096 bytes. A volume
+/// section claiming more than this is refused rather than allocated for.
+const MAX_CHUNK_BYTES: u64 = 32_768 * 4096;
 
 fn u32le(b: &[u8], o: usize) -> u32 {
     u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
@@ -84,6 +88,11 @@ pub struct Ewf {
     pub sectors_per_chunk: u32,
     pub bytes_per_sector: u32,
     pub sector_count: u64,
+    /// Media type byte from the volume section: 0x00 removable, 0x01 fixed,
+    /// 0x03 optical, 0x10 memory (RAM or a process).
+    pub media_type: u8,
+    /// Media flags byte from the volume section: bit 0 image, bit 1 physical.
+    pub media_flags: u8,
     /// One entry per chunk: absolute file offset and the table's size word.
     table: Vec<(u64, u32)>,
     /// The last chunk decoded, so a sequential scan decompresses each once.
@@ -118,12 +127,11 @@ impl Ewf {
             )));
         }
 
-        // Walk the section chain.
+        // Walk the section chain. The first section starts straight after the
+        // 13-byte file header: the header's fields_start byte is the constant 1,
+        // not an offset, and every writer starts the chain at 13.
         let mut sections = Vec::new();
-        let mut at = header[8] as u64; // fields_start
-        if at < 13 {
-            at = 13;
-        }
+        let mut at: u64 = header.len() as u64;
         while at + SECTION_HEADER_LEN as u64 <= file_len {
             let mut buf = [0u8; SECTION_HEADER_LEN];
             file.seek(SeekFrom::Start(at))?;
@@ -141,6 +149,23 @@ impl Ewf {
             }
             if kind.is_empty() {
                 break;
+            }
+            // A section says both where the next one starts and how big it is,
+            // and the two have to agree: a container that disagrees with itself
+            // is how a dual image is built, where one reader sees one image and
+            // another sees a second.
+            if next > at && size != 0 && size != next - at {
+                return Err(Error::Malformed(format!(
+                    "section '{kind}' at offset {at} says it is {size} bytes and the next section \
+                     starts {} bytes later; the container disagrees with itself",
+                    next - at
+                )));
+            }
+            if next > at && size < SECTION_HEADER_LEN as u64 {
+                return Err(Error::Malformed(format!(
+                    "section '{kind}' at offset {at} says it is {size} bytes, shorter than the \
+                     {SECTION_HEADER_LEN}-byte descriptor it starts with"
+                )));
             }
             sections.push(Section {
                 kind: kind.clone(),
@@ -162,18 +187,53 @@ impl Ewf {
                     "the E01 has no volume section, so its geometry is unknown".to_string(),
                 )
             })?;
+        // The volume section is 1052 bytes in the layout FTK Imager and EnCase 1
+        // to 7 write: media type at 0, chunk count at 4, sectors per chunk at 8,
+        // bytes per sector at 12, sector count at 16, media flags at 36, and the
+        // Adler-32 of the first 1048 at 1048. The original specification's
+        // 94-byte form keeps the same four values at 4, 8, 12 and 16, but it is
+        // the shape the SMART format (EWF-S01) uses, which stores its chunks in
+        // the table section instead of a sectors section. The section's size
+        // field counts its own 76-byte descriptor, so 1128 bytes is the smallest
+        // a section holding this body can be, and padding can make it larger.
+        let volume_body = volume.size.saturating_sub(SECTION_HEADER_LEN as u64);
+        if volume.size != 0 && volume_body < VOLUME_LEN as u64 {
+            if volume_body == 94 {
+                return Err(Error::Malformed(
+                    "this E01's volume section is the 94-byte form the original specification \
+                     defines, which the SMART format (EWF-S01) uses: that format keeps its \
+                     chunks in the table section rather than a sectors section, and this build \
+                     does not read that layout"
+                        .to_string(),
+                ));
+            }
+            return Err(Error::Malformed(format!(
+                "the E01's volume section holds {volume_body} bytes, and the layout FTK Imager \
+                 and EnCase 1 to 7 write is {VOLUME_LEN}"
+            )));
+        }
         let mut vbuf = vec![0u8; VOLUME_LEN];
         file.seek(SeekFrom::Start(volume.offset + SECTION_HEADER_LEN as u64))?;
         file.read_exact(&mut vbuf)?;
-        let chunk_count = u32le(&vbuf, 0) as u64;
-        let sectors_per_chunk = u32le(&vbuf, 4);
-        let bytes_per_sector = u32le(&vbuf, 8);
-        let sector_count = u64le(&vbuf, 12);
+        let media_type = vbuf[0];
+        let chunk_count = u32le(&vbuf, 4) as u64;
+        let sectors_per_chunk = u32le(&vbuf, 8);
+        let bytes_per_sector = u32le(&vbuf, 12);
+        let sector_count = u64le(&vbuf, 16);
+        let media_flags = vbuf[36];
         if bytes_per_sector == 0 || sectors_per_chunk == 0 || sector_count == 0 {
             return Err(Error::Malformed(
                 "the E01's volume section has a zero sector size, chunk size or sector count"
                     .to_string(),
             ));
+        }
+        let chunk_bytes = sectors_per_chunk as u64 * bytes_per_sector as u64;
+        if chunk_bytes > MAX_CHUNK_BYTES {
+            return Err(Error::Malformed(format!(
+                "the E01's volume section says {sectors_per_chunk} sectors of {bytes_per_sector} \
+                 bytes per chunk, {chunk_bytes} bytes, which is larger than the {MAX_CHUNK_BYTES} \
+                 the format allows"
+            )));
         }
         let stored_checksum = u32le(&vbuf, VOLUME_LEN - 4);
         if stored_checksum != 0 && stored_checksum != adler32(&vbuf[0..VOLUME_LEN - 4]) {
@@ -200,6 +260,12 @@ impl Ewf {
         file.read_exact(&mut thead)?;
         let entries = u32le(&thead, 0) as usize;
         let base_offset = u64le(&thead, 8);
+        let header_checksum = u32le(&thead, 20);
+        if header_checksum != 0 && header_checksum != adler32(&thead[0..20]) {
+            return Err(Error::Malformed(
+                "the E01's chunk table header fails its Adler-32 check".to_string(),
+            ));
+        }
         if entries as u64 != chunk_count {
             return Err(Error::Malformed(format!(
                 "the chunk table lists {entries} chunks but the volume section says {chunk_count}"
@@ -213,6 +279,20 @@ impl Ewf {
             let size = u32le(&entry_bytes, i * 8 + 4);
             table.push((base_offset + offset, size));
         }
+        // The table's footer is the Adler-32 of the offset array alone. Read it
+        // when the section is large enough to hold one, which every table
+        // written by the tools that define this layout is.
+        let body_len = table_section.size.saturating_sub(SECTION_HEADER_LEN as u64);
+        if body_len >= TABLE_HEADER_LEN as u64 + (entries as u64) * 8 + 4 {
+            let mut footer = [0u8; 4];
+            file.read_exact(&mut footer)?;
+            let footer_checksum = u32le(&footer, 0);
+            if footer_checksum != 0 && footer_checksum != adler32(&entry_bytes) {
+                return Err(Error::Malformed(format!(
+                    "the E01's chunk table fails its Adler-32 check over its {entries} entries"
+                )));
+            }
+        }
 
         let len = sector_count * bytes_per_sector as u64;
         Ok(Self {
@@ -223,6 +303,8 @@ impl Ewf {
             sectors_per_chunk,
             bytes_per_sector,
             sector_count,
+            media_type,
+            media_flags,
             table,
             cache: None,
         })

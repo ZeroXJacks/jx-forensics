@@ -25,17 +25,19 @@ def adler32(data: bytes) -> int:
 
 
 def section(kind: str, body: bytes, next_offset: int, padded: bool = True) -> bytes:
-    """One section descriptor followed by its body."""
-    size = len(body)
+    """One section descriptor followed by its body.
+
+    The size field counts the descriptor itself plus the body and its padding,
+    which is how the format defines it and how a reader bounds a section.
+    """
+    pad = (-(SECTION_LEN + len(body)) % 16) if padded else 0
+    size = SECTION_LEN + len(body) + pad
     head = bytearray(SECTION_LEN)
     head[0:16] = kind.encode("ascii").ljust(16, b"\0")
     struct.pack_into("<Q", head, 16, next_offset)
     struct.pack_into("<Q", head, 24, size)
     struct.pack_into("<I", head, 72, adler32(bytes(head[0:72])))
-    out = bytes(head) + body
-    if padded:
-        out += b"\0" * (-len(out) % 16)
-    return out
+    return bytes(head) + body + b"\0" * pad
 
 
 def main() -> None:
@@ -54,12 +56,17 @@ def main() -> None:
     # The file header: signature, fields_start, segment number, fields_end.
     head = SIGNATURE + bytes([1]) + struct.pack("<HH", 1, 0)
 
-    # "volume": the geometry the reader needs, with its own checksum.
+    # "volume": the geometry the reader needs, in the layout FTK Imager and
+    # EnCase 1 to 7 write. Media type at 0, chunk count at 4, sectors per chunk
+    # at 8, bytes per sector at 12, sector count at 16, media flags at 36, and
+    # the Adler-32 of the first 1048 bytes at 1048.
     volume = bytearray(1052)
-    struct.pack_into("<I", volume, 0, len(chunks))
-    struct.pack_into("<I", volume, 4, sectors_per_chunk)
-    struct.pack_into("<I", volume, 8, SECTOR)
-    struct.pack_into("<Q", volume, 12, sector_count)
+    volume[0] = 0x01  # fixed disk
+    struct.pack_into("<I", volume, 4, len(chunks))
+    struct.pack_into("<I", volume, 8, sectors_per_chunk)
+    struct.pack_into("<I", volume, 12, SECTOR)
+    struct.pack_into("<Q", volume, 16, sector_count)
+    volume[36] = 0x03  # an image of physical media
     struct.pack_into("<I", volume, 1048, adler32(bytes(volume[0:1048])))
 
     # "sectors": the compressed chunks, back to back.
@@ -72,10 +79,6 @@ def main() -> None:
         stored = zlib.compress(chunk, 9)
         table += struct.pack("<II", cursor, len(stored) | 0x8000_0000)
         cursor += len(stored)
-    table_head = bytearray(24)
-    struct.pack_into("<I", table_head, 0, len(chunks))
-    struct.pack_into("<Q", table_head, 8, 0)  # base_offset, filled in below
-    table_body = bytes(table_head) + bytes(table) + struct.pack("<I", adler32(bytes(table_head) + bytes(table)))
 
     # Lay the sections out: header -> volume -> sectors -> table -> done.
     # Every section is padded to a 16-byte boundary and each descriptor's
@@ -87,19 +90,24 @@ def main() -> None:
     volume_at = len(head)
     sectors_at = volume_at + span(len(volume))
     table_at = sectors_at + span(len(payload))
-    done_at = table_at + span(len(table_body))
     # The chunk table's entries are relative to the first byte of chunk data,
-    # which follows the sectors section's descriptor.
+    # which follows the sectors section's descriptor, so the table is built once
+    # that offset is known: its header checksum covers the base offset.
     chunk_data_at = sectors_at + SECTION_LEN
-
-    body = bytearray(table_body)
-    struct.pack_into("<Q", body, 8, chunk_data_at)
+    table_head = bytearray(24)
+    struct.pack_into("<I", table_head, 0, len(chunks))
+    struct.pack_into("<Q", table_head, 8, chunk_data_at)
+    struct.pack_into("<I", table_head, 20, adler32(bytes(table_head[0:20])))
+    # The footer is the Adler-32 of the offset array alone, as the format
+    # defines it, not of the header and the array together.
+    body = bytes(table_head) + bytes(table) + struct.pack("<I", adler32(bytes(table)))
+    done_at = table_at + span(len(body))
 
     blob = head
     blob += section("volume", bytes(volume), sectors_at)
     blob += section("sectors", payload, table_at)
     blob += section("table", bytes(body), done_at)
-    blob += section("done", b"", 0)
+    blob += section("done", b"", 0, padded=False)
 
     open(out_path, "wb").write(blob)
     print(f"wrote {out_path}: {len(blob)} bytes, {len(chunks)} chunk(s) of "
