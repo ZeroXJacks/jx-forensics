@@ -317,6 +317,21 @@
 
   <!-- ============ surfaces ============ -->
 
+  <!-- A log row that arrives while the extraction runs fades in over 180ms and
+       then stays put. Only opacity moves: nothing shifts, nothing is delayed. -->
+  <Style Selector="Border.logrow">
+    <Style.Animations>
+      <Animation Duration="0:0:0.18" Easing="CubicEaseOut" FillMode="Forward">
+        <KeyFrame Cue="0%">
+          <Setter Property="Opacity" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="Opacity" Value="1" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
   <Style Selector="Border.card">
     <Setter Property="Background" Value="{DynamicResource Bg1Brush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />

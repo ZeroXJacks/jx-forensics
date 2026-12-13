@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Media;
 using JxForensics.Ui.Models;
@@ -508,6 +510,24 @@ public sealed class FractionBar : Control
         AffectsRender<FractionBar>(ValueProperty, InkProperty, TrackProperty, ThicknessProperty);
         WidthProperty.OverrideDefaultValue<FractionBar>(22);
         HeightProperty.OverrideDefaultValue<FractionBar>(2);
+    }
+
+    /// <summary>
+    /// The bar eases to a new share instead of jumping, so a change of progress
+    /// is seen as movement rather than as a value that was always there. Short
+    /// enough to stay out of the way: 160ms, and only the share itself moves.
+    /// </summary>
+    public FractionBar()
+    {
+        Transitions = new Transitions
+        {
+            new DoubleTransition
+            {
+                Property = ValueProperty,
+                Duration = TimeSpan.FromMilliseconds(160),
+                Easing = new CubicEaseOut(),
+            },
+        };
     }
 
     public double Value
