@@ -6,11 +6,17 @@
 //! comes back: if the container reader were wrong anywhere, the records would
 //! differ, the hashes would differ, or the scan would fail outright.
 //!
-//! What this proves: the container reader, against a container written by that
-//! script. What it does not prove: that a container written by EnCase, FTK
-//! Imager or `ewfacquire` reads correctly - those writers produce section types
-//! and options this image does not contain, and the honest note is in the
-//! fixtures README.
+//! What this proves: the container reader, against two containers written by two
+//! different scripts. `mkewf.py` is our own writer; `mkewf2.py` was written from
+//! the specification separately and makes different choices on purpose - chunks
+//! stored uncompressed, all-zero chunks recorded as sparse, a table2 mirror, the
+//! case-data and hash sections in the way. A reader that agrees with both is
+//! reading the format rather than one writer's habits.
+//!
+//! What this does not prove: that a container written by EnCase, FTK Imager or
+//! `ewfacquire` reads correctly - those writers produce section types and
+//! options these images do not contain, and the honest note is in the fixtures
+//! README.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -112,6 +118,28 @@ fn the_container_geometry_is_read_from_the_volume_section() {
     );
     let kinds: Vec<&str> = container.sections.iter().map(|s| s.kind.as_str()).collect();
     assert_eq!(kinds, vec!["volume", "sectors", "table", "done"]);
+}
+
+#[test]
+fn a_container_from_a_second_writer_reports_the_same_records() {
+    // `jx-forensics-fat32-second.e01` is the same volume wrapped by
+    // `tools/fixture/mkewf2.py`, a writer built from the specification that
+    // shares no code with `mkewf.py`: it stores chunks uncompressed where
+    // compression would not pay, records all-zero chunks as sparse entries,
+    // writes a table2 mirror, and puts case-data and hash sections in the way.
+    let scratch = scratch("second");
+    let raw = raw_image(&scratch);
+    let e01 = fixture_dir().join("jx-forensics-fat32-second.e01");
+
+    let from_raw = scan(&raw);
+    let from_container = scan(&e01);
+
+    assert!(!from_raw.is_empty(), "the raw fixture recovers records");
+    assert_eq!(
+        digest(&from_raw),
+        digest(&from_container),
+        "a second writer's container must yield the same records, hashes and states"
+    );
 }
 
 #[test]
