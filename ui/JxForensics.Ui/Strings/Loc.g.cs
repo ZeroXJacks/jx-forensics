@@ -158,6 +158,16 @@ public sealed class Loc
     public string NoteFat32Name_lost => Localization.T("note.fat32.name_lost");
     public string NoteFat32No_first_cluster => Localization.T("note.fat32.no_first_cluster");
     public string NoteFat32No_size => Localization.T("note.fat32.no_size");
+    public string NoteNtfsExtract_no_data => Localization.T("note.ntfs.extract_no_data");
+    public string NoteNtfsExtract_partial => Localization.T("note.ntfs.extract_partial");
+    public string NoteNtfsExtract_short_read => Localization.T("note.ntfs.extract_short_read");
+    public string NoteNtfsJournal_partial => Localization.T("note.ntfs.journal_partial");
+    public string NoteNtfsJournal_path => Localization.T("note.ntfs.journal_path");
+    public string NoteNtfsParent_chain_loops => Localization.T("note.ntfs.parent_chain_loops");
+    public string NoteNtfsParent_deleted => Localization.T("note.ntfs.parent_deleted");
+    public string NoteNtfsParent_reused => Localization.T("note.ntfs.parent_reused");
+    public string NoteNtfsParent_unreadable => Localization.T("note.ntfs.parent_unreadable");
+    public string NoteNtfsRecord_unreadable => Localization.T("note.ntfs.record_unreadable");
     public string NoteVolumeNot_clean => Localization.T("note.volume.not_clean");
     public string PvExtract => Localization.T("pv.extract");
     public string PvMeta => Localization.T("pv.meta");

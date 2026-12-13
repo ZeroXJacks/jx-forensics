@@ -142,6 +142,21 @@ impl Notes {
         self.texts.push(text.into());
     }
 
+    /// Append another record's notes, keeping every code pointing at its own
+    /// sentence after the shift.
+    pub fn append(&mut self, mut other: Notes) {
+        let base = self.texts.len();
+        for mut code in other.codes.drain(..) {
+            code.index += base;
+            self.codes.push(code);
+        }
+        self.texts.append(&mut other.texts);
+    }
+
+    pub fn texts(&self) -> &[String] {
+        &self.texts
+    }
+
     pub fn len(&self) -> usize {
         self.texts.len()
     }

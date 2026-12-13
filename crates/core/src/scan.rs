@@ -12,7 +12,7 @@ use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::pro::{JournalResolver, ProStage, ProStatus};
 use crate::report::{
-    CarveSummary, CarvedItem, JournalEvidence, JournalSummary, RecordKind, RecoveredRecord,
+    CarveSummary, CarvedItem, JournalEvidence, JournalSummary, Notes, RecordKind, RecoveredRecord,
     RecoveryState, RunDetail, StreamInfo, VolumeInfo,
 };
 use crate::Image;
@@ -188,10 +188,10 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 } else if mft_lost {
                     path_str = hit.path;
                     path_source = Some("usn-partial".to_string());
-                    notes.push(
+                    notes.coded(
+                        "ntfs.journal_partial",
                         "change journal resolved only part of the path; the rest of the parent \
-                         chain is outside the journal's window"
-                            .to_string(),
+                         chain is outside the journal's window",
                     );
                 }
                 evidence = Some(hit.evidence);
@@ -252,7 +252,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         let confidence = if rec.is_dir {
             0.0
         } else {
-            confidence(&rec, data.is_some(), &notes, total, allocated, &fn0)
+            confidence(&rec, data.is_some(), notes.texts(), total, allocated, &fn0)
         };
 
         if let Some(min) = opts.min_confidence {
@@ -306,7 +306,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 } else {
                     let outcome = extract(&mut reader, &rec, bitmap.as_ref())?;
                     if let Some(note) = outcome.note {
-                        notes.push(note);
+                        notes.coded_with(note.code, note.text, &note.params);
                     }
                     if let Some(bytes) = outcome.bytes {
                         let digest = hex::encode(Sha256::digest(&bytes));
@@ -386,6 +386,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         }
 
         let times = rec.si.clone();
+        let (note_texts, note_codes) = notes.into_parts();
         records.push(RecoveredRecord {
             mft_record: index,
             sequence: rec.sequence,
@@ -409,8 +410,8 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             runs: run_details,
             verdict,
             confidence: (confidence * 100.0).round() / 100.0,
-            notes,
-            note_codes: Vec::new(),
+            notes: note_texts,
+            note_codes,
             created: ntfs::filetime_string(
                 times.as_ref().map(|t| t.created).unwrap_or(fn0.created),
             ),
@@ -483,70 +484,93 @@ fn path_of(
     index: u32,
     depth: u32,
     seen: &mut HashSet<u32>,
-) -> Result<(String, Vec<String>)> {
+) -> Result<(String, Notes)> {
     if depth > 64 || !seen.insert(index) {
-        return Ok((String::new(), vec!["parent chain loops".to_string()]));
+        let mut notes = Notes::new();
+        notes.coded("ntfs.parent_chain_loops", "parent chain loops");
+        return Ok((String::new(), notes));
     }
     if index == ROOT_RECORD {
-        return Ok((String::new(), Vec::new()));
+        return Ok((String::new(), Notes::new()));
     }
     let rec = match reader.record(index)? {
         Some(r) if !r.filenames.is_empty() => r,
-        _ => {
-            return Ok((
-                String::new(),
-                vec![format!("MFT record {index} unreadable")],
-            ))
-        }
+        _ => return Ok((String::new(), unreadable_note(index))),
     };
     let fn0 = match rec.primary_name() {
         Some(f) => f.clone(),
-        None => {
-            return Ok((
-                String::new(),
-                vec![format!("MFT record {index} unreadable")],
-            ))
-        }
+        None => return Ok((String::new(), unreadable_note(index))),
     };
 
     let parent = reader.record(fn0.parent_ref as u32)?;
     let parent = match parent {
         Some(p) if !p.filenames.is_empty() => p,
         _ => {
-            return Ok((
-                format!("\\{}", fn0.name),
-                vec![format!("parent MFT record {} unreadable", fn0.parent_ref)],
-            ))
+            let mut notes = Notes::new();
+            notes.coded_with(
+                "ntfs.parent_unreadable",
+                format!("parent MFT record {} unreadable", fn0.parent_ref),
+                &[("record", fn0.parent_ref.to_string())],
+            );
+            return Ok((format!("\\{}", fn0.name), notes));
         }
     };
 
-    let mut notes = Vec::new();
+    let mut notes = Notes::new();
     if parent.sequence != fn0.parent_seq {
         if parent.in_use {
-            notes.push(format!(
-                "parent MFT record {} was reused by a later file (sequence {} -> {}); the original path is lost",
-                fn0.parent_ref, fn0.parent_seq, parent.sequence
-            ));
+            notes.coded_with(
+                "ntfs.parent_reused",
+                format!(
+                    "parent MFT record {} was reused by a later file (sequence {} -> {}); the original path is lost",
+                    fn0.parent_ref, fn0.parent_seq, parent.sequence
+                ),
+                &[
+                    ("record", fn0.parent_ref.to_string()),
+                    ("from", fn0.parent_seq.to_string()),
+                    ("to", parent.sequence.to_string()),
+                ],
+            );
             return Ok((format!("<?{}>\\{}", fn0.parent_ref, fn0.name), notes));
         }
         let pname = parent
             .primary_name()
             .map(|f| f.name.clone())
             .unwrap_or_default();
-        notes.push(format!(
-            "parent directory MFT record {} ('{}') is deleted; path rebuilt from its surviving record (sequence {} -> {})",
-            fn0.parent_ref, pname, fn0.parent_seq, parent.sequence
-        ));
+        notes.coded_with(
+            "ntfs.parent_deleted",
+            format!(
+                "parent directory MFT record {} ('{}') is deleted; path rebuilt from its surviving record (sequence {} -> {})",
+                fn0.parent_ref, pname, fn0.parent_seq, parent.sequence
+            ),
+            &[
+                ("record", fn0.parent_ref.to_string()),
+                ("name", pname.clone()),
+                ("from", fn0.parent_seq.to_string()),
+                ("to", parent.sequence.to_string()),
+            ],
+        );
     }
 
-    let (parent_path, mut parent_notes) = path_of(reader, fn0.parent_ref as u32, depth + 1, seen)?;
-    notes.append(&mut parent_notes);
+    let (parent_path, parent_notes) = path_of(reader, fn0.parent_ref as u32, depth + 1, seen)?;
+    notes.append(parent_notes);
     let joined = if parent_path.is_empty() {
         format!("\\{}", fn0.name)
     } else {
         format!("{}\\{}", parent_path.trim_end_matches('\\'), fn0.name)
     };
     Ok((joined, notes))
+}
+
+/// The note for a record the table cannot read, with its code.
+fn unreadable_note(index: u32) -> Notes {
+    let mut notes = Notes::new();
+    notes.coded_with(
+        "ntfs.record_unreadable",
+        format!("MFT record {index} unreadable"),
+        &[("record", index.to_string())],
+    );
+    notes
 }
 
 /// The same judgement as [`verdict_of`], as a value the interface can switch on.
@@ -639,7 +663,14 @@ fn confidence(
 /// name, which is the one failure this tool exists to prevent.
 struct ExtractOutcome {
     bytes: Option<Vec<u8>>,
-    note: Option<String>,
+    note: Option<ExtractNote>,
+}
+
+/// What extraction has to say about itself, with the code the UI localizes.
+struct ExtractNote {
+    code: &'static str,
+    text: String,
+    params: Vec<(&'static str, String)>,
 }
 
 fn extract(
@@ -652,7 +683,11 @@ fn extract(
         None => {
             return Ok(ExtractOutcome {
                 bytes: None,
-                note: Some("no $DATA attribute left: nothing extracted".to_string()),
+                note: Some(ExtractNote {
+                    code: "ntfs.extract_no_data",
+                    text: "no $DATA attribute left: nothing extracted".to_string(),
+                    params: Vec::new(),
+                }),
             })
         }
     };
@@ -728,12 +763,24 @@ fn extract(
     }
 
     let note = if taken > 0 {
-        Some(format!(
-            "{taken} of {} clusters now belong to another file and were not written; {kept} written",
-            kept + taken
-        ))
+        Some(ExtractNote {
+            code: "ntfs.extract_partial",
+            text: format!(
+                "{taken} of {} clusters now belong to another file and were not written; {kept} written",
+                kept + taken
+            ),
+            params: vec![
+                ("taken", taken.to_string()),
+                ("total", (kept + taken).to_string()),
+                ("kept", kept.to_string()),
+            ],
+        })
     } else if (out.len() as u64) < n {
-        Some(format!("short read: {} of {} bytes", out.len(), n))
+        Some(ExtractNote {
+            code: "ntfs.extract_short_read",
+            text: format!("short read: {} of {} bytes", out.len(), n),
+            params: vec![("got", out.len().to_string()), ("want", n.to_string())],
+        })
     } else {
         None
     };

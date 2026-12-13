@@ -51,6 +51,41 @@ NEW = {
     "carve.band": ("القطع لا تدخل في أعداد الأحكام", "carved items are not counted in the verdict numbers"),
     "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
     "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
+    "note.ntfs.extract_no_data": (
+        "لم يبقَ أي $DATA في السجل، فلا شيء يُستخرج.",
+        "no $DATA attribute left: nothing extracted"),
+    "note.ntfs.extract_partial": (
+        "صارت {taken} من {total} عنقودًا لملف آخر ولم تُكتب؛ كُتب {kept}.",
+        "{taken} of {total} clusters now belong to another file and were not written; {kept} written"),
+    "note.ntfs.extract_short_read": (
+        "قراءة ناقصة: {got} من {want} بايت.",
+        "short read: {got} of {want} bytes"),
+    "note.ntfs.parent_deleted": (
+        "سجل MFT للمجلد الأب {record} ('{name}') محذوف؛ المسار أُعيد بناؤه من سجله الباقي "
+        "(التسلسل {from} -> {to}).",
+        "parent directory MFT record {record} ('{name}') is deleted; path rebuilt from its "
+        "surviving record (sequence {from} -> {to})"),
+    "note.ntfs.parent_reused": (
+        "سجل MFT للأب {record} أُعيد استخدامه لملف لاحق (التسلسل {from} -> {to})؛ المسار "
+        "الأصلي ضاع.",
+        "parent MFT record {record} was reused by a later file (sequence {from} -> {to}); the "
+        "original path is lost"),
+    "note.ntfs.parent_unreadable": (
+        "سجل MFT للأب {record} غير قابل للقراءة.",
+        "parent MFT record {record} unreadable"),
+    "note.ntfs.record_unreadable": (
+        "سجل MFT {record} غير قابل للقراءة.",
+        "MFT record {record} unreadable"),
+    "note.ntfs.parent_chain_loops": (
+        "سلسلة الأب تدور على نفسها.",
+        "parent chain loops"),
+    "note.ntfs.journal_path": (
+        "المسار أُعيد بناؤه من سجل التغييرات: سجل الجدول لم يعد يصل إلى الجذر.",
+        "path rebuilt from the change journal: the table record no longer resolves to the root"),
+    "note.ntfs.journal_partial": (
+        "سجل التغييرات حلّ جزءًا من المسار فقط؛ بقية سلسلة الأب خارج نافذة السجل.",
+        "change journal resolved only part of the path; the rest of the parent chain is outside "
+        "the journal's window"),
     "note.exfat.stream_missing": (
         "ملحق التدفق (0xC0) غير موجود، فأول عنقود والحجم غير معروفين.",
         "the stream extension is gone, so the first cluster and size are unknown"),
