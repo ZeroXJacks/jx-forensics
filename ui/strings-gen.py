@@ -51,6 +51,12 @@ NEW = {
     "carve.band": ("القطع لا تدخل في أعداد الأحكام", "carved items are not counted in the verdict numbers"),
     "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
     "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
+    "r2.audit.d": (
+        "السجل كما كتبه المحرك، بالإنجليزية، حتى يُقارن بالجملة المترجمة فوقه.",
+        "The record as the engine wrote it, in English, so the sentence above can be checked against it."),
+    "r2.audit.verdict": ("حكم المحرك", "Engine verdict"),
+    "r2.audit.notes": ("ملاحظات المحرك", "Engine notes"),
+    "r2.audit.path": ("المسار كما كتبه المحرك", "Path as the engine wrote it"),
     "note.ntfs.extract_no_data": (
         "لم يبقَ أي $DATA في السجل، فلا شيء يُستخرج.",
         "no $DATA attribute left: nothing extracted"),

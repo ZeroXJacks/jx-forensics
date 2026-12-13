@@ -138,6 +138,8 @@ public class WindowSmokeTests
             ("carved-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
             ("streams-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
             ("refused-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
+            ("audit-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
+            ("audit-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
         };
 
         foreach (var shot in shots)
@@ -165,6 +167,17 @@ public class WindowSmokeTests
                 {
                     vm.Results.Selected = withStreams;
                 }
+            }
+
+            // The audit shots show the engine's own sentences, which is the one
+            // place English is correct in an Arabic session.
+            if (shot.Name.StartsWith("audit-", StringComparison.Ordinal))
+            {
+                vm.Results.ShowAuditTab();
+            }
+            else
+            {
+                vm.Results.ShowRecordTab();
             }
 
             if (shot.Name.StartsWith("refused-", StringComparison.Ordinal))

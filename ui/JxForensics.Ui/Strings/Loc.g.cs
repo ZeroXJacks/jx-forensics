@@ -185,6 +185,10 @@ public sealed class Loc
     public string RLead => Localization.T("r.lead");
     public string RTitle => Localization.T("r.title");
     public string R2Audit => Localization.T("r2.audit");
+    public string R2AuditD => Localization.T("r2.audit.d");
+    public string R2AuditNotes => Localization.T("r2.audit.notes");
+    public string R2AuditPath => Localization.T("r2.audit.path");
+    public string R2AuditVerdict => Localization.T("r2.audit.verdict");
     public string R2Claim => Localization.T("r2.claim");
     public string R2Contig => Localization.T("r2.contig");
     public string R2Extent => Localization.T("r2.extent");

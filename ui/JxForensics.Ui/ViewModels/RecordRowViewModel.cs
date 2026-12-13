@@ -284,6 +284,14 @@ public sealed class RecordRowViewModel
     /// <summary>The engine's own sentence, kept verbatim next to the parsed state.</summary>
     public string EngineVerdict => _record.Verdict;
 
+    /// <summary>
+    /// The engine's notes as it wrote them, for the Audit tab. The record panel
+    /// shows the localized sentence; this is the source sentence beside it, so a
+    /// reader can check the translation against what the engine said.
+    /// </summary>
+    public string EngineNotes =>
+        _record.Notes is { Count: > 0 } notes ? string.Join(" · ", notes) : string.Empty;
+
     public bool IsOverwritten => State == RecoveryState.Overwritten;
 
     public bool HasRuns => RunCount > 0;

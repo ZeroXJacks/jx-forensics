@@ -46,6 +46,9 @@ public sealed class ResultsViewModel : ObservableObject
                 CarvedExtractRequested?.Invoke();
             }
         });
+        ShowRecordTabCommand = new RelayCommand(() => SelectPanel("record"));
+        ShowPreviewTabCommand = new RelayCommand(() => SelectPanel("preview"));
+        ShowAuditTabCommand = new RelayCommand(() => SelectPanel("audit"));
         ClearFiltersCommand = new RelayCommand(() =>
         {
             _showFree = _showPartial = _showOverwritten = true;
@@ -92,6 +95,18 @@ public sealed class ResultsViewModel : ObservableObject
     public ICommand ToggleOverwrittenCommand { get; }
 
     public ICommand ClearFiltersCommand { get; }
+
+    /// <summary>
+    /// The three tabs on the record panel. Record is what the tool made of the
+    /// record; Audit is the record as the engine wrote it, verbatim, which is
+    /// why that tab is the only place an English sentence is correct in an
+    /// Arabic session.
+    /// </summary>
+    public ICommand ShowRecordTabCommand { get; }
+
+    public ICommand ShowPreviewTabCommand { get; }
+
+    public ICommand ShowAuditTabCommand { get; }
 
     public ICommand ExtractCarvedCommand { get; }
 
@@ -156,8 +171,50 @@ public sealed class ResultsViewModel : ObservableObject
 
     public bool SelectedIsCarved => _selectedCarved is not null;
 
+    private string _panelTab = "record";
+
+    /// <summary>Open a panel tab without a click, for the render test.</summary>
+    public void ShowAuditTab() => SelectPanel("audit");
+
+    /// <summary>Open the record tab without a click, for the render test.</summary>
+    public void ShowRecordTab() => SelectPanel("record");
+
+    private void SelectPanel(string tab)
+    {
+        _panelTab = tab;
+        Raise(nameof(ShowRecordPanel));
+        Raise(nameof(ShowPreviewPanel));
+        Raise(nameof(ShowAuditPanel));
+        Raise(nameof(SelectedEngineNotes));
+        Raise(nameof(SelectedHasEngineNotes));
+        Raise(nameof(ShowPreviewPanel));
+        Raise(nameof(ShowAuditPanel));
+        Raise(nameof(SelectedEngineNotes));
+        Raise(nameof(SelectedHasEngineNotes));
+        Raise(nameof(RecordTabOn));
+        Raise(nameof(PreviewTabOn));
+        Raise(nameof(AuditTabOn));
+    }
+
+    public bool RecordTabOn => _panelTab == "record";
+
+    public bool PreviewTabOn => _panelTab == "preview";
+
+    public bool AuditTabOn => _panelTab == "audit";
+
     /// <summary>The record blocks hide while a carved item is selected.</summary>
-    public bool ShowRecordPanel => _selectedCarved is null;
+    public bool ShowRecordPanel => _selectedCarved is null && _panelTab == "record";
+
+    /// <summary>The preview tab: what the tool can show of the file itself.</summary>
+    public bool ShowPreviewPanel => _selectedCarved is null && _panelTab == "preview";
+
+    /// <summary>The audit tab: the record as the engine wrote it, verbatim.</summary>
+    public bool ShowAuditPanel => _selectedCarved is null && _panelTab == "audit";
+
+    /// <summary>The engine's own note sentences, in the language it wrote them.</summary>
+    public string SelectedEngineNotes => _selected?.EngineNotes ?? string.Empty;
+
+    public bool SelectedHasEngineNotes => !string.IsNullOrEmpty(_selected?.EngineNotes);
 
     public bool HasCarved => _carvedCount > 0;
 

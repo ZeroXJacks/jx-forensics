@@ -312,11 +312,12 @@
           <Border Grid.Row="0" Height="44" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="0,0,0,1" Padding="16,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
-              <Button Classes="tab" Classes.on="{Binding ShowRecordPanel}" Content="{Binding Loc.R2Rec}"
-                      Focusable="False" />
-              <TextBlock Text="{Binding Loc.R2Preview}" Classes="label" VerticalAlignment="Center"
-                         Margin="0,0,18,0" />
-              <TextBlock Text="{Binding Loc.R2Audit}" Classes="label" VerticalAlignment="Center" />
+              <Button Classes="tab" Classes.on="{Binding RecordTabOn}" Content="{Binding Loc.R2Rec}"
+                      Focusable="False" Command="{Binding ShowRecordTabCommand}" />
+              <Button Classes="tab" Classes.on="{Binding PreviewTabOn}" Content="{Binding Loc.R2Preview}"
+                      Focusable="False" Command="{Binding ShowPreviewTabCommand}" />
+              <Button Classes="tab" Classes.on="{Binding AuditTabOn}" Content="{Binding Loc.R2Audit}"
+                      Focusable="False" Command="{Binding ShowAuditTabCommand}" />
             </StackPanel>
           </Border>
 
@@ -361,6 +362,33 @@
                          HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" />
             </Grid>
           </StackPanel>
+
+          <!-- the audit tab: the record as the engine wrote it, verbatim -->
+          <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                        IsVisible="{Binding ShowAuditPanel}">
+            <StackPanel Margin="16,10,16,16" Spacing="10">
+              <TextBlock Text="{Binding Loc.R2AuditD}" Classes="small" TextWrapping="Wrap"
+                         Foreground="{DynamicResource Ink3Brush}" />
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Loc.R2AuditVerdict}" Classes="label" />
+                <TextBlock Text="{Binding SelectedEngineVerdict}" Classes="mono" FontSize="10.5"
+                           TextWrapping="Wrap" FlowDirection="LeftToRight"
+                           HorizontalAlignment="Left" />
+              </StackPanel>
+              <StackPanel Spacing="4" IsVisible="{Binding SelectedHasEngineNotes}">
+                <TextBlock Text="{Binding Loc.R2AuditNotes}" Classes="label" />
+                <TextBlock Text="{Binding SelectedEngineNotes}" Classes="mono" FontSize="10.5"
+                           TextWrapping="Wrap" FlowDirection="LeftToRight"
+                           HorizontalAlignment="Left" />
+              </StackPanel>
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Loc.R2AuditPath}" Classes="label" />
+                <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="10.5"
+                           TextWrapping="Wrap" FlowDirection="LeftToRight"
+                           HorizontalAlignment="Left" />
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
 
           <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel IsVisible="{Binding ShowRecordPanel}" Margin="0,0,0,8">
