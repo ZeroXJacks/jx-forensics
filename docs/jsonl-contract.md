@@ -111,6 +111,19 @@ The scan header reports what the pass covered (`free_bytes`, `bytes_scanned`,
 different statements. Only clusters `$Bitmap` marks free are read: a cluster
 another file owns is that file's.
 
+## `$LogFile` is not in this stream
+
+The log summary is not a recovered record, so it is not written to JSONL. The
+CLI prints it (`$LogFile   : ...`) and a library caller reads it from
+`ScanReport.logfile`: stream size, page size, pages walked, pages and records
+rejected, the LSN range, the current LSN, the client names, and up to 64 decoded
+records with their LSN, previous LSN, type, client, payload length and - for an
+`$MFT` record - the target record number and the byte offset inside it.
+
+A log that does not validate is reported with a `note` and zero records. It is
+never reported as an empty log, because "empty" and "torn" mean different
+things to whoever is reading the report.
+
 ## Why not one JSON document
 
 A scan of a large volume produces hundreds of thousands of records. JSONL

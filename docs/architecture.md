@@ -62,8 +62,12 @@ MFT record cannot be overwritten without the record itself being reused.
 - No `$UsnJrnl` reader and no carver. Both exist in the paid component, which
   this crate does not depend on; `crate::pro` is the seam they plug into. The
   free build reports those sections as unavailable rather than empty.
-- No `$LogFile` replay. It is a metadata journal, not a list of operations;
-  reading it means implementing replay, which is its own project.
+- No `$LogFile` replay. `crate::logfile` reads the restart page and decodes the
+  log records it can validate: page signature, update sequence array, record
+  length, and the client list. An `$MFT` client record is attributed to the MFT
+  record number and byte offset it names. It does not replay the log, and
+  nothing in this crate repairs a volume: replay is what makes a log
+  authoritative for the volume's state, and that is its own project.
 - No VSS, no E01, no FAT.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.

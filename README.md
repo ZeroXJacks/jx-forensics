@@ -28,7 +28,8 @@ been reused, and extracts what is still there. It is not a finished product.
 | CI | green on GitHub: fmt, clippy, tests and the release build on Linux and Windows |
 | `$UsnJrnl`, carving | built, in the paid component, not in this repository |
 | NTFS compression, EFS | detected and refused, **not decoded**: the record says so and no bytes are written |
-| `$LogFile`, VSS, E01 | not built |
+| `$LogFile` | read, not replayed: 6 tests on a fixture log written by `tools/fixture/mklogfile.py` (2 pages of records, an LSN range, both clients, three `$MFT` changes attributed to records 33, 34 and 35). No log written by Windows has been tested, and `tests/fixtures/README.md` says why |
+| VSS, E01 | not built |
 | FAT16, FAT12, exFAT | not built: the FAT32 decoder checks the geometry and refuses anything with fewer than 65,525 clusters rather than guessing |
 
 The one thing this repository has that a design document does not: a scan of a

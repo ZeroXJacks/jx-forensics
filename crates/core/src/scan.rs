@@ -67,6 +67,8 @@ pub struct ScanReport {
     pub carve: Option<CarveSummary>,
     /// Whether the paid stage ran, and why not when it did not.
     pub pro: ProStatus,
+    /// What the volume's `$LogFile` held, when it was read.
+    pub logfile: Option<crate::logfile::LogFileSummary>,
 }
 
 impl ScanReport {
@@ -445,7 +447,12 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carved: Vec::new(),
         carve: None,
         pro: opts.pro_status.clone(),
+        logfile: None,
     };
+    // The metadata log is read after the records: it is evidence about changes
+    // to records this scan has already reported, not a source of new ones.
+    report.logfile = Some(crate::logfile::read(&mut reader, 64 * 1024 * 1024)?);
+
     if let Some(stage) = opts.pro.as_ref() {
         stage.carve(
             &mut reader,

@@ -3,7 +3,7 @@
 `jx-forensics-fixture.img.gz` is a 16 MB NTFS volume, gzip-compressed, with real
 deletions on it. `expected.jsonl` is the recorded scan result.
 
-Three images live here. The first two sections below cover the one this
+Six images live here. The first four sections below cover the ones this
 repository's tests read; the last two are built for the paid component, which is
 not in this tree - nothing here reads them, and the note in their sections says
 so.
@@ -13,6 +13,7 @@ so.
 | `jx-forensics-fixture.img.gz` | yes, `crates/core/tests/fixture_scan.rs` |
 | `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
 | `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
+| `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
 
@@ -204,3 +205,36 @@ cluster, because FAT clears the chain on delete. That assumption is stated in
 every record's notes and it is wrong for a file that was fragmented before
 deletion; this image has no fragmented deleted file, so nothing here tests that
 case either way.
+
+## `jx-forensics-logfile.img.gz`: a transaction log
+
+A 16 MB NTFS volume formatted by `mkntfs`, with a `$LogFile` written into it by
+`tools/fixture/mklogfile.py` in the layout Microsoft documents: a restart page
+naming two clients (`$MFT`, `$LogFile`) and carrying the current LSN, two pages
+of log records, pages that were never written, and the second restart page the
+format keeps in the middle of the log. Record 2's `$DATA` is rewritten to point
+at the clusters the log occupies, `$Bitmap` marks those clusters used, and
+`$MFTMirr` gets the same record 2 so the volume stays consistent. `ntfsfix -n`
+reports the volume as processed successfully.
+
+What the tests read from it: 5 pages of 4096 B in the stream, 2 pages of records
+walked, 4 records decoded, LSN 0x10000010 .. 0x10000040, both clients named, and
+three `$MFT` records attributed to MFT records 33, 34 and 35 at offsets 0x2A0,
+0x100 and 0x018. One test breaks the update sequence number at the end of a
+sector and asserts the page is counted as rejected rather than decoded. Another
+scans the plain `mkntfs` image, whose log is all zeros, and asserts the reader
+says "no restart page validated" instead of reporting a clean empty log.
+
+### What this image does not prove
+
+The log was written by this repository's own script, not by Windows. No tool on
+this machine produces a real NTFS transaction log: libntfs-3g does its metadata
+changes without one, and `ntfs-3g` mounts a volume only after the log has been
+replayed or cleared. So a pass here proves the reader against that writer, at the
+offsets Microsoft documents, and nothing more.
+
+A log Windows wrote would carry record types and client payloads this image does
+not contain - redo and undo arrays for several clients, the client restart and
+end-of-record entries, and LSNs that wrap - and the reader could still be wrong
+about any of them. The evidence that would settle it is a `$LogFile` taken from a
+Windows volume, which needs the same Windows machine the VSS work is waiting on.

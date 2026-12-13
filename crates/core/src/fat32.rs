@@ -666,6 +666,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carved: Vec::new(),
         carve: None,
         pro: opts.pro_status.clone(),
+        logfile: None,
     })
 }
 

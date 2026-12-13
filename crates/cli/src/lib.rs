@@ -160,6 +160,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             print_volume(&report.volume);
             print_pro(&report.pro, report.journal.as_ref());
             print_journal(report.journal.as_ref());
+            print_logfile(report.logfile.as_ref());
             print_table(&report.records);
             print_carved(&report);
             if let Some(target) = carve_jsonl {
@@ -215,6 +216,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 print_volume(&report.volume);
                 print_pro(&report.pro, report.journal.as_ref());
                 print_journal(report.journal.as_ref());
+                print_logfile(report.logfile.as_ref());
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -295,6 +297,47 @@ fn print_pro(pro: &ProStatus, journal: Option<&jx_forensics_core::report::Journa
         say("carve", &pro.carve);
     }
     println!();
+}
+
+fn print_logfile(l: Option<&jx_forensics_core::logfile::LogFileSummary>) {
+    let Some(l) = l else { return };
+    match &l.note {
+        Some(note) => println!("$LogFile   : {note}"),
+        None => {
+            let span = match (l.first_lsn, l.last_lsn) {
+                (Some(a), Some(b)) => format!("LSN {a:#x} .. {b:#x}"),
+                _ => "no LSN decoded".to_string(),
+            };
+            println!(
+                "$LogFile   : {} page(s) of {} B, {} log record(s), {}{}",
+                l.pages,
+                l.page_size,
+                l.records,
+                span,
+                if l.pages_rejected > 0 || l.records_rejected > 0 {
+                    format!(
+                        " ({} page(s), {} record(s) rejected)",
+                        l.pages_rejected, l.records_rejected
+                    )
+                } else {
+                    String::new()
+                }
+            );
+            let mut facts = Vec::new();
+            if let Some(version) = &l.version {
+                facts.push(format!("version {version}"));
+            }
+            if let Some(lsn) = l.current_lsn {
+                facts.push(format!("next write at LSN {lsn:#x}"));
+            }
+            if !l.clients.is_empty() {
+                facts.push(format!("clients {}", l.clients.join(", ")));
+            }
+            if !facts.is_empty() {
+                println!("           : {}", facts.join(", "));
+            }
+        }
+    }
 }
 
 fn print_journal(j: Option<&jx_forensics_core::report::JournalSummary>) {
