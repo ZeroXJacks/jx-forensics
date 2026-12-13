@@ -55,6 +55,21 @@ public partial class MainWindow : Window
             return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
         };
 
+        vm.Licence.PickLicenceAsync = async () =>
+        {
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "Licence file",
+                AllowMultiple = false,
+                FileTypeFilter = new[]
+                {
+                    new FilePickerFileType("Licence") { Patterns = new[] { "*.license", "*.txt" } },
+                    new FilePickerFileType("All files") { Patterns = new[] { "*" } },
+                },
+            });
+            return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+        };
+
         vm.LanguageChanged += (_, _) => ShowShell(vm);
         ShowShell(vm);
     }

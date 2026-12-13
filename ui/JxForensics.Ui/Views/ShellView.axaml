@@ -15,6 +15,9 @@
     <DataTemplate DataType="vm:ExtractViewModel">
       <views:ExtractView />
     </DataTemplate>
+    <DataTemplate DataType="vm:LicenceViewModel">
+      <views:LicenceView />
+    </DataTemplate>
     <DataTemplate DataType="vm:AboutViewModel">
       <views:AboutView />
     </DataTemplate>
@@ -62,6 +65,8 @@
                   Command="{Binding GoResultsCommand}" />
           <Button Classes="nav" Classes.on="{Binding IsExtract}" Content="{Binding Loc.RailStep4}"
                   Command="{Binding GoExtractCommand}" />
+          <Button Classes="nav" Classes.on="{Binding IsLicence}" Content="{Binding Loc.LicTitle}"
+                  Command="{Binding GoLicenceCommand}" />
           <Button Classes="nav" Classes.on="{Binding IsAbout}" Content="{Binding Loc.ATitle}"
                   Command="{Binding GoAboutCommand}" />
 

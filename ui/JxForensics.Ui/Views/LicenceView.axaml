@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:JxForensics.Ui.ViewModels"
+             x:Class="JxForensics.Ui.Views.LicenceView"
+             x:DataType="vm:LicenceViewModel">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="26,22" Spacing="14" HorizontalAlignment="Stretch">
+
+      <TextBlock Text="{Binding Loc.LicTitle}" FontSize="19" LineHeight="30" FontWeight="Bold"
+                 Foreground="{DynamicResource InkBrush}" />
+
+      <!-- The machine code: what the buyer sends, and how much of it is real. -->
+      <Border Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="1" CornerRadius="3" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding Loc.LicMachine}" FontSize="12" LineHeight="20"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <SelectableTextBlock Text="{Binding MachineCode}" Classes="mono" FontSize="15"
+                                 FlowDirection="LeftToRight" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource InkBrush}" />
+            <Button Classes="secondary" Content="{Binding CopyLabel}" Click="OnCopy"
+                    IsVisible="{Binding HasMachineCode}" />
+          </StackPanel>
+          <TextBlock Text="{Binding FactsText}" FontSize="12" LineHeight="20" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <TextBlock Text="{Binding Loc.LicWeak}" FontSize="12" LineHeight="20" TextWrapping="Wrap"
+                     IsVisible="{Binding WeakCode}" Foreground="{DynamicResource SpotBrush}" />
+        </StackPanel>
+      </Border>
+
+      <!-- State A: no licence yet. This is day one. -->
+      <Border IsVisible="{Binding ShowStateA}" Background="{DynamicResource Bg1Brush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+              CornerRadius="3" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding Loc.LicStateA}" FontSize="15" LineHeight="24" FontWeight="SemiBold"
+                     Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Loc.LicStep1}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <TextBlock Text="{Binding Loc.LicStep2}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <Button Classes="primary" Content="{Binding Loc.LicImport}"
+                  Command="{Binding ImportCommand}" IsVisible="{Binding CanImport}"
+                  HorizontalAlignment="Left" Margin="0,4,0,0" />
+          <TextBlock Text="{Binding Loc.LicFreebuild}" FontSize="12" LineHeight="20" TextWrapping="Wrap"
+                     IsVisible="{Binding FreeBuild}" Foreground="{DynamicResource Ink2Brush}" />
+        </StackPanel>
+      </Border>
+
+      <!-- State B: a licence is imported. The machines block is absent because
+           no service URL is configured, which is the day-one shape. -->
+      <Border IsVisible="{Binding HasLicence}" Background="{DynamicResource Bg1Brush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
+              CornerRadius="3" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding EditionText}" FontSize="15" LineHeight="24" FontWeight="SemiBold"
+                     Foreground="{DynamicResource InkBrush}" />
+          <TextBlock Text="{Binding TermsText}" FontSize="13" LineHeight="22" TextWrapping="Wrap"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <TextBlock Text="{Binding Loc.LicThisLicensed}" FontSize="13" LineHeight="22"
+                     Foreground="{DynamicResource SpotBrush}" />
+          <TextBlock Text="{Binding ActivatedText}" FontSize="13" LineHeight="22"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <TextBlock Text="{Binding Loc.LicValidFor}" FontSize="13" LineHeight="22"
+                     Foreground="{DynamicResource Ink2Brush}" />
+          <Button Classes="secondary" Content="{Binding Loc.LicImportDifferent}"
+                  Command="{Binding ImportCommand}" IsVisible="{Binding CanImport}"
+                  HorizontalAlignment="Left" Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

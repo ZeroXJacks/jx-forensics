@@ -256,7 +256,18 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
         Command::MachineCode { json } => {
             let code = jx_forensics_core::machine::machine_code()?;
             if json {
-                println!("{}", serde_json::json!({ "machine_code": code }));
+                // The count is part of the answer, not decoration: a code built
+                // from one readable fact is weak, and the screen has to be able
+                // to say so instead of showing a full-looking code.
+                let facts = jx_forensics_core::machine::components();
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "machine_code": code,
+                        "components": facts.len(),
+                        "components_possible": jx_forensics_core::machine::COMPONENTS.len(),
+                    })
+                );
             } else {
                 println!("{code}");
             }

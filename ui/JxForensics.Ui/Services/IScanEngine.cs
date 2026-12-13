@@ -14,6 +14,13 @@ public sealed record ScanOutcome(
 public sealed record LicenseStatus(bool IsPro, string Text);
 
 /// <summary>
+/// What the engine says about this computer's code: the code itself, and how
+/// many of the machine's facts were readable, so the screen can be honest about
+/// a weak code instead of showing it as if it were a strong one.
+/// </summary>
+public sealed record MachineCodeInfo(string Code, int Components, int ComponentsPossible);
+
+/// <summary>
 /// The UI never touches the image itself. It asks the engine, and the only
 /// engine that exists today shells out to the Rust CLI and reads its JSONL
 /// contract. That keeps the recovery logic in exactly one place, and this
@@ -36,4 +43,13 @@ public interface IScanEngine
         CancellationToken cancellationToken);
 
     Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken);
+
+    /// <summary>This computer's machine code, as the engine computes it.</summary>
+    Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Store an imported licence file where the engine looks for it and verify
+    /// it there. A licence that does not verify is not a licence.
+    /// </summary>
+    Task<LicenseStatus> ImportLicenceAsync(string path, CancellationToken cancellationToken);
 }

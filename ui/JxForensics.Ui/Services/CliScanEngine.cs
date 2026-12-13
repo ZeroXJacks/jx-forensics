@@ -166,6 +166,66 @@ public sealed class CliScanEngine : IScanEngine
     public Task<LicenseStatus> LicenseStatusAsync(CancellationToken cancellationToken) =>
         Task.FromResult(new LicenseStatus(false, "free edition"));
 
+    public async Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken)
+    {
+        var result = await RunAsync(new[] { "machine-code", "--json" }, null, cancellationToken)
+            .ConfigureAwait(false);
+        if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StdOut))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(result.StdOut);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("machine_code", out var codeElement))
+            {
+                return null;
+            }
+
+            var code = codeElement.GetString() ?? string.Empty;
+            if (code.Length == 0)
+            {
+                return null;
+            }
+
+            var components = root.TryGetProperty("components", out var c) ? c.GetInt32() : 0;
+            var possible = root.TryGetProperty("components_possible", out var p) ? p.GetInt32() : 4;
+            return new MachineCodeInfo(code, components, possible);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public async Task<LicenseStatus> ImportLicenceAsync(
+        string path,
+        CancellationToken cancellationToken)
+    {
+        // The file is copied where the engine reads it, then the engine verifies
+        // it: the copy is not evidence that the licence is valid.
+        var folder = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "JxForensics");
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, "licence.license");
+        File.Copy(path, target, overwrite: true);
+
+        var result = await RunAsync(new[] { "license-info", "--json" }, null, cancellationToken)
+            .ConfigureAwait(false);
+        if (result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StdOut))
+        {
+            return new LicenseStatus(true, result.StdOut);
+        }
+
+        // Nothing was granted. Put the folder back the way it was rather than
+        // leaving a file the engine will read on the next start.
+        File.Delete(target);
+        return new LicenseStatus(false, result.StdErr ?? "licence did not verify");
+    }
+
     private static List<CarvedItem> ReadCarvedJsonl(string path)
     {
         var items = new List<CarvedItem>();

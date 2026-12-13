@@ -11,6 +11,7 @@ public enum Step
     Source,
     Results,
     Extract,
+    Licence,
     About,
 }
 
@@ -41,6 +42,7 @@ public sealed class MainWindowViewModel : ObservableObject
         Results = new ResultsViewModel(_loc);
         Extract = new ExtractViewModel(_engine, _loc);
         About = new AboutViewModel(_loc);
+        Licence = new LicenceViewModel(_engine, _loc);
         Source.ScanCompleted += OnScanCompleted;
         // A carved item's extract button runs the same pass the extraction
         // screen runs: one scan, records to the destination, carved bytes to
@@ -59,6 +61,7 @@ public sealed class MainWindowViewModel : ObservableObject
         GoSourceCommand = new RelayCommand(() => Step = Step.Source);
         GoResultsCommand = new RelayCommand(() => Step = Step.Results);
         GoExtractCommand = new RelayCommand(() => Step = Step.Extract);
+        GoLicenceCommand = new RelayCommand(() => Step = Step.Licence);
         GoAboutCommand = new RelayCommand(() => Step = Step.About);
         SetLightCommand = new RelayCommand(() => SetTheme(ThemeKind.Light));
         SetDarkCommand = new RelayCommand(() => SetTheme(ThemeKind.Dark));
@@ -78,6 +81,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public ExtractViewModel Extract { get; }
 
+    public LicenceViewModel Licence { get; }
+
     public AboutViewModel About { get; }
 
     /// <summary>Set by the window: platform file pickers.</summary>
@@ -93,6 +98,8 @@ public sealed class MainWindowViewModel : ObservableObject
     public ICommand GoResultsCommand { get; }
 
     public ICommand GoExtractCommand { get; }
+
+    public ICommand GoLicenceCommand { get; }
 
     public ICommand GoAboutCommand { get; }
 
@@ -119,10 +126,12 @@ public sealed class MainWindowViewModel : ObservableObject
                 Raise(nameof(IsSource));
                 Raise(nameof(IsResults));
                 Raise(nameof(IsExtract));
+                Raise(nameof(IsLicence));
                 Raise(nameof(IsAbout));
                 Raise(nameof(SourceActive));
                 Raise(nameof(ResultsActive));
                 Raise(nameof(ExtractActive));
+                Raise(nameof(LicenceActive));
                 Raise(nameof(AboutActive));
             }
         }
@@ -132,6 +141,7 @@ public sealed class MainWindowViewModel : ObservableObject
     {
         Step.Results => Results,
         Step.Extract => Extract,
+        Step.Licence => Licence,
         Step.About => About,
         _ => Source,
     };
@@ -142,6 +152,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public bool IsExtract => _step == Step.Extract;
 
+    public bool IsLicence => _step == Step.Licence;
+
     public bool IsAbout => _step == Step.About;
 
     public string SourceActive => _step == Step.Source ? "active" : string.Empty;
@@ -149,6 +161,8 @@ public sealed class MainWindowViewModel : ObservableObject
     public string ResultsActive => _step == Step.Results ? "active" : string.Empty;
 
     public string ExtractActive => _step == Step.Extract ? "active" : string.Empty;
+
+    public string LicenceActive => _step == Step.Licence ? "active" : string.Empty;
 
     public string AboutActive => _step == Step.About ? "active" : string.Empty;
 
