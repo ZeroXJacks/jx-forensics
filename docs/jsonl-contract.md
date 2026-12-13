@@ -85,7 +85,7 @@ change-journal reader and the carver ran in this build and, when they did not,
 why: `{"journal": {"available": false, "reason": "..."}, "carve": {...}}`. A
 build without the paid component says "not in this build"; a paid build without
 a licence says which check failed. Read it before concluding that a volume has
-no journal or no carved files. A journal read is capped at 64 MB
+no journal or no carved files. A journal read is capped at 64 MiB (67,108,864 bytes)
 by default (`--no-journal` turns it off, `journal_max_bytes` in `ScanOptions`
 raises the cap); the header reports `capped` when the cap cut it short.
 
@@ -105,7 +105,7 @@ their own JSONL stream (`--carve-jsonl <path>`), one object per file:
 | `complete` | boolean | false when no end marker was found inside the read window, and false when the item was joined across a gap |
 | `sha256` | string or null | hash of the carved bytes, null when unfinished |
 | `extracted` | string or null | path the bytes were written to |
-| `stitched_gaps` | integer, absent when 0 | free runs this file's bytes were joined from, in disk order |
+| `stitched_gaps` | integer, absent when 0 | the gaps the bytes crossed, in disk order: one less than the number of free runs they came from |
 | `gap_bytes` | integer, absent when 0 | bytes of allocated data between those pieces |
 
 Free clusters are read as one stream in disk order, not one run at a time, so a
