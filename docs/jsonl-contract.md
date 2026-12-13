@@ -47,7 +47,6 @@ Fixed strings, so a script can match on them:
 - `no data runs`
 - `no $DATA attribute left`
 - `directory record (no data stream)`
-- `compressed stream: NTFS compression units are not decoded in this build`
 - `encrypted stream: EFS is not decrypted in this build`
 
 ## What extraction writes, and what it refuses
@@ -61,9 +60,12 @@ Content is written only when the bytes can be stated honestly:
 
 - a cluster `$Bitmap` marks as another file's is never read into the output;
 - a sparse run is written as zeros, which is what the stream says it is;
-- a compressed or encrypted stream is refused with the reason in
-  `extract_refused`, because reading compression units as plain clusters would
-  write noise and call it the file.
+- a compressed stream is decoded from its compression units and the plaintext
+  is written; a unit that does not decode, or that sits on a cluster another
+  file now owns, refuses the whole record with the reason in `extract_refused`
+  and removes anything already written for it;
+- an encrypted stream is refused with the reason in `extract_refused`, because
+  EFS is not decrypted in this build.
 
 ## The journal fields
 
