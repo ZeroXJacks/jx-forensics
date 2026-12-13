@@ -15,13 +15,12 @@
 
 var REPO_URL = "https://github.com/ZeroXJacks/jx-forensics";
 var REPO_LIVE = false;
-var WIN_TRIMMED_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows-trimmed.zip";
 var WIN_SPLIT_URLS = [
-  "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows.zip"
+  "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-windows.zip"
 ];
-var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-cli-windows.zip";
-var LINUX_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-linux-x64.tar.gz";
-var LINUX_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-cli-linux-x64.tar.gz";
+var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-cli-windows.zip";
+var LINUX_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-linux-x64.tar.gz";
+var LINUX_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-cli-linux-x64.tar.gz";
 var FREE_ZIP_URL = ""; /* the site is hosted, so the archive fallback is gone */
 
 var STR = {
@@ -41,7 +40,7 @@ var STR = {
     "hero.cta.free": "تحميل الإصدار المجاني",
     "hero.cta.free.win": "تحميل الإصدار المجاني (Windows)",
     "hero.cta.paid": "الإصدار المدفوع",
-    "hero.note": "بلا حساب وبلا مفتاح. العربية والإنجليزية في كل شاشة، وثلاثة ثيمات: فاتح، داكن، تباين عالٍ.",
+    "hero.note": "النسخة المجانية تعمل بلا حساب وبلا مفتاح؛ المدفوعة وحدها تُفتح بملف ترخيص. العربية والإنجليزية في كل شاشة، وثلاثة ثيمات: فاتح، داكن، تباين عالٍ.",
     "hero.cap": "شاشة النتائج من التطبيق. البيانات داخل الصور توضيحية (حالة\u00A02026\u20110412).",
     "nav.things": "لماذا",
     "x.fmt.t": "ثلاثة أنظمة ملفات",
@@ -93,7 +92,7 @@ var STR = {
 
     "d.label": "التحميل",
     "d.h2": "الإصدار المجاني",
-    "d.p": "المحرك نفسه في الإصدارين، مفتوح بترخيص Apache-2.0، بلا حساب وبلا مفتاح.",
+    "d.p": "المحرك نفسه في الإصدارين، مفتوح بترخيص Apache-2.0. النسخة المجانية تعمل بلا حساب وبلا مفتاح؛ المدفوعة وحدها تُفتح بملف ترخيص.",
     "d.btn": "تحميل الإصدار المجاني",
     "d.btn.win": "تحميل الإصدار المجاني (Windows)",
     "d.note.repo": "من مستودع GitHub، بلا حساب. المصدر يحتاج أدوات بناء لتشغيله.",
@@ -105,7 +104,6 @@ var STR = {
     "d.note.disabled": "لا يوجد ملف للتنزيل بعد. الزر معطّل حتى يُنشر أول بناء.",
     "d.win": "تحميل ويندوز",
     "d.linux": "تحميل لينكس",
-    "d.trim": "أو النسخة المدمجة، ملف واحد، جرّبها أولاً:",
     "d.cli": "سطر الأوامر، للمهام المكتوبة:",
     "d.cli.win": "ويندوز",
     "d.cli.linux": "لينكس",
@@ -174,7 +172,7 @@ var STR = {
     "hero.cta.free": "Download the free edition",
     "hero.cta.free.win": "Download the free edition for Windows",
     "hero.cta.paid": "Paid edition",
-    "hero.note": "No account, no key. Arabic and English on every screen, with three themes: light, dark, high contrast.",
+    "hero.note": "The free edition runs with no account and no key; the paid edition is the only one that opens with a licence file. Arabic and English on every screen, with three themes: light, dark, high contrast.",
     "hero.cap": "The results screen from the application. The data in the images is illustrative (case 2026-0412).",
     "nav.things": "Why",
     "x.fmt.t": "Three file systems",
@@ -226,7 +224,7 @@ var STR = {
 
     "d.label": "Download",
     "d.h2": "The free edition",
-    "d.p": "The same engine in both editions, open under Apache-2.0, with no account and no key.",
+    "d.p": "The same engine in both editions, open under Apache-2.0. The free edition runs with no account and no key; the paid edition is the only one that opens with a licence file.",
     "d.btn": "Download the free edition",
     "d.btn.win": "Download the free edition for Windows",
     "d.note.repo": "From the GitHub repository, no account needed. The source needs a build toolchain to run.",
@@ -238,7 +236,6 @@ var STR = {
     "d.note.disabled": "There is no file to download yet. The button stays disabled until a first build is published.",
     "d.win": "Download for Windows",
     "d.linux": "Download for Linux",
-    "d.trim": "Or the single-file build, try this one first:",
     "d.cli": "Command line, for scripted work:",
     "d.cli.win": "Windows",
     "d.cli.linux": "Linux",
@@ -302,7 +299,7 @@ function t(key) {
 /* the free-download label and note depend on what actually exists to download */
 function freeHref() {
   if (REPO_LIVE) return REPO_URL;
-  return WIN_TRIMMED_URL || FREE_ZIP_URL || "";
+  return FREE_ZIP_URL || "";
 }
 
 function paint() {
@@ -387,17 +384,6 @@ function paintLinks() {
       linuxCli.setAttribute("rel", "noopener noreferrer");
     } else {
       linuxCli.removeAttribute("href");
-    }
-  }
-
-  var trim = document.getElementById("trim-link");
-  if (trim) {
-    if (WIN_TRIMMED_URL) {
-      trim.setAttribute("href", WIN_TRIMMED_URL);
-      trim.setAttribute("target", "_blank");
-      trim.setAttribute("rel", "noopener noreferrer");
-    } else {
-      trim.removeAttribute("href");
     }
   }
 
