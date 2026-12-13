@@ -193,23 +193,6 @@ impl ClusterBitmap {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn bitmap_bit_order() {
-        // Byte 0 = 0b0000_0101 => clusters 0 and 2 allocated.
-        let bm = ClusterBitmap::from_bytes(vec![0b0000_0101, 0b1000_0000]);
-        assert!(bm.is_allocated(0));
-        assert!(!bm.is_allocated(1));
-        assert!(bm.is_allocated(2));
-        assert!(bm.is_allocated(15));
-        assert!(!bm.is_allocated(16));
-        assert_eq!(bm.allocated_count(), 3);
-    }
-}
-
 /// Read `len` bytes at `offset` of a runlist-addressed stream, straight from the
 /// image. Free of `self` so a caller can hold the runlist by reference while the
 /// image is borrowed mutably.
@@ -242,4 +225,21 @@ fn read_stream(
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bitmap_bit_order() {
+        // Byte 0 = 0b0000_0101 => clusters 0 and 2 allocated.
+        let bm = ClusterBitmap::from_bytes(vec![0b0000_0101, 0b1000_0000]);
+        assert!(bm.is_allocated(0));
+        assert!(!bm.is_allocated(1));
+        assert!(bm.is_allocated(2));
+        assert!(bm.is_allocated(15));
+        assert!(!bm.is_allocated(16));
+        assert_eq!(bm.allocated_count(), 3);
+    }
 }
