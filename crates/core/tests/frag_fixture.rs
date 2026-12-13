@@ -50,7 +50,12 @@ fn materialise() -> (TempImage, PathBuf) {
     GzDecoder::new(std::fs::File::open(gz).expect("frag fixture present"))
         .read_to_end(&mut bytes)
         .expect("fixture decompresses");
-    let path = std::env::temp_dir().join(format!("jx-frag-{}.img", std::process::id()));
+    // Each test gets its own file: they run in parallel in one process, and a
+    // shared name meant one test's cleanup deleted the image another was
+    // reading.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("jx-frag-{}-{}.img", std::process::id(), serial));
     std::fs::write(&path, &bytes).expect("temp image written");
     (TempImage(path.clone()), path)
 }
