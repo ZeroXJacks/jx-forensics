@@ -3,7 +3,7 @@
 `jx-forensics-fixture.img.gz` is a 16 MB NTFS volume, gzip-compressed, with real
 deletions on it. `expected.jsonl` is the recorded scan result.
 
-Nine images live here. The sections below cover the ones this repository's
+Ten images live here. The sections below cover the ones this repository's
 tests read; two of them are built for the paid component, which is not in this
 tree - nothing here reads those two, and the note in their sections says so.
 
@@ -16,6 +16,7 @@ tree - nothing here reads those two, and the note in their sections says so.
 | `jx-forensics-fat16.img.gz` | yes, `crates/core/tests/fat16_scan.rs` and `fat_probe.rs` |
 | `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
 | `jx-forensics-exfat-frag.img.gz` | yes, `crates/core/tests/exfat_frag.rs` |
+| `jx-forensics-compressed.img.gz` | yes, `crates/core/tests/compressed_scan.rs` |
 | `jx-forensics-chunk.img.gz` | yes, `crates/core/tests/chunk_extract.rs` |
 | `expected-stream.jsonl` | yes: `fixture_scan.rs` compares the whole stream byte for byte |
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
@@ -352,7 +353,45 @@ Nothing here tests a fragmented directory more than two clusters long, a
 fragmented stream whose chain survives only in part, or a volume whose clusters
 were reused between the delete and the image being taken.
 
-## `jx-forensics-logfile.img.gz`: a transaction log
+## The compressed-file fixture
+
+`jx-forensics-compressed.img.gz` is a 16 MB `mkntfs` volume with one deleted
+record whose `$DATA` carries the compressed flag and holds genuine LZNT1
+compression units: 86,800 bytes of plaintext in two units of 16 clusters, the
+compressed bytes in two and one cluster, the rest of each unit sparse. That is
+the layout NTFS writes for a compressed stream.
+
+The compressed bytes were produced by the `lznt1` Python package
+(you0708/lznt1 0.2, Apache-2.0), which implements the same Microsoft format and
+shares no code with the Rust decoder. `compressed-manifest.json` holds the
+SHA-256 of the plaintext.
+
+## How it was made
+
+`tools/fixture/build-compressed.sh` formats the volume, unpacks the Python
+package, and runs `tools/fixture/mkcompressed.py`, which grows `$MFT` for a
+record slot, compresses each unit, writes its clusters, and builds the record
+with its runlist and its compression unit. The script refuses to build if the
+writer's own round trip does not match, and it prints the compression ratio of
+each unit, so a fixture that stopped compressing would be visible in the build
+log rather than silently proving nothing.
+
+`ntfsfix -n` reports the volume processed successfully.
+
+## What this image does not prove
+
+That Windows writes the same shape. This stream was written by a Python
+implementation of the same document, so a pass here says the decoder reads a
+stream it did not write, and nothing more. `crates/core/tests/windows_lznt1.rs`
+is the test that covers a stream Windows' own driver compressed; it runs on the
+Windows runner in CI and builds its VHD there, so no Windows-produced image is
+committed here.
+
+Nothing here covers a sparse unit (a run of zeros stored as a hole), a
+non-default compression unit size, a compressed alternate data stream, or a unit
+whose clusters were partially reused.
+
+# `jx-forensics-logfile.img.gz`: a transaction log
 
 A 16 MB NTFS volume formatted by `mkntfs`, with a `$LogFile` written into it by
 `tools/fixture/mklogfile.py` in the layout Microsoft documents: a restart page

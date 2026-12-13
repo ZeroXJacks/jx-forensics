@@ -15,6 +15,7 @@ pub mod exfat;
 pub mod fat;
 pub mod license_path;
 pub mod logfile;
+pub mod lznt1;
 pub mod machine;
 pub mod mft;
 pub mod ntfs;

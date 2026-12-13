@@ -210,6 +210,8 @@ Codes in this version, all lowercase with a dotted namespace:
 | `exfat.stream_missing` | the stream extension is gone, so first cluster and size are unknown |
 | `exfat.no_first_cluster` | the record names no first cluster |
 | `exfat.empty` | the record says the file held no data |
+| `ntfs.compression_decoded` | the stream was stored in NTFS compression units and decoded from them; `params` carry `units` |
+| `ntfs.refused.compression` | a compressed stream could not be decoded, and nothing was written for it; the sentence names the unit and the reason |
 | `volume.not_clean` | the volume was not cleanly unmounted |
 | `fat32.name_lost` | the long name was lost on deletion; the 8.3 name is shown |
 | `fat32.no_first_cluster` | the entry names no first cluster |

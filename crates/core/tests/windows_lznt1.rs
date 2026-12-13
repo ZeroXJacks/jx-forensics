@@ -14,9 +14,15 @@
 //! 5. the VHD scanned as a raw image, which a fixed VHD is, apart from the
 //!    footer at the end that the engine never reads.
 //!
-//! What is asserted is the product's promise, not more: a compressed stream is
-//! detected and refused, with a reason, and no bytes are written for it. If
-//! Windows ever starts compressing in a way the record no longer shows, this
+//! What is asserted is that the engine gives the file back: the record is read
+//! as compressed, the stream is decoded, and the bytes on disk are the bytes
+//! that went in, compared by SHA-256. This is the only fixture in the project
+//! whose compressed stream was written by an implementation that is not this
+//! project and not the Python package the Linux fixture uses: it is the one
+//! Windows' own NTFS driver compressed, which is the evidence
+//! `docs/compression-notes.md` says is needed and nothing less.
+//!
+//! If Windows ever starts compressing in a way the record no longer shows, this
 //! test fails rather than the product quietly claiming a recovery it cannot do.
 
 #![cfg(windows)]
@@ -25,6 +31,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use jx_forensics_core::{scan_image, RecoveryState, ScanOptions};
+use sha2::{Digest, Sha256};
 
 const VHD: &str = r"C:\jx-lznt1-fixture.vhd";
 const NAME: &str = "packed.txt";
@@ -205,8 +212,7 @@ fn a_file_windows_compressed_itself_is_detected_and_refused() {
     std::fs::remove_file(&path).expect("test file deleted");
     fixture.detach();
 
-    // Extraction has to be asked for, or the refusal is never recorded: the
-    // engine only decides what to write when it is writing.
+    // Extraction has to be asked for: the engine only writes when it is writing.
     let out = std::env::temp_dir().join(format!("jx-lznt1-out-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&out);
     let opts = ScanOptions {
@@ -232,37 +238,49 @@ fn a_file_windows_compressed_itself_is_detected_and_refused() {
         record.compressed,
         "the record should still say its stream was compressed.\ncompact said: {layout}"
     );
-    assert_eq!(
+    assert_ne!(
         record.state,
         RecoveryState::Refused,
-        "a compressed stream is refused, not decoded"
-    );
-    let why = record
-        .extract_refused
-        .as_deref()
-        .expect("a refusal carries its reason");
-    assert!(
-        why.contains("compressed"),
-        "the reason names the cause: {why}"
+        "a compressed stream is decoded, not refused: {:?}",
+        record.extract_refused
     );
     assert!(
-        record.extracted.is_none(),
-        "no bytes are written for a compressed stream"
+        record.extract_refused.is_none(),
+        "nothing was refused: {:?}",
+        record.extract_refused
+    );
+
+    // The bytes that come back are the bytes that went in.
+    let want = format!("{:x}", Sha256::new_with_prefix(body.as_bytes()).finalize());
+    assert_eq!(
+        record.sha256.as_deref(),
+        Some(want.as_str()),
+        "the recovered hash is the plaintext's, and the plaintext was built here"
+    );
+    let path = Path::new(
+        record
+            .extracted
+            .as_deref()
+            .expect("a compressed stream is written out"),
+    );
+    let got = std::fs::read(path).expect("the extracted file is there");
+    assert_eq!(
+        got.len(),
+        body.len(),
+        "the extracted file is the file's length, not a compression unit's"
+    );
+    assert_eq!(
+        format!("{:x}", Sha256::new_with_prefix(&got).finalize()),
+        want,
+        "the bytes on disk are the bytes that went in"
     );
     assert!(
-        record.sha256.is_none(),
-        "no hash is claimed for bytes that were never read"
-    );
-    let written: Vec<String> = std::fs::read_dir(&out)
-        .map(|dir| {
-            dir.filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(
-        !written.iter().any(|n| n == NAME),
-        "no file is written for a compressed stream; wrote {written:?}"
+        record
+            .note_codes
+            .iter()
+            .any(|c| c.code == "ntfs.compression_decoded"),
+        "the record says the stream was decoded: {:?}",
+        record.notes
     );
     let _ = std::fs::remove_dir_all(&out);
 }

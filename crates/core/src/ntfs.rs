@@ -180,6 +180,9 @@ pub struct Attribute {
     pub flags: u16,
     pub value: Vec<u8>,
     pub runs: Vec<DataRun>,
+    /// Log2 of the clusters in one compression unit. Only meaningful on a
+    /// non-resident stream that carries the compressed flag.
+    pub compression_unit: u16,
     pub alloc_size: u64,
     pub data_size: u64,
     pub init_size: u64,
@@ -286,12 +289,17 @@ pub fn parse_attributes(rec: &[u8], first_off: usize, used_size: usize) -> Resul
             flags,
             value: Vec::new(),
             runs: Vec::new(),
+            compression_unit: 0,
             alloc_size: 0,
             data_size: 0,
             init_size: 0,
         };
         if non_resident {
             let run_off = u16le(rec, pos + 0x20)? as usize;
+            // 0x22 is the compression unit: the stream is stored in units of
+            // 2^this clusters. Windows always writes 4 (16 clusters); a record
+            // that says something else is not one this decoder will guess about.
+            attr.compression_unit = u16le(rec, pos + 0x22)?;
             attr.alloc_size = u64le(rec, pos + 0x28)?;
             attr.data_size = u64le(rec, pos + 0x30)?;
             attr.init_size = u64le(rec, pos + 0x38)?;
