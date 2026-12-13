@@ -578,9 +578,24 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         journal: None,
         carved: Vec::new(),
         carve: None,
-        pro: opts.pro_status.clone(),
+        pro: carve_status_off_ntfs(opts),
         logfile: None,
     })
+}
+
+/// The carver walks the NTFS `$Bitmap` to tell free clusters from allocated
+/// ones, and this volume has a exFAT allocation table instead. When carving
+/// was asked for and the build could have done it, the report says it did not
+/// run and why: an empty carve section on its own cannot be told apart from a
+/// volume that had nothing to find.
+fn carve_status_off_ntfs(opts: &ScanOptions) -> crate::pro::ProStatus {
+    let mut pro = opts.pro_status.clone();
+    if opts.pro.is_some() && pro.carve.available {
+        pro.carve = crate::pro::Capability::no(
+            "carving needs the NTFS $Bitmap, and this image is exfat: without it free clusters cannot be told from allocated ones",
+        );
+    }
+    pro
 }
 
 /// exFAT timestamps are a 32-bit packed date and time, the FAT form with the
