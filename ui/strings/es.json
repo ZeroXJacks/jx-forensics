@@ -140,7 +140,7 @@
  "lic.edition.commercial": "Edición: Comercial",
  "lic.edition.personal": "Edición: Personal",
  "lic.facts": "{0} de {1} datos de máquina son legibles en este equipo.",
- "lic.freebuild": "Edición gratuita: no incluye verificación de licencia, así que la importación no está disponible.",
+ "lic.freebuild": "La edición gratuita no verifica ninguna licencia y la importación no está disponible en ella. La activación está disponible en la edición de pago.",
  "lic.import": "Importar archivo de licencia…",
  "lic.importDifferent": "Importar otro archivo de licencia…",
  "lic.machine": "Código de máquina de este equipo",

@@ -85,6 +85,14 @@ public sealed class LicenceViewModel : ObservableObject
     /// </summary>
     public bool NeedsLicenceHeading => !FreeBuild;
 
+    /// <summary>
+    /// The numbered steps are how a licence is bought and imported, so they
+    /// belong to a build that can import one. The free edition showed them and
+    /// then said import is not available, which is two contradictory lines on
+    /// one card.
+    /// </summary>
+    public bool ShowLicenceSteps => HasMachineCode && !FreeBuild;
+
     public bool ShowStateA => !_info.IsLicensed;
 
     public bool HasLicence => _info.IsLicensed;
@@ -215,6 +223,7 @@ public sealed class LicenceViewModel : ObservableObject
         Raise(nameof(WeakCode));
         Raise(nameof(FreeBuild));
         Raise(nameof(NeedsLicenceHeading));
+        Raise(nameof(ShowLicenceSteps));
         Raise(nameof(CanImport));
         Raise(nameof(ShowStateA));
         Raise(nameof(HasLicence));

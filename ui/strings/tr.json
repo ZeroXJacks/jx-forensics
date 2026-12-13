@@ -140,7 +140,7 @@
  "lic.edition.commercial": "Sürüm: Ticari",
  "lic.edition.personal": "Sürüm: Kişisel",
  "lic.facts": "Bu bilgisayarda {1} makine özelliğinden {0} tanesi okunabiliyor.",
- "lic.freebuild": "Ücretsiz sürüm: içinde lisans doğrulaması yok, bu yüzden içe aktarma kullanılamıyor.",
+ "lic.freebuild": "Ücretsiz sürüm lisans doğrulaması yapmaz ve içe aktarma bu sürümde kullanılamaz. Etkinleştirme ücretli sürümde mümkündür.",
  "lic.import": "Lisans dosyası içe aktar…",
  "lic.importDifferent": "Başka bir lisans dosyası içe aktar…",
  "lic.machine": "Bu bilgisayarın makine kodu",

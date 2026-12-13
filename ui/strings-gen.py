@@ -176,7 +176,7 @@ NEW = {
     "lic.step1": ("أرسل رمز الجهاز أعلاه، مع إيصال الشراء من Gumroad، إلى zeroxjacks@gmail.com", "Send the machine code above, with your Gumroad receipt, to zeroxjacks@gmail.com"),
     "lic.step2": ("سيصلك ملف ترخيص. استورده من هنا.", "You will get a licence file back. Import it here."),
     "lic.import": ("استيراد ملف ترخيص…", "Import licence file…"),
-    "lic.freebuild": ("النسخة المجانية: لا يوجد تحقق من الترخيص فيها، فالاستيراد غير متاح.", "Free edition: there is no licence verification in it, so import is not available."),
+    "lic.freebuild": ("النسخة المجانية لا تتحقق من الترخيص، والاستيراد غير متاح فيها. التفعيل متاح في النسخة المدفوعة.", "The free edition does not verify a licence, and import is not available in it. Activation is available in the paid edition."),
     "lic.freebuild.heading": ("لا يمكن تفعيل ترخيص في هذه النسخة", "A licence cannot be activated in this build"),
     "lic.edition.personal": ("النسخة: شخصي", "Edition: Personal"),
     "lic.edition.commercial": ("النسخة: تجاري", "Edition: Commercial"),

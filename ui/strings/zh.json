@@ -140,7 +140,7 @@
  "lic.edition.commercial": "版本：商业",
  "lic.edition.personal": "版本：个人",
  "lic.facts": "这台电脑上可读取 {1} 项机器特征中的 {0} 项。",
- "lic.freebuild": "免费版：其中没有许可校验，因此无法导入。",
+ "lic.freebuild": "免费版不校验许可证，也无法导入。激活功能在付费版中提供。",
  "lic.import": "导入许可文件…",
  "lic.importDifferent": "导入其他许可文件…",
  "lic.machine": "这台电脑的机器码",

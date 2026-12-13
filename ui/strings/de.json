@@ -140,7 +140,7 @@
  "lic.edition.commercial": "Edition: Kommerziell",
  "lic.edition.personal": "Edition: Persönlich",
  "lic.facts": "{0} von {1} Maschinenmerkmalen sind auf diesem Rechner lesbar.",
- "lic.freebuild": "Kostenlose Edition: Sie enthält keine Lizenzprüfung, deshalb ist der Import nicht verfügbar.",
+ "lic.freebuild": "Die kostenlose Edition prüft keine Lizenz, und der Import ist darin nicht verfügbar. Die Aktivierung gibt es in der kostenpflichtigen Edition.",
  "lic.import": "Lizenzdatei importieren…",
  "lic.importDifferent": "Andere Lizenzdatei importieren…",
  "lic.machine": "Maschinencode dieses Rechners",
