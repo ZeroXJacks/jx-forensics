@@ -105,6 +105,11 @@ impl ScanReport {
 }
 
 pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
+    // Which decoder runs is decided by the volume's own boot sector, so a
+    // caller hands over an image and does not have to know what is on it.
+    if crate::fat32::is_fat32(path)? {
+        return crate::fat32::scan(path, opts);
+    }
     let mut img = Image::open(path)?;
     let mut reader = MftReader::open(&mut img)?;
     let bitmap = reader.load_bitmap()?;

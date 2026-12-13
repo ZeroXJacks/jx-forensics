@@ -33,7 +33,7 @@ two are checked against each other on the same image.
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
 | `compressed` | boolean | true when the file's own stream is NTFS-compressed, so its bytes are not written |
 | `extract_refused` | string or null | why content was not extracted when it was not: `compressed: ...` or `encrypted: ...` |
-| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record) or `usn-partial` (the journal knew only part of the chain) |
+| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain) or `fat` (a FAT32 directory entry) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
 ## Verdict phrases
@@ -125,3 +125,23 @@ Field names and verdict phrases are the contract. New fields may be added
 without a major version bump. The `type` field is named `type` in JSON even
 though the Rust struct field is `kind`, because `type` is what the first
 implementation emitted.
+
+## FAT32 records
+
+The same object carries a FAT32 deleted entry, with these differences, all of
+them visible in the fields rather than implied:
+
+- `path_source` is `fat`;
+- `mft_record` holds the directory-entry index inside its directory, because
+  FAT32 has no record table and inventing one would be a fiction;
+- `sequence` is 0: FAT32 entries have no sequence number;
+- `resident` is false: FAT32 stores no content inside a directory entry;
+- `created` and `modified` come from the entry's own date and time fields;
+- `notes` always carries the sentence that says the chain was taken as
+  contiguous from the first cluster, because FAT clears the chain on delete and
+  the extent list is an assumption, not a record. A decoder that reported the
+  runs without that sentence would be claiming more than the volume says.
+
+`clusters_reallocated` is computed against the clusters that live files and
+directories own, so a deleted entry whose first cluster was handed to a later
+file comes back as `overwritten` with nothing written for it.

@@ -10,6 +10,7 @@
 //! against each other on the same image.
 
 pub mod error;
+pub mod fat32;
 pub mod mft;
 pub mod ntfs;
 pub mod pro;

@@ -12,6 +12,7 @@ so.
 |---|---|
 | `jx-forensics-fixture.img.gz` | yes, `crates/core/tests/fixture_scan.rs` |
 | `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
+| `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
 
@@ -154,3 +155,52 @@ test with the file's name on it.
 ```sh
 tools/fixture/build-coverage.sh         # writes tests/fixtures/jx-forensics-coverage.img.gz
 ```
+
+# The FAT32 fixture
+
+`jx-forensics-fat32.img.gz` is a 64 MB FAT32 volume formatted by `mkfs.vfat`,
+with files written and then deleted the way an operating system does it. FAT
+has no record table, so this image tests a different decoder from the NTFS
+ones.
+
+## What is on the volume
+
+| Path | State |
+|---|---|
+| `\HELLO.TXT` | deleted, 300 bytes, one cluster |
+| `\DATA\BIG.BIN` | deleted, 2,500 bytes across five clusters |
+| `\DATA\SUB\NESTED.TXT` | deleted, 700 bytes, inside a nested directory |
+| `\holiday-photo-2026.jpg` | deleted, 1,200 bytes, long name rebuilt from its orphaned long-name entries |
+| `\VICTIM.DAT` | deleted, 900 bytes, then a live file took its clusters |
+| `\KEEP.TXT` | live: must never be reported as deleted |
+| `\TAKER.BIN` | live: holds the clusters `VICTIM.DAT` used |
+
+Five deleted entries come back. Four files are written and their SHA-256s equal
+the bytes that went in, listed in `fat32-manifest.json`. `VICTIM.DAT` is
+reported as overwritten with nothing written, because the clusters now belong
+to `TAKER.BIN`.
+
+## How it was made
+
+`tools/fixture/build-fat32.sh` formats the volume and runs `mkfat32.py`, which
+does what the operating system does: allocate clusters in the FAT, write the
+data, write the directory entry and the long-name entries Windows writes, then
+delete by setting the first byte of every entry to 0xE5 and clearing the chain.
+
+`fsck.fat -n` is the independent check. It reports no errors on this image,
+which is the evidence that the volume is well formed rather than merely
+readable by this decoder.
+
+## Regenerating
+
+```sh
+tools/fixture/build-fat32.sh           # writes the image and fat32-manifest.json
+```
+
+## What this image does not prove
+
+The decoder assumes a deleted file's clusters are contiguous from its first
+cluster, because FAT clears the chain on delete. That assumption is stated in
+every record's notes and it is wrong for a file that was fragmented before
+deletion; this image has no fragmented deleted file, so nothing here tests that
+case either way.
