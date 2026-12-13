@@ -14,7 +14,7 @@
      FREE_ZIP_URL — the site's own archive, kept only as a last fallback. */
 
 var REPO_URL = "https://github.com/ZeroXJacks/jx-forensics";
-var REPO_LIVE = true;
+var REPO_LIVE = false;
 var WIN_TRIMMED_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows-trimmed.zip";
 var WIN_SPLIT_URLS = [
   "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows.zip"
@@ -85,14 +85,14 @@ var STR = {
     "d.btn": "تحميل الإصدار المجاني",
     "d.btn.win": "تحميل الإصدار المجاني (Windows)",
     "d.note.repo": "من مستودع GitHub، بلا حساب. المصدر يحتاج أدوات بناء لتشغيله.",
-    "d.note.build": "البناء غير موقّع، وسيعرض Windows تحذير SmartScreen عند أول تشغيل. المستودع على GitHub لم يُفتح للعامة بعد.",
+    "d.note.build": "الزرار ينزّل ملف ZIP على طول: بناء ويندوز المدمج، حوالي 16 ميجا، فيه التطبيق وسطر الأوامر مع بعض. غير موقّع، فـ Windows هيعرض تحذير SmartScreen عند أول تشغيل.",
     "d.note.disabled": "لا يوجد ملف للتنزيل بعد. الزر معطّل حتى يُنشر أول بناء.",
     "d.win.h": "أو بناء جاهز لويندوز",
     "d.alt.lead": "أو نزّل بناءً جاهزًا لويندوز بدل استنساخ المستودع:",
     "d.alt.win.k": "النسخة المدمجة، ملف واحد",
-    "d.alt.split.k": "الحزمة المنفصلة، ثلاثة أجزاء",
+    "d.alt.split.k": "الحزمة الكاملة، ملف واحد حوالي 40 ميجا",
     "d.alt.cli.k": "سطر الأوامر",
-    "d.alt.foot": "نزّل الأجزاء الثلاثة في مجلد واحد قبل فكّ الضغط.",
+    "d.alt.foot": "الاتنين فيهم نفس الملفات الخمسة؛ المدمج أصغر لأنه مضغوط أكثر.",
     "d.alt.unsigned": "البناءات غير موقّعة، وسيعرض Windows تحذير SmartScreen عند أول تشغيل.",
 
     "e.label": "الإصدارات",
@@ -195,14 +195,14 @@ var STR = {
     "d.btn": "Download the free edition",
     "d.btn.win": "Download the free edition for Windows",
     "d.note.repo": "From the GitHub repository, no account needed. The source needs a build toolchain to run.",
-    "d.note.build": "The build is unsigned, so Windows shows a SmartScreen warning on first run. The GitHub repository is not public yet.",
+    "d.note.build": "The button downloads a ZIP directly: the trimmed Windows build, about 16 MB, with the app and the command-line tool in it. It is unsigned, so Windows shows a SmartScreen warning on first run.",
     "d.note.disabled": "There is no file to download yet. The button stays disabled until a first build is published.",
     "d.win.h": "Or a ready Windows build",
     "d.alt.lead": "Or download a ready Windows build instead of a checkout:",
     "d.alt.win.k": "Single-file build",
-    "d.alt.split.k": "Split package, three parts",
+    "d.alt.split.k": "Full package, one file, about 40 MB",
     "d.alt.cli.k": "Command line",
-    "d.alt.foot": "Download all three parts into one folder before extracting.",
+    "d.alt.foot": "Both hold the same five files; the trimmed one is smaller.",
     "d.alt.unsigned": "The builds are unsigned, so Windows shows a SmartScreen warning on first run.",
 
     "e.label": "Editions",
