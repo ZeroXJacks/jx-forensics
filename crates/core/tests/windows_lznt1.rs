@@ -96,18 +96,37 @@ impl Fixture {
     }
 
     fn detach(&self) {
-        let _ = diskpart(&format!(
+        diskpart(&format!(
             "select vdisk file=\"{}\"\n\
              detach vdisk\n\
              exit\n",
             self.vhd.display()
         ));
     }
+
+    /// The same, but a failure is not a panic: this runs from `Drop`, and a
+    /// panic there while a test is already unwinding aborts the process and
+    /// loses the message that says what went wrong.
+    fn detach_quietly(&self) {
+        let script = format!(
+            "select vdisk file=\"{}\"\n\
+             detach vdisk\n\
+             exit\n",
+            self.vhd.display()
+        );
+        let path = PathBuf::from(r"C:\jx-lznt1-detach.txt");
+        if std::fs::write(&path, script).is_ok() {
+            let _ = Command::new("diskpart")
+                .args(["/s", path.to_str().unwrap_or("")])
+                .output();
+            let _ = std::fs::remove_file(&path);
+        }
+    }
 }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
-        self.detach();
+        self.detach_quietly();
         let _ = std::fs::remove_file(&self.vhd);
     }
 }
