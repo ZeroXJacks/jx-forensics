@@ -20,6 +20,8 @@ var WIN_SPLIT_URLS = [
   "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-windows.zip"
 ];
 var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-cli-windows.zip";
+var LINUX_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-linux-x64.tar.gz";
+var LINUX_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v0.9.3/jx-forensics-cli-linux-x64.tar.gz";
 var FREE_ZIP_URL = ""; /* the site is hosted, so the archive fallback is gone */
 
 var STR = {
@@ -86,6 +88,10 @@ var STR = {
     "d.btn.win": "تحميل الإصدار المجاني (Windows)",
     "d.note.repo": "من مستودع GitHub، بلا حساب. المصدر يحتاج أدوات بناء لتشغيله.",
     "d.note.build": "الزرار ينزّل ملف ZIP على طول: بناء ويندوز المدمج، حوالي 16 ميجا، فيه التطبيق وسطر الأوامر مع بعض. غير موقّع، فـ Windows هيعرض تحذير SmartScreen عند أول تشغيل.",
+    "d.btn.linux": "تحميل الإصدار المجاني (Linux)",
+    "d.note.plat": "كل زرار بينزّل ملف على طول من غير صفحة في النص: ويندوز ZIP حوالي 16 ميجا، ولينكس tar.gz حوالي 40 ميجا (فيه التطبيق وسطر الأوامر). البناءات غير موقّعة.",
+    "d.alt.linux.k": "لينكس x86-64، tar.gz",
+    "d.alt.linuxcli.k": "سطر الأوامر للينكس",
     "d.note.disabled": "لا يوجد ملف للتنزيل بعد. الزر معطّل حتى يُنشر أول بناء.",
     "d.win.h": "أو بناء جاهز لويندوز",
     "d.alt.lead": "أو نزّل بناءً جاهزًا لويندوز بدل استنساخ المستودع:",
@@ -196,6 +202,10 @@ var STR = {
     "d.btn.win": "Download the free edition for Windows",
     "d.note.repo": "From the GitHub repository, no account needed. The source needs a build toolchain to run.",
     "d.note.build": "The button downloads a ZIP directly: the trimmed Windows build, about 16 MB, with the app and the command-line tool in it. It is unsigned, so Windows shows a SmartScreen warning on first run.",
+    "d.btn.linux": "Download the free edition (Linux)",
+    "d.note.plat": "Each button hands you a file directly, no page in between: a Windows ZIP of about 16 MB, or a Linux tar.gz of about 40 MB with the app and the command-line tool. The builds are unsigned.",
+    "d.alt.linux.k": "Linux x86-64, tar.gz",
+    "d.alt.linuxcli.k": "Linux command line",
     "d.note.disabled": "There is no file to download yet. The button stays disabled until a first build is published.",
     "d.win.h": "Or a ready Windows build",
     "d.alt.lead": "Or download a ready Windows build instead of a checkout:",
@@ -267,7 +277,7 @@ function paint() {
       el.dataset.t = REPO_LIVE ? pair[0] : pair[1];
     });
   });
-  var noteKey = REPO_LIVE ? "d.note.repo" : (freeHref() ? "d.note.build" : "d.note.disabled");
+  var noteKey = REPO_LIVE ? "d.note.repo" : (freeHref() ? "d.note.plat" : "d.note.disabled");
   document.querySelectorAll("[data-note-free]").forEach(function (el) { el.dataset.t = noteKey; });
 
   document.querySelectorAll("[data-t]").forEach(function (el) {
@@ -307,6 +317,40 @@ function paintLinks() {
       a.setAttribute("tabindex", "-1");
     }
   });
+
+  document.querySelectorAll(".js-free-linux").forEach(function (a) {
+    if (LINUX_URL) {
+      a.setAttribute("href", LINUX_URL);
+      a.setAttribute("target", "_blank");
+      a.setAttribute("rel", "noopener noreferrer");
+      a.removeAttribute("aria-disabled");
+    } else {
+      a.removeAttribute("href");
+      a.setAttribute("aria-disabled", "true");
+    }
+  });
+
+  var linux = document.getElementById("linux-link");
+  if (linux) {
+    if (LINUX_URL) {
+      linux.setAttribute("href", LINUX_URL);
+      linux.setAttribute("target", "_blank");
+      linux.setAttribute("rel", "noopener noreferrer");
+    } else {
+      linux.removeAttribute("href");
+    }
+  }
+
+  var linuxCli = document.getElementById("linux-cli-link");
+  if (linuxCli) {
+    if (LINUX_CLI_URL) {
+      linuxCli.setAttribute("href", LINUX_CLI_URL);
+      linuxCli.setAttribute("target", "_blank");
+      linuxCli.setAttribute("rel", "noopener noreferrer");
+    } else {
+      linuxCli.removeAttribute("href");
+    }
+  }
 
   var trim = document.getElementById("trim-link");
   if (trim) {
