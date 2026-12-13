@@ -8,11 +8,12 @@
     <StackPanel Width="960" Margin="0,24" HorizontalAlignment="Center" Spacing="14">
 
       <StackPanel Orientation="Horizontal" Spacing="7">
-        <TextBlock Text="{Binding Loc.ATitle}" FontSize="11" Foreground="{DynamicResource Ink3Brush}" />
+        <TextBlock Text="{Binding Loc.ATitle}" Classes="label" />
       </StackPanel>
 
       <Grid ColumnDefinitions="46,*" ColumnSpacing="16">
         <Border Grid.Column="0" Width="46" Height="46" CornerRadius="12" VerticalAlignment="Top"
+                FlowDirection="LeftToRight"
                 Background="{DynamicResource SoftAccentBgBrush}"
                 BorderBrush="{DynamicResource SoftAccentBorderBrush}" BorderThickness="1">
           <Path Width="24" Height="19" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -20,12 +21,18 @@
                 Data="M8.6,1.7 L8.6,11.9 A3.4,3.4 0 0 1 1.8,11.9 M14.6,1.7 L24,18.3 M24,1.7 L14.6,18.3" />
         </Border>
         <StackPanel Grid.Column="1" Spacing="2">
-          <TextBlock Text="{Binding Loc.AKicker}" FontSize="11" FontWeight="SemiBold"
-                     Foreground="{DynamicResource SpotBrush}" />
-          <TextBlock Text="JX Forensics" Classes="mono" FontSize="30" FontWeight="SemiBold"
-                     LetterSpacing="-0.3" />
-          <TextBlock Text="{Binding Loc.ATagline}" FontSize="13" TextWrapping="Wrap" MaxWidth="560"
-                     Foreground="{DynamicResource Ink2Brush}" Margin="0,5,0,0" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Loc.AKicker}" Classes="label" FontWeight="SemiBold"
+                       Foreground="{DynamicResource SpotBrush}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="JX Forensics" Classes="mono" FontSize="26" LineHeight="34"
+                       FontWeight="SemiBold" LetterSpacing="-0.3" />
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto">
+            <TextBlock Text="{Binding Loc.ATagline}" Classes="body" TextWrapping="Wrap" Width="560"
+                       TextAlignment="Start" Foreground="{DynamicResource Ink2Brush}" Margin="0,5,0,0" />
+          </Grid>
         </StackPanel>
       </Grid>
 
@@ -44,9 +51,9 @@
               <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,4,0,0"
                     Stroke="{DynamicResource SpotBrush}" StrokeThickness="1.8"
                     Data="M4.5,10.5 L19.5,10.5 L19.5,20.5 L4.5,20.5 Z M8,10.5 L8,7.8 A4,4 0 0 1 16,7.8 L16,10.5" />
-              <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="{Binding Loc.AP1T}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loc.AP1D}" FontSize="11.5" TextWrapping="Wrap"
+              <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding Loc.AP1T}" Classes="body" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loc.AP1D}" Classes="small" TextWrapping="Wrap"
                            Foreground="{DynamicResource Ink3Brush}" />
               </StackPanel>
             </Grid>
@@ -54,9 +61,9 @@
               <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,4,0,0"
                     Stroke="{DynamicResource SpotBrush}" StrokeThickness="1.8"
                     Data="M2.5,12 A9.5,9.5 0 1 1 11.9,12 M12,12 L12,6.5 M12,12 L16,14" />
-              <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="{Binding Loc.AP2T}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loc.AP2D}" FontSize="11.5" TextWrapping="Wrap"
+              <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding Loc.AP2T}" Classes="body" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loc.AP2D}" Classes="small" TextWrapping="Wrap"
                            Foreground="{DynamicResource Ink3Brush}" />
               </StackPanel>
             </Grid>
@@ -64,9 +71,9 @@
               <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,4,0,0"
                     Stroke="{DynamicResource SpotBrush}" StrokeThickness="1.8"
                     Data="M5,3 L19,3 L19,21 L5,21 Z M8.5,8 L15.5,8 M8.5,12 L15.5,12 M8.5,16 L13,16" />
-              <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="{Binding Loc.AP3T}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loc.AP3D}" FontSize="11.5" TextWrapping="Wrap"
+              <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding Loc.AP3T}" Classes="body" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loc.AP3D}" Classes="small" TextWrapping="Wrap"
                            Foreground="{DynamicResource Ink3Brush}" />
               </StackPanel>
             </Grid>
@@ -80,10 +87,10 @@
           <StackPanel Orientation="Horizontal" Spacing="7">
             <Path Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource WarnBrush}" StrokeThickness="1.7"
                   Data="M12,4.5 L20.5,19.5 L3.5,19.5 Z M12,10 L12,14.2 M12,17.2 L12,17.3" />
-            <TextBlock Text="{Binding Loc.ALimitsT}" FontSize="12" FontWeight="SemiBold"
+            <TextBlock Text="{Binding Loc.ALimitsT}" Classes="small" FontWeight="SemiBold"
                        Foreground="{DynamicResource WarnBrush}" />
           </StackPanel>
-          <TextBlock Text="{Binding Loc.ALimitsD}" FontSize="11.5" TextWrapping="Wrap"
+          <TextBlock Text="{Binding Loc.ALimitsD}" Classes="small" TextWrapping="Wrap"
                      Foreground="{DynamicResource Ink2Brush}" />
         </StackPanel>
       </Border>
@@ -93,7 +100,7 @@
                 BorderThickness="1" CornerRadius="3">
           <StackPanel>
             <Border Padding="14,11" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
-              <TextBlock Text="{Binding Loc.ADev}" FontSize="12" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Loc.ADev}" Classes="h2" />
             </Border>
             <Grid ColumnDefinitions="44,*" ColumnSpacing="12" Margin="14,14">
               <Border Grid.Column="0" Width="44" Height="44" CornerRadius="22"
@@ -104,8 +111,8 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                <TextBlock Text="{Binding DeveloperName}" FontSize="14" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loc.ADevAra}" Classes="mono" FontSize="11"
+                <TextBlock Text="{Binding DeveloperName}" Classes="h2" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loc.ADevAra}" Classes="mono"
                            Foreground="{DynamicResource Ink2Brush}" />
               </StackPanel>
             </Grid>
@@ -133,7 +140,7 @@
                 BorderThickness="1" CornerRadius="3">
           <StackPanel>
             <Border Padding="14,11" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
-              <TextBlock Text="{Binding Loc.AInfo}" FontSize="12" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Loc.AInfo}" Classes="h2" />
             </Border>
             <StackPanel Margin="14,4,14,8">
               <Grid ColumnDefinitions="*,Auto" Height="27">

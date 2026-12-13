@@ -62,6 +62,14 @@ NEW = {
     "rec.streams.d": ("بيانات إضافية داخل نفس السجل. تُكتب بجانب الملف باسم <الاسم>_<المسار>، لأن النقطتين ليستا حرفًا صالحًا في اسم ملف.", "Extra data inside the same record. Written beside the file as <name>_<stream>, because a colon is not a legal character in a file name."),
     "rec.refused.t": ("لم يُكتب شيء", "Nothing was written"),
     "ext.st.refused": ("مرفوض", "Refused"),
+    "row.state.free": ("حرّة", "free"),
+    "row.state.part": ("مجزّأة", "partial"),
+    "row.state.claim": ("مكتوبة", "overwritten"),
+    "row.state.resident": ("داخل السجل", "resident"),
+    "row.state.refused": ("مرفوضة", "refused"),
+    "row.state.dir": ("مجلد", "directory"),
+    "row.state.nodata": ("بلا بيانات", "no data"),
+    "col.verdict": ("الحكم", "Verdict"),
     "ext.w.verified.d": ("كل ملف مكتوب أُعيد قراءته من القرص وطابقت بصمته ما أبلغ عنه المحرّك", "Every written file was read back from disk and its hash matched what the engine reported"),
 }
 

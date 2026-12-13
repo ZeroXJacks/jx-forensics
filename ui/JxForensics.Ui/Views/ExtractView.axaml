@@ -7,135 +7,131 @@
 
   <Grid ColumnDefinitions="Auto,*,Auto">
 
-    <!-- destination first: where the bytes will land, and the proof it is not the source -->
-    <Border Grid.Column="{Binding RailColumn}" Width="372" Background="{DynamicResource Bg1Brush}"
-            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0" Padding="12">
-      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <!-- where the bytes will land, and the proof it is not the source -->
+    <Border Grid.Column="{Binding RailColumn}" Width="348" Background="{DynamicResource Bg1Brush}"
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="14,14,14,14">
 
-        <Border Grid.Row="0" Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource LineBrush}"
-                BorderThickness="1" CornerRadius="3">
+        <Border Grid.Row="0" Classes="card">
           <StackPanel>
-            <Border Padding="12,9" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <TextBlock Grid.Column="0" Text="{Binding Loc.ExtDestT}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Grid.Column="2" Text="{Binding Loc.ExtDestPick}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" />
-              </Grid>
+            <Border Padding="14,0" Height="40" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1">
+              <TextBlock Text="{Binding Loc.ExtDestT}" Classes="h2" VerticalAlignment="Center" />
             </Border>
-            <StackPanel Margin="12,11" Spacing="8">
-              <Border Background="{DynamicResource Bg2Brush}" BorderBrush="{DynamicResource Line2Brush}"
-                      BorderThickness="1" CornerRadius="2" Padding="10,8">
-                <Grid ColumnDefinitions="13,*,Auto" ColumnSpacing="8">
-                  <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform"
+            <StackPanel Margin="14,12,14,14" Spacing="10">
+              <Border Classes="inset" Padding="10,7">
+                <Grid ColumnDefinitions="14,*,Auto" ColumnSpacing="9">
+                  <Path Grid.Column="0" Width="14" Height="14" Stretch="Uniform"
                         Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.7"
                         Data="M3,6.5 L10,6.5 L12,9 L21,9 L21,20 L3,20 Z" />
-                  <TextBlock Grid.Column="1" Text="{Binding DestinationText}" Classes="mono" FontSize="11"
+                  <TextBlock Grid.Column="1" Text="{Binding DestinationText}" Classes="mono" FontSize="10.5"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <Button Grid.Column="2" Classes="ghost small" Height="24" Padding="9,0"
                           Command="{Binding PickCommand}" Content="{Binding Loc.ExtDestPick}" />
                 </Grid>
               </Border>
 
-              <Grid ColumnDefinitions="12,*" ColumnSpacing="9" IsVisible="{Binding HasDestination}">
-                <Path Grid.Column="0" Width="12" Height="12" Stretch="Uniform" Margin="0,3,0,0"
+              <Grid ColumnDefinitions="14,*" ColumnSpacing="9" IsVisible="{Binding HasDestination}">
+                <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform" Margin="0,3,0,0"
                       Stroke="{DynamicResource OkBrush}" StrokeThickness="2.2"
                       Data="M5,12.8 L9.4,17.2 L19,7.4" />
-                <StackPanel Grid.Column="1" Spacing="1">
+                <StackPanel Grid.Column="1" Spacing="2">
                   <TextBlock Text="{Binding Loc.ExtDestGuard}" FontSize="12" />
-                  <TextBlock Text="{Binding Loc.SrcI3D}" FontSize="11" Foreground="{DynamicResource Ink3Brush}" />
+                  <TextBlock Text="{Binding Loc.SrcI3D}" Classes="small" />
                 </StackPanel>
               </Grid>
             </StackPanel>
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Margin="0,10,0,0" Background="{DynamicResource Bg1Brush}"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3">
+        <Border Grid.Row="1" Margin="0,10,0,0" Classes="card">
           <StackPanel>
-            <Border Padding="12,9" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
-              <TextBlock Text="{Binding Loc.ExtLockT}" FontSize="13" FontWeight="SemiBold" />
+            <Border Padding="14,0" Height="40" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1">
+              <TextBlock Text="{Binding Loc.ExtLockT}" Classes="h2" VerticalAlignment="Center" />
             </Border>
-            <StackPanel Margin="12,10" Spacing="7">
-              <Border Background="{DynamicResource Bg2Brush}" BorderBrush="{DynamicResource Line2Brush}"
-                      BorderThickness="1" CornerRadius="2" Padding="10,8">
-                <Grid ColumnDefinitions="12,*,Auto" ColumnSpacing="8">
-                  <Path Grid.Column="0" Width="12" Height="12" Stretch="Uniform"
+            <StackPanel Margin="14,12,14,14" Spacing="8">
+              <Border Classes="inset" Padding="10,7">
+                <Grid ColumnDefinitions="13,*,Auto" ColumnSpacing="9">
+                  <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform"
                         Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.8"
                         Data="M4.5,10.5 L19.5,10.5 L19.5,20.5 L4.5,20.5 Z M8,10.5 L8,7.8 A4,4 0 0 1 16,7.8 L16,10.5" />
-                  <TextBlock Grid.Column="1" Text="{Binding Loc.SrcChipLock}" Classes="mono" FontSize="11"
-                             Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Text="{Binding Loc.CommonNa}" FontSize="10"
-                             Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Loc.SrcChipLock}" Classes="mono" FontSize="10.5"
+                             Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Loc.CommonNa}" Classes="label"
+                             VerticalAlignment="Center" />
                 </Grid>
               </Border>
-              <TextBlock Text="{Binding Loc.ExtLockD}" FontSize="10" TextWrapping="Wrap"
+              <TextBlock Text="{Binding Loc.ExtLockD}" Classes="small" TextWrapping="Wrap"
                          Foreground="{DynamicResource Ink3Brush}" />
             </StackPanel>
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="2" Margin="0,10,0,0" Background="{DynamicResource Bg1Brush}"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3">
+        <Border Grid.Row="2" Margin="0,10,0,0" Classes="card">
           <StackPanel>
-            <Border Padding="12,9" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
-              <TextBlock Text="{Binding Loc.ExtOptsT}" FontSize="13" FontWeight="SemiBold" />
+            <Border Padding="14,0" Height="40" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1">
+              <TextBlock Text="{Binding Loc.ExtOptsT}" Classes="h2" VerticalAlignment="Center" />
             </Border>
-            <StackPanel Margin="12,4,12,10">
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="10">
-                <StackPanel Grid.Column="0" Spacing="1">
+            <StackPanel Margin="14,6,14,12">
+              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
                   <TextBlock Text="{Binding Loc.ExtOptHash}" FontSize="12" />
-                  <TextBlock Text="{Binding Loc.ExtOptHashD}" FontSize="10" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Loc.ExtOptHashD}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
                 </StackPanel>
-                <Border Grid.Column="1" Width="32" Height="18" CornerRadius="9" VerticalAlignment="Center"
+                <Border Grid.Column="1" Width="34" Height="20" CornerRadius="10" VerticalAlignment="Center"
                         Background="{DynamicResource AccentBrush}">
-                  <Ellipse Width="14" Height="14" Margin="2,0" HorizontalAlignment="Right"
+                  <Ellipse Width="16" Height="16" Margin="2,0" HorizontalAlignment="Right"
                            Fill="{DynamicResource AccentInkBrush}" />
                 </Border>
               </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="10">
-                <StackPanel Grid.Column="0" Spacing="1">
-                  <TextBlock Text="{Binding Loc.ExtOptKeep}" FontSize="12" Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptKeepD}" FontSize="10" TextWrapping="Wrap"
+              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding Loc.ExtOptKeep}" FontSize="12"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                  <TextBlock Text="{Binding Loc.ExtOptKeepD}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
+                           VerticalAlignment="Center" />
               </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="10">
-                <StackPanel Grid.Column="0" Spacing="1">
-                  <TextBlock Text="{Binding Loc.ExtOptReadonly}" FontSize="12" Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptReadonlyD}" FontSize="10" TextWrapping="Wrap"
+              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding Loc.ExtOptReadonly}" FontSize="12"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                  <TextBlock Text="{Binding Loc.ExtOptReadonlyD}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
+                           VerticalAlignment="Center" />
               </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="10">
-                <StackPanel Grid.Column="0" Spacing="1">
-                  <TextBlock Text="{Binding Loc.ExtOptManifest}" FontSize="12" Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptManifestD}" FontSize="10" TextWrapping="Wrap"
+              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding Loc.ExtOptManifest}" FontSize="12"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                  <TextBlock Text="{Binding Loc.ExtOptManifestD}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
+                           VerticalAlignment="Center" />
               </Grid>
             </StackPanel>
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="4" Margin="0,10,0,0" Background="{DynamicResource Bg1Brush}"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3">
-          <StackPanel Margin="12,9" Spacing="5">
-            <TextBlock Text="{Binding Loc.SrcBeforeT}" FontSize="13" FontWeight="SemiBold" />
-            <Grid ColumnDefinitions="*,Auto" Height="22">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWFiles}" Classes="v" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding TotalText}" Classes="mono" FontSize="11"
+        <Border Grid.Row="4" Margin="0,10,0,0" Classes="card">
+          <StackPanel Margin="14,12,14,12" Spacing="6">
+            <TextBlock Text="{Binding Loc.SrcBeforeT}" Classes="h2" Margin="0,0,0,4" />
+            <Grid ColumnDefinitions="*,Auto" Height="24">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWFiles}" Classes="label" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding TotalText}" Classes="mono" FontSize="11.5"
                          VerticalAlignment="Center" />
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" Height="22">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.SrcSRecords}" Classes="v" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding DoneText}" Classes="mono" FontSize="11"
+            <Grid ColumnDefinitions="*,Auto" Height="24">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.SrcSRecords}" Classes="label" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding DoneText}" Classes="mono" FontSize="11.5"
                          VerticalAlignment="Center" />
             </Grid>
           </StackPanel>
@@ -145,87 +141,85 @@
 
     <!-- progress and the live log -->
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
-      <Border Padding="16,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <Border Grid.Row="0" Height="44" Padding="20,0" BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="0,0,0,1">
         <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-          <TextBlock Grid.Column="0" Text="{Binding Loc.ExtRunT}" FontSize="14" FontWeight="SemiBold" />
-          <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="11" Margin="10,0,0,0"
-                     Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
-          <Button Grid.Column="3" Classes="ghost small" Command="{Binding RunCommand}"
-                  Content="{Binding Loc.ExtRunStart}" />
+          <TextBlock Grid.Column="0" Text="{Binding Loc.ExtRunT}" Classes="display" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="label" Margin="12,0,0,0"
+                     VerticalAlignment="Center" />
+          <Button Grid.Column="3" Classes="secondary small" Height="30" Padding="12,0"
+                  Command="{Binding RunCommand}" Content="{Binding Loc.ExtRunStart}" VerticalAlignment="Center" />
         </Grid>
       </Border>
 
       <Grid Grid.Row="1" RowDefinitions="Auto,*">
-        <Border Margin="14" Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource LineBrush}"
-                BorderThickness="1" CornerRadius="3">
-          <StackPanel Margin="14,12" Spacing="10">
+        <Border Margin="16,16,16,0" Classes="card">
+          <StackPanel Margin="16,14,16,16" Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="2" FlowDirection="LeftToRight">
-                <TextBlock Text="{Binding PercentText}" Classes="mono" FontSize="28" LetterSpacing="-0.5" />
+                <TextBlock Text="{Binding PercentText}" Classes="mono" FontSize="30" LineHeight="38" />
                 <TextBlock Text="%" Classes="mono" FontSize="14" VerticalAlignment="Bottom"
-                           Margin="0,0,0,4" Foreground="{DynamicResource Ink3Brush}" />
+                           Margin="0,0,0,5" Foreground="{DynamicResource Ink3Brush}" />
               </StackPanel>
-              <TextBlock Grid.Column="2" Text="{Binding ProgressLine}" FontSize="11"
-                         Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Bottom" />
+              <TextBlock Grid.Column="2" Text="{Binding ProgressLine}" Classes="small"
+                         VerticalAlignment="Bottom" />
             </Grid>
-            <Grid ColumnDefinitions="*" Height="7">
-              <Border Background="{DynamicResource Bg3Brush}" CornerRadius="99" />
-              <controls:FractionBar Value="{Binding Progress}" Height="7" Width="NaN"
+            <Border Background="{DynamicResource Bg3Brush}" CornerRadius="99" Height="6">
+              <controls:FractionBar Value="{Binding Progress}" Height="6" Width="NaN"
                                     Ink="{DynamicResource InkBrush}" Track="Transparent" />
-            </Grid>
-            <StackPanel Orientation="Horizontal" Spacing="26">
-              <StackPanel>
-                <TextBlock Text="{Binding Loc.ExtWVerified}" Classes="k" />
-                <TextBlock Text="{Binding VerifiedText}" Classes="mono" FontSize="13"
+            </Border>
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="20">
+              <StackPanel Grid.Column="0" Spacing="3">
+                <TextBlock Text="{Binding Loc.ExtWVerified}" Classes="label" />
+                <TextBlock Text="{Binding VerifiedText}" Classes="mono" FontSize="14"
                            Foreground="{DynamicResource OkBrush}" />
               </StackPanel>
-              <StackPanel>
-                <TextBlock Text="{Binding Loc.ExtWFailed}" Classes="k" />
-                <TextBlock Text="{Binding FailedText}" Classes="mono" FontSize="13"
+              <StackPanel Grid.Column="1" Spacing="3">
+                <TextBlock Text="{Binding Loc.ExtWFailed}" Classes="label" />
+                <TextBlock Text="{Binding FailedText}" Classes="mono" FontSize="14"
                            Foreground="{DynamicResource DangerBrush}" />
               </StackPanel>
-              <StackPanel>
-                <TextBlock Text="{Binding Loc.ExtStSkip}" Classes="k" />
-                <TextBlock Text="{Binding SkippedText}" Classes="mono" FontSize="13" />
+              <StackPanel Grid.Column="2" Spacing="3">
+                <TextBlock Text="{Binding Loc.ExtStSkip}" Classes="label" />
+                <TextBlock Text="{Binding SkippedText}" Classes="mono" FontSize="14" />
               </StackPanel>
-              <StackPanel>
-                <TextBlock Text="{Binding Loc.ExtWSize}" Classes="k" />
-                <TextBlock Text="{Binding BytesText}" Classes="mono" FontSize="13" />
+              <StackPanel Grid.Column="3" Spacing="3">
+                <TextBlock Text="{Binding Loc.ExtWSize}" Classes="label" />
+                <TextBlock Text="{Binding BytesText}" Classes="mono" FontSize="14" />
               </StackPanel>
-            </StackPanel>
+            </Grid>
           </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Margin="14,0,14,14" Background="{DynamicResource Bg1Brush}"
-                BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3">
+        <Border Grid.Row="1" Margin="16,12,16,16" Classes="card">
           <Grid RowDefinitions="Auto,Auto,*">
-            <Border Grid.Row="0" Padding="14,10" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1">
+            <Border Grid.Row="0" Height="40" Padding="16,0" BorderBrush="{DynamicResource LineBrush}"
+                    BorderThickness="0,0,0,1">
               <Grid ColumnDefinitions="Auto,*,Auto">
-                <TextBlock Grid.Column="0" Text="{Binding Loc.ExtLogT}" FontSize="13" FontWeight="SemiBold" />
-                <TextBlock Grid.Column="2" Text="{Binding LogHint}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" />
+                <TextBlock Grid.Column="0" Text="{Binding Loc.ExtLogT}" Classes="h2" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding LogHint}" Classes="label" VerticalAlignment="Center" />
               </Grid>
             </Border>
-            <Border Grid.Row="1" Height="28" Background="{DynamicResource Bg2Brush}" Padding="14,0"
+            <Border Grid.Row="1" Height="28" Background="{DynamicResource Bg2Brush}" Padding="16,0"
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-              <Grid ColumnDefinitions="76,176,*,74" ColumnSpacing="10">
-                <TextBlock Grid.Column="0" Text="{Binding Loc.ExtLogHState}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Loc.ExtLogHName}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding Loc.ExtLogHPath}" FontSize="10"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding Loc.ExtLogHNote}" FontSize="10" TextAlignment="Right"
-                           Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
+              <Grid ColumnDefinitions="84,180,*,86" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" Text="{Binding Loc.ExtLogHState}" Classes="label"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Loc.ExtLogHName}" Classes="label"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding Loc.ExtLogHPath}" Classes="label"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding Loc.ExtLogHNote}" Classes="label" TextAlignment="Right"
+                           VerticalAlignment="Center" />
               </Grid>
             </Border>
             <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
               <ItemsControl ItemsSource="{Binding Log}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:LogRowViewModel">
-                    <Border Height="33" Padding="14,0" BorderBrush="{DynamicResource RowLineBrush}"
+                    <Border Height="34" Padding="16,0" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="0,0,0,1">
-                      <Grid ColumnDefinitions="76,176,*,74" ColumnSpacing="10">
+                      <Grid ColumnDefinitions="84,180,*,86" ColumnSpacing="12">
                         <TextBlock Grid.Column="0" Text="{Binding StateText}" FontSize="11" FontWeight="SemiBold"
                                    VerticalAlignment="Center" IsVisible="{Binding IsOk}"
                                    Foreground="{DynamicResource OkBrush}" />
@@ -255,49 +249,50 @@
     </Grid>
 
     <!-- what has been written -->
-    <Border Grid.Column="{Binding SideColumn}" Width="320" Background="{DynamicResource Bg1Brush}"
+    <Border Grid.Column="{Binding SideColumn}" Width="296" Background="{DynamicResource Bg1Brush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
       <Grid RowDefinitions="Auto,Auto,Auto,*">
-        <Border Grid.Row="0" Padding="14,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-          <TextBlock Text="{Binding Loc.ExtWrittenT}" FontSize="14" FontWeight="SemiBold" />
+        <Border Grid.Row="0" Height="44" Padding="16,0" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="0,0,0,1">
+          <TextBlock Text="{Binding Loc.ExtWrittenT}" Classes="display" VerticalAlignment="Center" />
         </Border>
 
-        <StackPanel Grid.Row="1" Margin="14,12" Spacing="8">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <TextBlock Text="{Binding DoneText}" Classes="mono" FontSize="28" LetterSpacing="-0.5" />
-            <TextBlock Text="{Binding Loc.ExtWFiles}" FontSize="11" VerticalAlignment="Bottom"
-                       Foreground="{DynamicResource Ink3Brush}" Margin="0,0,0,4" />
+        <StackPanel Grid.Row="1" Margin="16,16,16,0" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding DoneText}" Classes="mono" FontSize="30" />
+            <TextBlock Text="{Binding Loc.ExtWFiles}" Classes="label" VerticalAlignment="Bottom"
+                       Margin="0,0,0,6" />
           </StackPanel>
           <controls:FractionBar Value="{Binding Progress}" Height="6" Width="NaN"
                                 Ink="{DynamicResource InkBrush}" Track="{DynamicResource Bg3Brush}" />
         </StackPanel>
 
-        <StackPanel Grid.Row="2" Margin="14,0,14,12">
-          <Grid ColumnDefinitions="*,Auto" Height="27">
-            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWVerified}" Classes="v" VerticalAlignment="Center" />
+        <StackPanel Grid.Row="2" Margin="16,16,16,0">
+          <Grid ColumnDefinitions="*,Auto" Height="28">
+            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWVerified}" Classes="label" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding VerifiedText}" Classes="mono" FontSize="11"
                        Foreground="{DynamicResource OkBrush}" VerticalAlignment="Center" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Height="27">
-            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWFailed}" Classes="v" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" Height="28">
+            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWFailed}" Classes="label" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding FailedText}" Classes="mono" FontSize="11"
                        Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Center" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Height="27">
-            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWSize}" Classes="v" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" Height="28">
+            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWSize}" Classes="label" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding BytesText}" Classes="mono" FontSize="11"
                        VerticalAlignment="Center" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" Height="27">
-            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtStSkip}" Classes="v" VerticalAlignment="Center" />
+          <Grid ColumnDefinitions="*,Auto" Height="28">
+            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtStSkip}" Classes="label" VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{Binding SkippedText}" Classes="mono" FontSize="11"
                        VerticalAlignment="Center" />
           </Grid>
         </StackPanel>
 
-        <Border Grid.Row="3" Padding="14,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
-                VerticalAlignment="Top">
-          <TextBlock Text="{Binding Loc.ExtLockD}" FontSize="10" TextWrapping="Wrap"
+        <Border Grid.Row="3" Padding="16,14" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
+                VerticalAlignment="Bottom">
+          <TextBlock Text="{Binding Loc.ExtLockD}" Classes="small" TextWrapping="Wrap"
                      Foreground="{DynamicResource Ink3Brush}" />
         </Border>
       </Grid>

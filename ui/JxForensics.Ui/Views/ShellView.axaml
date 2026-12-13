@@ -22,94 +22,66 @@
 
   <Grid RowDefinitions="52,*" Background="{DynamicResource Bg0Brush}">
 
-    <!-- top bar: the mark, what is open, and the three settings that are global -->
+    <!-- The bar: what is open on the start side, then the three screens as
+         tabs, then the two settings that are global to the window. -->
     <Border Grid.Row="0" Background="{DynamicResource Bg1Brush}"
-            BorderBrush="{DynamicResource Line2Brush}" BorderThickness="0,0,0,1" Padding="16,0">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
+            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
 
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center"
-                    FlowDirection="LeftToRight">
-          <Path Width="22" Height="17" Stretch="Uniform"
-                Stroke="{DynamicResource InkBrush}" StrokeThickness="1.5"
-                Data="M8.6,1.7 L8.6,11.9 A3.4,3.4 0 0 1 1.8,11.9 M14.6,1.7 L24,18.3 M24,1.7 L14.6,18.3" />
-          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <TextBlock Text="JX" Classes="mono" FontSize="13" FontWeight="Bold" LetterSpacing="1.6"
-                       Foreground="{DynamicResource InkBrush}" />
-            <TextBlock Text="FORENSICS" Classes="mono" FontSize="10" LetterSpacing="2"
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                      FlowDirection="LeftToRight">
+            <Path Width="21" Height="16" Stretch="Uniform"
+                  Stroke="{DynamicResource InkBrush}" StrokeThickness="1.5"
+                  Data="M8.6,1.7 L8.6,11.9 A3.4,3.4 0 0 1 1.8,11.9 M14.6,1.7 L24,18.3 M24,1.7 L14.6,18.3" />
+            <TextBlock Text="JX" Classes="mono" FontSize="13" FontWeight="Bold"
+                       Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="FORENSICS" Classes="mono" FontSize="10"
                        Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
           </StackPanel>
+
+          <Border Width="1" Height="20" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+
+          <Border Classes="chip" Padding="8,3">
+            <TextBlock Text="{Binding CaseText}" Classes="mono" FontSize="11"
+                       Foreground="{DynamicResource Ink2Brush}" />
+          </Border>
+
+          <Border Background="{DynamicResource SoftAccentBgBrush}"
+                  BorderBrush="{DynamicResource SoftAccentBorderBrush}" BorderThickness="1"
+                  CornerRadius="2" Padding="8,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Loc.NavReadonly}" FontSize="11" FontWeight="SemiBold"
+                       Foreground="{DynamicResource SpotBrush}" />
+          </Border>
         </StackPanel>
 
-        <Border Grid.Column="1" Width="1" Height="18" Background="{DynamicResource Line2Brush}"
-                VerticalAlignment="Center" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Stretch">
+          <Button Classes="nav" Classes.on="{Binding IsSource}" Content="{Binding Loc.RailStep1}"
+                  Command="{Binding GoSourceCommand}" />
+          <Button Classes="nav" Classes.on="{Binding IsResults}" Content="{Binding Loc.RailStep3}"
+                  Command="{Binding GoResultsCommand}" />
+          <Button Classes="nav" Classes.on="{Binding IsExtract}" Content="{Binding Loc.RailStep4}"
+                  Command="{Binding GoExtractCommand}" />
+          <Button Classes="nav" Classes.on="{Binding IsAbout}" Content="{Binding Loc.ATitle}"
+                  Command="{Binding GoAboutCommand}" />
 
-        <Border Grid.Column="2" BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1"
-                CornerRadius="2" Padding="7,2" VerticalAlignment="Center">
-          <TextBlock Text="{Binding CaseText}" Classes="mono" FontSize="11"
-                     Foreground="{DynamicResource Ink2Brush}" />
-        </Border>
+          <Border Width="1" Height="20" Background="{DynamicResource LineBrush}"
+                  VerticalAlignment="Center" Margin="14,0" />
 
-        <Border Grid.Column="3" Background="{DynamicResource SoftAccentBgBrush}"
-                BorderBrush="{DynamicResource SoftAccentBorderBrush}" BorderThickness="1"
-                CornerRadius="2" Padding="8,3" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Loc.NavReadonly}" FontSize="11" FontWeight="SemiBold"
-                     Foreground="{DynamicResource SpotBrush}" />
-        </Border>
-
-        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Border BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" CornerRadius="2"
-                  Background="{DynamicResource Bg2Brush}" Height="26">
-            <StackPanel Orientation="Horizontal">
-              <Panel>
-                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsLight}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
-                        Background="Transparent">
-                  <TextBlock Text="{Binding Loc.ThemeLight}" FontSize="11"
-                             Foreground="{DynamicResource AccentInkBrush}" IsVisible="{Binding IsLight}" />
-                </Button>
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeLight}" FontSize="11"
-                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsDark}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetLightCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeLight}" FontSize="11"
-                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsHighContrast}" />
-              </Panel>
-              <Panel>
-                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsDark}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeDark}" FontSize="11"
-                        Foreground="{DynamicResource AccentInkBrush}" IsVisible="{Binding IsDark}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeDark}" FontSize="11"
-                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsLight}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetDarkCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeDark}" FontSize="11"
-                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsHighContrast}" />
-              </Panel>
-              <Panel>
-                <Border CornerRadius="2" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsHighContrast}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeHc}" FontSize="11"
-                        Foreground="{DynamicResource AccentInkBrush}" IsVisible="{Binding IsHighContrast}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeHc}" FontSize="11"
-                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsLight}" />
-                <Button Classes="small" Height="24" Padding="10,0" Command="{Binding SetHighContrastCommand}"
-                        Background="Transparent" Content="{Binding Loc.ThemeHc}" FontSize="11"
-                        Foreground="{DynamicResource Ink2Brush}" IsVisible="{Binding IsDark}" />
-              </Panel>
+          <Border Classes="segwrap" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="seg" Classes.on="{Binding IsLight}" Content="{Binding Loc.ThemeLight}"
+                      Command="{Binding SetLightCommand}" />
+              <Button Classes="seg" Classes.on="{Binding IsDark}" Content="{Binding Loc.ThemeDark}"
+                      Command="{Binding SetDarkCommand}" />
+              <Button Classes="seg" Classes.on="{Binding IsHighContrast}" Content="{Binding Loc.ThemeHc}"
+                      Command="{Binding SetHighContrastCommand}" />
             </StackPanel>
           </Border>
 
-          <Button Classes="ghost small" Command="{Binding ToggleLanguageCommand}"
-                  Content="{Binding LanguageLabel}" />
+          <Button Classes="ghost small" Margin="10,0,0,0" VerticalAlignment="Center"
+                  Command="{Binding ToggleLanguageCommand}" Content="{Binding LanguageLabel}" />
         </StackPanel>
-
-        <Button Grid.Column="6" Classes="quiet small" Command="{Binding GoAboutCommand}"
-                Content="{Binding Loc.ATitle}" />
-
-        <Button Grid.Column="7" Classes="quiet small" Command="{Binding GoSourceCommand}"
-                Content="{Binding Loc.RailStep1}" />
       </Grid>
     </Border>
 

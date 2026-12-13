@@ -67,6 +67,7 @@ public sealed class Loc
     public string ColName => Localization.T("col.name");
     public string ColPath => Localization.T("col.path");
     public string ColSize => Localization.T("col.size");
+    public string ColVerdict => Localization.T("col.verdict");
     public string CommonClose => Localization.T("common.close");
     public string CommonNa => Localization.T("common.na");
     public string CommonNone => Localization.T("common.none");
@@ -236,6 +237,13 @@ public sealed class Loc
     public string RecVerdictRefused => Localization.T("rec.verdict.refused");
     public string RecVerdictResident => Localization.T("rec.verdict.resident");
     public string RecVerdictTaken => Localization.T("rec.verdict.taken");
+    public string RowStateClaim => Localization.T("row.state.claim");
+    public string RowStateDir => Localization.T("row.state.dir");
+    public string RowStateFree => Localization.T("row.state.free");
+    public string RowStateNodata => Localization.T("row.state.nodata");
+    public string RowStatePart => Localization.T("row.state.part");
+    public string RowStateRefused => Localization.T("row.state.refused");
+    public string RowStateResident => Localization.T("row.state.resident");
     public string SbFinished => Localization.T("sb.finished");
     public string SbOf => Localization.T("sb.of");
     public string SbSelected => Localization.T("sb.selected");

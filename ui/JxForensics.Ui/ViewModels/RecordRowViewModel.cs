@@ -238,6 +238,19 @@ public sealed class RecordRowViewModel
         _ => _loc.RecVerdictNodata,
     };
 
+    /// <summary>The state in one word, for the register's verdict column: the
+    /// panel above it carries the full sentence, the row carries the word.</summary>
+    public string StateLabel => State switch
+    {
+        RecoveryState.Intact => _loc.RowStateFree,
+        RecoveryState.Partial => _loc.RowStatePart,
+        RecoveryState.Overwritten => _loc.RowStateClaim,
+        RecoveryState.Resident => _loc.RowStateResident,
+        RecoveryState.Refused => _loc.RowStateRefused,
+        RecoveryState.Directory => _loc.RowStateDir,
+        _ => _loc.RowStateNodata,
+    };
+
     public string VerdictDetail => State switch
     {
         RecoveryState.Intact => _loc.RecVerdictFree,
