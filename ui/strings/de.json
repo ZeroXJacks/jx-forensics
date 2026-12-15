@@ -358,5 +358,10 @@
  "lic.row.validFor": "Gültig für",
  "lic.thisLicensedValue": "Lizenziert",
  "lic.unknown": "Der Motor konnte nicht nach dem Lizenzstatus gefragt werden.",
- "lic.validForValue": "alle 1.x-Versionen"
+ "lic.validForValue": "alle 1.x-Versionen",
+ "ext.opt.keep.always": "Immer aktiv: der ursprüngliche Pfad wird im Ziel wieder angelegt.",
+ "src.drop.how": "Ein Abbild ist eine einzige Datei, die Kopie einer Festplatte: erstellt mit dd unter Linux oder FTK Imager unter Windows. Hat jemand anders das Abbild erstellt, fragen Sie ihn nach der Datei.",
+ "r2.other": "im Datensatz, ohne Daten oder ein Ordner",
+ "r2.bandnote": "Der Balken zählt nur die drei Datenzustände; Datensätze im MFT, ohne Daten und Ordner stehen im vierten Zähler.",
+ "lic.not.on.sale": "Die kostenpflichtige Edition erscheint mit der nächsten Version und ist noch nicht käuflich."
 }

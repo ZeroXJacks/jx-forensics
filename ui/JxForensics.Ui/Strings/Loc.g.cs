@@ -89,6 +89,7 @@ public sealed class Loc
     public string ExtOptHash => Localization.T("ext.opt.hash");
     public string ExtOptHashD => Localization.T("ext.opt.hash.d");
     public string ExtOptKeep => Localization.T("ext.opt.keep");
+    public string ExtOptKeepAlways => Localization.T("ext.opt.keep.always");
     public string ExtOptKeepD => Localization.T("ext.opt.keep.d");
     public string ExtOptManifest => Localization.T("ext.opt.manifest");
     public string ExtOptManifestD => Localization.T("ext.opt.manifest.d");
@@ -157,6 +158,7 @@ public sealed class Loc
     public string LicImportDifferent => Localization.T("lic.importDifferent");
     public string LicMachine => Localization.T("lic.machine");
     public string LicNeverExpires => Localization.T("lic.neverExpires");
+    public string LicNotOnSale => Localization.T("lic.not.on.sale");
     public string LicRefuseE_EXPIRED => Localization.T("lic.refuse.E_EXPIRED");
     public string LicRefuseE_MACHINE => Localization.T("lic.refuse.E_MACHINE");
     public string LicRefuseE_MISSING => Localization.T("lic.refuse.E_MISSING");
@@ -228,6 +230,7 @@ public sealed class Loc
     public string R2AuditNotes => Localization.T("r2.audit.notes");
     public string R2AuditPath => Localization.T("r2.audit.path");
     public string R2AuditVerdict => Localization.T("r2.audit.verdict");
+    public string R2Bandnote => Localization.T("r2.bandnote");
     public string R2Claim => Localization.T("r2.claim");
     public string R2Contig => Localization.T("r2.contig");
     public string R2Extent => Localization.T("r2.extent");
@@ -243,6 +246,7 @@ public sealed class Loc
     public string R2Map => Localization.T("r2.map");
     public string R2Note => Localization.T("r2.note");
     public string R2Notuse => Localization.T("r2.notuse");
+    public string R2Other => Localization.T("r2.other");
     public string R2Owner => Localization.T("r2.owner");
     public string R2Part => Localization.T("r2.part");
     public string R2Preview => Localization.T("r2.preview");
@@ -318,6 +322,7 @@ public sealed class Loc
     public string SrcChipLock => Localization.T("src.chip.lock");
     public string SrcDropBig => Localization.T("src.drop.big");
     public string SrcDropHint => Localization.T("src.drop.hint");
+    public string SrcDropHow => Localization.T("src.drop.how");
     public string SrcDropUnsupported => Localization.T("src.drop.unsupported");
     public string SrcI1 => Localization.T("src.i1");
     public string SrcI1D => Localization.T("src.i1.d");

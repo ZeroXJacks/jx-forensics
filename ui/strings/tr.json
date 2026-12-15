@@ -358,5 +358,10 @@
  "lic.row.validFor": "Geçerli olduğu sürümler",
  "lic.thisLicensedValue": "Lisanslı",
  "lic.unknown": "Motora lisans durumu sorulamadı.",
- "lic.validForValue": "tüm 1.x sürümleri"
+ "lic.validForValue": "tüm 1.x sürümleri",
+ "ext.opt.keep.always": "Her zaman açık: özgün yol hedefin içinde yeniden oluşturulur.",
+ "src.drop.how": "İmaj tek bir dosyadır, diskin kopyasıdır: Linux'ta dd, Windows'ta FTK Imager ile alınır. İmajı başkası aldıysa dosyayı ondan isteyin.",
+ "r2.other": "kayıt içinde, verisiz ya da klasör",
+ "r2.bandnote": "Çubuk yalnızca üç veri durumunu sayar; kayıt içindeki kayıtlar, verisiz kayıtlar ve klasörler dördüncü sayıdadır.",
+ "lic.not.on.sale": "Ücretli sürüm bir sonraki sürümle geliyor ve henüz satın alınamıyor."
 }

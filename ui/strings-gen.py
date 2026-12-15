@@ -13,6 +13,28 @@ TABLE = 'ui/JxForensics.Ui/Strings/StringTable.g.cs'
 LOC = 'ui/JxForensics.Ui/Strings/Loc.g.cs'
 
 NEW = {
+    # 1.0.1, from the first-run review.
+    "ext.opt.keep.always": (
+        "دائمًا مفعّل: يُعاد بناء المسار الأصلي داخل الوجهة.",
+        "Always on: the original path is recreated inside the destination."),
+    "src.drop.how": (
+        "الصورة ملف واحد نسخة من القرص: تُصنع بـ dd في لينكس، أو FTK Imager في ويندوز. "
+        "ولو حد تاني عمل الصورة، اطلب منه الملف.",
+        "An image is one file that is a copy of the disk: made with dd on Linux, or "
+        "FTK Imager on Windows. If someone else imaged the disk, ask them for the file."),
+    "r2.other": (
+        "داخل السجل أو بلا بيانات أو مجلد",
+        "resident, no data, or a directory"),
+    "lic.not.on.sale": (
+        "النسخة المدفوعة تُشحن مع الإصدار القادم، ولا يمكن شراؤها الآن.",
+        "The paid edition ships with the next release and cannot be bought yet."),
+    "r2.bandnote": (
+        "الشريط بيحسب حالات البيانات التلاتة بس؛ اللي جوّه السجل وبلا بيانات والمجلدات في العدد الرابع.",
+        "The bar counts the three data states only; resident records, records with no data and "
+        "directories are in the fourth count."),
+    # The filter said "written over" and the rows said "overwritten" for the same
+    # state; one word now, the one the row already used.
+    "r2.claim": ("مكتوبة فوقها", "overwritten"),
     # E01 is read by this build (single segment); only AFF4 is not. The note on
     # the source screen used to name both, which told a user their E01 was
     # unreadable when it is not.

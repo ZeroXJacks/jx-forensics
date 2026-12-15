@@ -91,31 +91,9 @@
                 <StackPanel Grid.Column="0" Spacing="2">
                   <TextBlock Text="{Binding Loc.ExtOptKeep}" FontSize="12" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptKeepD}" Classes="small" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Loc.ExtOptKeepAlways}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
-                           VerticalAlignment="Center" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
-                <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding Loc.ExtOptReadonly}" FontSize="12" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptReadonlyD}" Classes="small" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
-                           VerticalAlignment="Center" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
-                <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding Loc.ExtOptManifest}" FontSize="12" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptManifestD}" Classes="small" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
-                           VerticalAlignment="Center" />
               </Grid>
             </StackPanel>
           </StackPanel>

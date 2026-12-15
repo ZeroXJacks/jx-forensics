@@ -358,5 +358,10 @@
  "lic.row.validFor": "Valable pour",
  "lic.thisLicensedValue": "Sous licence",
  "lic.unknown": "Le moteur n'a pas pu être interrogé sur l'état de la licence.",
- "lic.validForValue": "toutes les versions 1.x"
+ "lic.validForValue": "toutes les versions 1.x",
+ "ext.opt.keep.always": "Toujours actif : le chemin d'origine est recréé dans la destination.",
+ "src.drop.how": "Une image est un seul fichier, la copie d'un disque : créée avec dd sous Linux, ou FTK Imager sous Windows. Si quelqu'un d'autre a imagé le disque, demandez-lui le fichier.",
+ "r2.other": "dans le registre, sans données, ou un dossier",
+ "r2.bandnote": "La barre ne compte que les trois états des données ; les enregistrements résidents, sans données et les dossiers sont dans le quatrième compte.",
+ "lic.not.on.sale": "L'édition payante arrive avec la prochaine version et ne peut pas encore être achetée."
 }

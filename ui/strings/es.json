@@ -358,5 +358,10 @@
  "lic.row.validFor": "Válida para",
  "lic.thisLicensedValue": "Con licencia",
  "lic.unknown": "No se pudo consultar al motor el estado de la licencia.",
- "lic.validForValue": "todas las versiones 1.x"
+ "lic.validForValue": "todas las versiones 1.x",
+ "ext.opt.keep.always": "Siempre activo: la ruta original se recrea dentro del destino.",
+ "src.drop.how": "Una imagen es un solo archivo, la copia de un disco: se hace con dd en Linux o con FTK Imager en Windows. Si otra persona hizo la imagen, pídele el archivo.",
+ "r2.other": "residente, sin datos o una carpeta",
+ "r2.bandnote": "La barra solo cuenta los tres estados de los datos; los registros residentes, sin datos y las carpetas están en el cuarto recuento.",
+ "lic.not.on.sale": "La edición de pago llega con la próxima versión y todavía no se puede comprar."
 }
