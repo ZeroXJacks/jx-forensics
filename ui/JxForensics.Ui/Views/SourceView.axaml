@@ -153,6 +153,27 @@
             </Grid>
           </Border>
 
+          <!-- A file that is not a volume says so here, on the screen where it was
+               chosen. It used to say nothing at all, and Start scan stayed live. -->
+          <Border IsVisible="{Binding HasProblem}" Background="{DynamicResource CalloutBgBrush}"
+                  BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="3"
+                  Padding="14,12">
+            <Grid ColumnDefinitions="16,*" ColumnSpacing="12">
+              <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,2,0,0"
+                    Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"
+                    Data="M12,4.5 L20.5,19.5 L3.5,19.5 Z M12,10 L12,14.2 M12,17.2 L12,17.3" />
+              <StackPanel Grid.Column="1" Spacing="5">
+                <TextBlock Text="{Binding ProblemTitle}" Classes="h2" TextWrapping="Wrap"
+                           Foreground="{DynamicResource DangerBrush}" />
+                <TextBlock Text="{Binding ProblemDetail}" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Ink2Brush}" />
+                <TextBlock Text="{Binding ProblemFix}" Classes="mono" FontSize="10.5"
+                           TextWrapping="Wrap" IsVisible="{Binding HasProblemFix}"
+                           Foreground="{DynamicResource InkBrush}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
           <Border Classes="card">
             <StackPanel>
               <Border Padding="16,0" Height="44" BorderBrush="{DynamicResource LineBrush}"

@@ -39,6 +39,7 @@ public sealed class SourceViewModel : ObservableObject
     private readonly Loc _loc;
     private string? _imagePath;
     private VolumeInfo? _volume;
+    private SourceProbe? _probe;
     private string _hashText = string.Empty;
     private bool _isBusy;
     private string _statusText = string.Empty;
@@ -48,7 +49,7 @@ public sealed class SourceViewModel : ObservableObject
         _engine = engine;
         _loc = loc;
         PickCommand = new RelayCommand(() => _ = PickAsync());
-        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => HasImage && !IsBusy);
+        StartCommand = new RelayCommand(() => _ = ScanAsync(), () => CanScan);
     }
 
     public Loc Loc => _loc;
@@ -100,8 +101,71 @@ public sealed class SourceViewModel : ObservableObject
     public void ApplyVolume(VolumeInfo? volume)
     {
         _volume = volume;
+        if (volume is not null)
+        {
+            _probe = SourceProbe.Ok(volume);
+            RaiseProblem();
+        }
+
         RaiseVolume();
     }
+
+    /// <summary>The look at the file that decided whether it can be scanned.</summary>
+    public SourceProbe? Probe => _probe;
+
+    /// <summary>True when there is a volume to scan, which is the only state in which Start is live.</summary>
+    public bool IsUsable => _volume is not null && !HasProblem;
+
+    /// <summary>True when the chosen file is not something this build can scan.</summary>
+    public bool HasProblem => _probe is { } p && p.Kind != SourceProblemKind.None;
+
+    /// <summary>What the file is, in one line.</summary>
+    public string ProblemTitle => _probe?.Kind switch
+    {
+        SourceProblemKind.TooSmall => _loc.SrcErrToosmallT,
+        SourceProblemKind.WholeDisk => _loc.SrcErrWholediskT,
+        SourceProblemKind.NotAVolume => _loc.SrcErrNotavolumeT,
+        SourceProblemKind.Unreadable => _loc.SrcErrUnreadableT,
+        _ => string.Empty,
+    };
+
+    /// <summary>Why, with the facts the check found: the size, the offset, the engine's sentence.</summary>
+    public string ProblemDetail => _probe switch
+    {
+        { Kind: SourceProblemKind.TooSmall } p => string.Format(
+            CultureInfo.InvariantCulture,
+            _loc.SrcErrToosmallD,
+            p.Length.ToString("N0", CultureInfo.InvariantCulture)),
+        { Kind: SourceProblemKind.WholeDisk } p => string.Format(
+            CultureInfo.InvariantCulture,
+            _loc.SrcErrWholediskD,
+            CliScanEngine.FormatBytes(p.PartitionOffset)),
+        { Kind: SourceProblemKind.NotAVolume } => _loc.SrcErrNotavolumeD,
+        { Kind: SourceProblemKind.Unreadable } p => string.Format(
+            CultureInfo.InvariantCulture,
+            _loc.SrcErrUnreadableD,
+            string.IsNullOrEmpty(p.Detail) ? _loc.CommonNa : p.Detail),
+        _ => string.Empty,
+    };
+
+    /// <summary>True when there is a next step worth naming.</summary>
+    public bool HasProblemFix => _probe?.Kind is SourceProblemKind.WholeDisk or SourceProblemKind.NotAVolume;
+
+    /// <summary>
+    /// What to do about it. The whole-disk case carries the real numbers, because
+    /// "extract the partition first" without the offset is a puzzle, not a fix.
+    /// </summary>
+    public string ProblemFix => _probe switch
+    {
+        { Kind: SourceProblemKind.WholeDisk } p => string.Format(
+            CultureInfo.InvariantCulture,
+            _loc.SrcErrWholediskFix,
+            _imagePath ?? string.Empty,
+            p.PartitionStartSector.ToString(CultureInfo.InvariantCulture),
+            p.PartitionSectors.ToString(CultureInfo.InvariantCulture)),
+        { Kind: SourceProblemKind.NotAVolume } => _loc.SrcErrNotavolumeFix,
+        _ => string.Empty,
+    };
 
     /// <summary>Set the source without opening it, for the render test.</summary>
     public void ShowImage(string path) => ImagePath = path;
@@ -162,6 +226,9 @@ public sealed class SourceViewModel : ObservableObject
 
     public bool IsIdle => !_isBusy;
 
+    /// <summary>Start is live only for a volume: a file that is not one cannot be scanned.</summary>
+    public bool CanScan => HasImage && IsUsable && !IsBusy;
+
     public string StatusText
     {
         get => _statusText;
@@ -206,9 +273,13 @@ public sealed class SourceViewModel : ObservableObject
         StatusText = string.Empty;
         try
         {
-            _volume = await _engine.VolumeAsync(path, CancellationToken.None).ConfigureAwait(true);
+            _probe = await _engine.ProbeAsync(path, CancellationToken.None).ConfigureAwait(true);
+            _volume = _probe.Volume;
             RaiseVolume();
-            StatusText = _volume is null ? _loc.CommonNa : string.Empty;
+            RaiseProblem();
+            // A refused file says what it is here, not on a screen the user has
+            // to reach first. "not available" was the whole message before.
+            StatusText = HasProblem ? ProblemTitle : string.Empty;
             HashText = await Task.Run(() => HashFile(path)).ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -225,6 +296,12 @@ public sealed class SourceViewModel : ObservableObject
     {
         if (string.IsNullOrEmpty(_imagePath))
         {
+            return;
+        }
+
+        if (!IsUsable)
+        {
+            StatusText = HasProblem ? ProblemTitle : _loc.CommonNa;
             return;
         }
 
@@ -371,6 +448,22 @@ public sealed class SourceViewModel : ObservableObject
         Raise(nameof(SerialText));
         Raise(nameof(AllocText));
         Raise(nameof(MftText));
+        Raise(nameof(IsUsable));
+        Raise(nameof(CanScan));
+        StartCommand.RaiseCanExecuteChanged();
+    }
+
+    private void RaiseProblem()
+    {
+        Raise(nameof(Probe));
+        Raise(nameof(HasProblem));
+        Raise(nameof(ProblemTitle));
+        Raise(nameof(ProblemDetail));
+        Raise(nameof(HasProblemFix));
+        Raise(nameof(ProblemFix));
+        Raise(nameof(IsUsable));
+        Raise(nameof(CanScan));
+        StartCommand.RaiseCanExecuteChanged();
     }
 
     private static string HashFile(string path)

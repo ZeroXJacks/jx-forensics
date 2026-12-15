@@ -96,6 +96,10 @@ public sealed class Loc
     public string ExtOptReadonly => Localization.T("ext.opt.readonly");
     public string ExtOptReadonlyD => Localization.T("ext.opt.readonly.d");
     public string ExtOptsT => Localization.T("ext.opts.t");
+    public string ExtRunAgain => Localization.T("ext.run.again");
+    public string ExtRunConfirm => Localization.T("ext.run.confirm");
+    public string ExtRunConfirmNo => Localization.T("ext.run.confirm.no");
+    public string ExtRunConfirmYes => Localization.T("ext.run.confirm.yes");
     public string ExtRunRunning => Localization.T("ext.run.running");
     public string ExtRunStart => Localization.T("ext.run.start");
     public string ExtRunStop => Localization.T("ext.run.stop");
@@ -233,6 +237,8 @@ public sealed class Loc
     public string R2Bandnote => Localization.T("r2.bandnote");
     public string R2Claim => Localization.T("r2.claim");
     public string R2Contig => Localization.T("r2.contig");
+    public string R2Empty => Localization.T("r2.empty");
+    public string R2EmptyD => Localization.T("r2.empty.d");
     public string R2Extent => Localization.T("r2.extent");
     public string R2ExtractPart => Localization.T("r2.extract.part");
     public string R2Found => Localization.T("r2.found");
@@ -324,6 +330,16 @@ public sealed class Loc
     public string SrcDropHint => Localization.T("src.drop.hint");
     public string SrcDropHow => Localization.T("src.drop.how");
     public string SrcDropUnsupported => Localization.T("src.drop.unsupported");
+    public string SrcErrNotavolumeD => Localization.T("src.err.notavolume.d");
+    public string SrcErrNotavolumeFix => Localization.T("src.err.notavolume.fix");
+    public string SrcErrNotavolumeT => Localization.T("src.err.notavolume.t");
+    public string SrcErrToosmallD => Localization.T("src.err.toosmall.d");
+    public string SrcErrToosmallT => Localization.T("src.err.toosmall.t");
+    public string SrcErrUnreadableD => Localization.T("src.err.unreadable.d");
+    public string SrcErrUnreadableT => Localization.T("src.err.unreadable.t");
+    public string SrcErrWholediskD => Localization.T("src.err.wholedisk.d");
+    public string SrcErrWholediskFix => Localization.T("src.err.wholedisk.fix");
+    public string SrcErrWholediskT => Localization.T("src.err.wholedisk.t");
     public string SrcI1 => Localization.T("src.i1");
     public string SrcI1D => Localization.T("src.i1.d");
     public string SrcI2 => Localization.T("src.i2");

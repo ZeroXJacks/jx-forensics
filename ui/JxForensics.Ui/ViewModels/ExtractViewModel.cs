@@ -40,10 +40,13 @@ public sealed class ExtractViewModel : ObservableObject
 {
     private readonly IScanEngine _engine;
     private readonly Loc _loc;
+    private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
     private CancellationTokenSource? _cancel;
     private string? _imagePath;
-    private string? _destination;
+    private string? _destination = DefaultDestination();
     private bool _isRunning;
+    private bool _hasFinished;
+    private bool _confirmPending;
     private int _done;
     private int _failed;
     private int _skipped;
@@ -58,8 +61,29 @@ public sealed class ExtractViewModel : ObservableObject
         _engine = engine;
         _loc = loc;
         PickCommand = new RelayCommand(() => _ = PickAsync());
-        RunCommand = new RelayCommand(() => _ = RunAsync(), () => CanRun);
+        RunCommand = new RelayCommand(RequestRun, () => CanRun);
+        ConfirmRunCommand = new RelayCommand(() => _ = RunAsync(), () => CanRun);
+        CancelConfirmCommand = new RelayCommand(() =>
+        {
+            ConfirmPending = false;
+        });
         CancelCommand = new RelayCommand(() => _cancel?.Cancel(), () => IsRunning);
+    }
+
+    /// <summary>
+    /// Where the bytes go when the user has not chosen: one folder in their own
+    /// home, named after the app. The screen used to arrive with no destination
+    /// and a disabled button, which left a first-time user with nothing to do.
+    /// </summary>
+    public static string DefaultDestination()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrEmpty(home))
+        {
+            home = Path.GetTempPath();
+        }
+
+        return Path.Combine(home, "JX-Recovered");
     }
 
     public Loc Loc => _loc;
@@ -86,7 +110,33 @@ public sealed class ExtractViewModel : ObservableObject
 
     public RelayCommand RunCommand { get; }
 
+    /// <summary>Runs the second time, when the user has answered the confirmation.</summary>
+    public RelayCommand ConfirmRunCommand { get; }
+
+    public RelayCommand CancelConfirmCommand { get; }
+
     public RelayCommand CancelCommand { get; }
+
+    /// <summary>True once a run has finished, so the button can stop offering "start".</summary>
+    public bool HasFinished => _hasFinished;
+
+    /// <summary>True while the screen is asking before it runs the whole thing again.</summary>
+    public bool ConfirmPending
+    {
+        get => _confirmPending;
+        private set
+        {
+            if (Set(ref _confirmPending, value))
+            {
+                Raise(nameof(IsConfirmVisible));
+            }
+        }
+    }
+
+    public bool IsConfirmVisible => _confirmPending;
+
+    /// <summary>The one button, named for what it will do now.</summary>
+    public string RunLabel => _hasFinished ? _loc.ExtRunAgain : _loc.ExtRunStart;
 
     public ObservableCollection<LogRowViewModel> Log { get; } = new();
 
@@ -198,9 +248,14 @@ public sealed class ExtractViewModel : ObservableObject
         _verified = 0;
         _mismatch = 0;
         _bytes = 0;
+        _applied.Clear();
         Log.Clear();
         RaiseProgress();
         StatusText = string.Empty;
+        _hasFinished = false;
+        ConfirmPending = false;
+        Raise(nameof(HasFinished));
+        Raise(nameof(RunLabel));
     }
 
     private async Task PickAsync()
@@ -224,6 +279,7 @@ public sealed class ExtractViewModel : ObservableObject
             return;
         }
 
+        ConfirmPending = false;
         IsRunning = true;
         StatusText = _loc.ExtRunRunning;
         _done = 0;
@@ -232,25 +288,31 @@ public sealed class ExtractViewModel : ObservableObject
         _verified = 0;
         _mismatch = 0;
         _bytes = 0;
+        _applied.Clear();
         Log.Clear();
         RaiseProgress();
         _cancel = new CancellationTokenSource();
         try
         {
+            // The default destination is created on first use rather than at
+            // start, so a user who never extracts never gets an empty folder.
+            Directory.CreateDirectory(_destination!);
             var outcome = await _engine
                 .ExtractAsync(_imagePath!, _destination!, ApplyRecord, _cancel.Token)
                 .ConfigureAwait(true);
             // The stream can miss the last records if the process exits quickly;
             // the JSONL file is the record of what happened, so it fills the rest.
+            // ApplyRecord drops a record it has already counted, which is what
+            // stops the run being counted twice.
             foreach (var record in outcome.Records)
             {
-                if (Log.All(r => r.Name != record.Name || r.TargetPath != (record.Extracted ?? string.Empty)))
-                {
-                    ApplyRecord(record);
-                }
+                ApplyRecord(record);
             }
 
             StatusText = _loc.ExtDone;
+            _hasFinished = true;
+            Raise(nameof(HasFinished));
+            Raise(nameof(RunLabel));
         }
         catch (OperationCanceledException)
         {
@@ -268,9 +330,40 @@ public sealed class ExtractViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The one button's two jobs. Before a run it starts one; after a finished
+    /// run it asks first, because the old button re-ran the whole extraction on a
+    /// single click with no warning and no visible change.
+    /// </summary>
+    private void RequestRun()
+    {
+        if (!CanRun)
+        {
+            return;
+        }
+
+        if (_hasFinished && !_confirmPending)
+        {
+            ConfirmPending = true;
+            return;
+        }
+
+        _ = RunAsync();
+    }
+
     /// <summary>Fold one finished record into the log and the counters.</summary>
     public void ApplyRecord(ScanRecord record)
     {
+        // One record, one row. The engine reports each record twice: once on its
+        // progress stream and once in the JSONL file that is written at the end.
+        // The old check compared the row's short file name against the engine's
+        // full path, so it never matched and every record was counted twice:
+        // "8 of 4", two rows per file, and a skip count that doubled too.
+        if (!_applied.Add(RecordKey(record)))
+        {
+            return;
+        }
+
         var hasOutput = !string.IsNullOrEmpty(record.Extracted);
         var nothing = record.Recovery is RecoveryState.Directory or RecoveryState.NoData;
         // An overwritten record is skipped, not failed: the engine refused to write
@@ -291,9 +384,7 @@ public sealed class ExtractViewModel : ObservableObject
         var row = new LogRowViewModel
         {
             Name = string.IsNullOrEmpty(record.Name) ? _loc.CommonNone : record.Name,
-            TargetPath = string.IsNullOrEmpty(record.Extracted)
-                ? record.Path
-                : Path.GetFileName(record.Extracted!),
+            TargetPath = TargetFor(record),
             Note = hasOutput
                 ? (record.Sha256 is null
                     ? string.Empty
@@ -335,6 +426,47 @@ public sealed class ExtractViewModel : ObservableObject
         }
 
         RaiseProgress();
+    }
+
+    /// <summary>What makes two reports of the same record the same record.</summary>
+    private static string RecordKey(ScanRecord record) => string.Join(
+        ':',
+        record.MftRecord.ToString(CultureInfo.InvariantCulture),
+        record.Sequence.ToString(CultureInfo.InvariantCulture),
+        record.Name,
+        record.Extracted ?? record.Path);
+
+    /// <summary>
+    /// The path the file was written to, relative to the destination, so the log
+    /// says where it landed. It used to print only the bare file name, which was
+    /// wrong for every file that kept its folder: a.txt was written to
+    /// Docs/Old/a.txt and the column said a.txt.
+    /// </summary>
+    private string TargetFor(ScanRecord record)
+    {
+        if (string.IsNullOrEmpty(record.Extracted))
+        {
+            return record.Path;
+        }
+
+        if (!string.IsNullOrEmpty(_destination))
+        {
+            try
+            {
+                var relative = Path.GetRelativePath(_destination!, record.Extracted!);
+                if (!Path.IsPathRooted(relative)
+                    && !relative.StartsWith("..", StringComparison.Ordinal))
+                {
+                    return relative.Replace('\\', '/');
+                }
+            }
+            catch (ArgumentException)
+            {
+                // a path the platform cannot compare: the file name is still true
+            }
+        }
+
+        return Path.GetFileName(record.Extracted!);
     }
 
     /// <summary>The SHA-256 of a file on disk, or an empty string when it is not there.</summary>

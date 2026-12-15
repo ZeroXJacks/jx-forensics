@@ -207,6 +207,42 @@ NEW = {
     "lic.freebuild": ("النسخة المجانية لا تتحقق من الترخيص، والاستيراد غير متاح فيها. التفعيل متاح في النسخة المدفوعة.", "The free edition does not verify a licence, and import is not available in it. Activation is available in the paid edition."),
     "lic.freebuild.heading": ("لا يمكن تفعيل ترخيص في هذه النسخة", "A licence cannot be activated in this build"),
     "lic.edition.personal": ("النسخة: شخصي", "Edition: Personal"),
+    # 1.0.2, first-run fixes. A file that is not a volume says what it is, and
+    # what to do about it, instead of leaving the screen blank and Start live.
+    "src.err.toosmall.t": ("الملف أصغر من قطاع إقلاع", "The file is smaller than a boot sector"),
+    "src.err.toosmall.d": (
+        "حجمه {0} بايت. أي وحدة قرص بتبدأ بقطاع إقلاع 512 بايت، فمفيش هنا حاجة تُقرأ.",
+        "It is {0} bytes. Every volume starts with a 512-byte boot sector, so there is nothing here to read."),
+    "src.err.wholedisk.t": ("دي صورة قرص كامل، مش وحدة", "This is a whole-disk image, not a volume"),
+    "src.err.wholedisk.d": (
+        "أول قطاع فيها فيه جدول تقسيمات، والقسم الأول بيبدأ عند {0}.",
+        "Its first sector holds a partition table, and the first partition starts at {0}."),
+    "src.err.wholedisk.fix": (
+        "استخرج القسم الأول وبعدين افتح الملف اللي طلع: dd if={0} of=partition.img bs=512 skip={1} count={2}",
+        "Extract the partition first, then open the file it makes: dd if={0} of=partition.img bs=512 skip={1} count={2}"),
+    "src.err.notavolume.t": ("قطاع الإقلاع مش NTFS ولا FAT32 ولا exFAT", "The boot sector is not NTFS, FAT32 or exFAT"),
+    "src.err.notavolume.d": (
+        "الملف مقروء، بس أول 512 بايت مش بداية وحدة من اللي الإصدار ده بيقراها.",
+        "The file is readable, but its first 512 bytes are not the start of a volume this build reads."),
+    "src.err.notavolume.fix": (
+        "لو الصورة دي من قرص كامل، افتح القسم اللي جوّاها. ولو جاية من أداة تصوير، صدّرها كوحدة مش كقرص.",
+        "If this image came from a whole disk, open the partition inside it. If it came from an imaging tool, export the volume rather than the disk."),
+    "src.err.unreadable.t": ("المحرك مقدرش يقرا الملف", "The engine could not read this file"),
+    "src.err.unreadable.d": ("{0}", "{0}"),
+    # 1.0.2: the extraction button names what it will do, and asks before a second run.
+    "ext.run.again": ("استخرج تاني", "Extract again"),
+    "ext.run.confirm": (
+        "ده هيشغّل الاستخراج كله تاني ويكتب كل الملفات في الوجهة من جديد.",
+        "This runs the whole extraction again and rewrites every file in the destination."),
+    "ext.run.confirm.yes": ("أيوه، استخرج تاني", "Yes, extract again"),
+    "ext.run.confirm.no": ("إلغاء", "Cancel"),
+    # 1.0.2: a volume that was read and holds nothing deleted is a result, and says so.
+    "r2.empty": ("مفيش سجلات محذوفة على الوحدة دي", "No deleted records on this volume"),
+    "r2.empty.d": (
+        "المسح قرأ الوحدة وملقاش حاجة تُستخرج. دي نتيجة مش خطأ: يمكن الوحدة ماكانش فيها محذوفات، "
+        "أو سجلاتها اتعاد استخدامها بعد الحذف.",
+        "The scan read the volume and found nothing to recover. That is a result, not a failure: the "
+        "volume may have had no deletions, or its records were reused after deletion."),
     "lic.edition.commercial": ("النسخة: تجاري", "Edition: Commercial"),
     "lic.terms.personal": ("شخصي: لشخص واحد على أجهزته، وليس للعمل أو أي استخدام مدفوع.", "personal: one person, on their own machines, no business or paid-work use"),
     "lic.terms.commercial": ("تجاري: شركة، أو شخص بيستخدمه في شغل مدفوع.", "commercial: a business, or one person in the course of paid work"),
