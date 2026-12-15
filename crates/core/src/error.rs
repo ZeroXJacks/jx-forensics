@@ -34,6 +34,11 @@ pub enum Error {
     #[error("malformed on-disk structure: {0}")]
     Malformed(String),
 
+    /// A container (an EWF image, its segment set, or its encryption) cannot be
+    /// read as asked. The message names what was refused and why.
+    #[error("{0}")]
+    Ewf(String),
+
     #[error("update sequence array mismatch (torn record)")]
     TornRecord,
 

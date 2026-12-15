@@ -69,9 +69,12 @@ MFT record cannot be overwritten without the record itself being reused.
   nothing in this crate repairs a volume: replay is what makes a log
   authoritative for the volume's state, and that is its own project.
 - No VSS.
-- No E01 beyond the one shape `crate::ewf` reads: a single segment, EWF version
-  1, zlib chunks. A split set, version 2 (`LVF`), LZ4 chunks or an encrypted
-  segment is refused with the reason, not partially read.
+- No container format beyond the shapes `crate::ewf` reads: EWF version 1
+  (`.E01`) and version 2 (`.Ex01`), one segment or a set, with zlib/deflate and
+  stored chunks, and AccessData AD encryption with a password. bzip2 chunks,
+  EnCase's own EWF2 encryption, logical evidence files (`.L01`, `.Lx01`) and
+  AD sets sealed to a certificate are refused with the reason, not partially
+  read. There is no LZ4 chunk compression to read: EWF defines none.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.
 - No licensing code. This is the free edition; the paid features and their

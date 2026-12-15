@@ -310,16 +310,69 @@ zeros.
 
 ### What this image does not prove
 
-The container was written by this repository's own script. No tool here writes
-E01 otherwise: `ewfacquire` is not installed, and the point of the test is the
-reader, not the writer.
+This particular container was written by this repository's own script, so on its
+own it proves only that the reader agrees with our writer. The containers under
+`tests/fixtures/ewf`, described below, are what answer that: they were written by
+libewf's `ewfacquire` and carry the section types this image does not (`header2`,
+`digest`, `hash`, `data`, `table2`, `next` with segment numbering).
 
-A container written by EnCase, FTK Imager or `ewfacquire` carries section types
-and options this image does not: `header2`, `digest`, `hash`, `error2`, `data`
-and, for a split set, `next` with the segment numbering. The reader walks the
-section chain and only looks at the sections it needs, so it should survive those
-- but "should" is not a test, and none of them is in this image. The evidence
-that would settle it is an E01 produced by one of those tools.
+What none of the fixtures here settle is a container written by EnCase or FTK
+Imager itself. `ewfacquire` is the reference implementation of the format and
+writes the same layout, but "same layout according to the specification" is not
+the same claim as "this file came out of EnCase". The evidence that would settle
+it is an E01 or Ex01 produced by one of those tools.
+
+# EWF containers: `tests/fixtures/ewf`
+
+Every container here was written by a tool other than this project's writer, and
+`tools/fixture/build-ewf-containers.sh` rebuilds all of them from nothing (it
+builds libewf from source when `ewfacquire` is not installed, because the Ubuntu
+package cannot write EWF version 2 at all).
+
+| File | Written by | What it is |
+|---|---|---|
+| `random-e01.E01`, `random-e01.E02` | `ewfacquire -c none -f encase6 -S 1048576` | EWF version 1 split across two segments; holds a 1,153,024-byte pseudo-random image, which does not compress, so the split is real |
+| `random-ex01.Ex01`, `random-ex01.Ex02` | `ewfacquire -c none -f encase7-v2 -S 1048576` | EWF version 2 split across two segments, same image; the second segment's sector table starts at chunk 31 |
+| `fat32-ex01.Ex01` | `ewfacquire -c best -f encase7-v2` | EWF version 2, one segment, holding the 64 MiB FAT32 volume above: deflate chunks plus the pattern-fill chunks an empty volume produces |
+| `fat32-ad.e01` | `tools/fixture/mkadcrypt.py` | AccessData AD encryption around `jx-forensics-fat32.e01`, password `jx-fixture-password`, AES-256 and SHA-512 with 4000 PBKDF2 iterations |
+
+`crates/core/tests/ewf_containers.rs` asserts, for the two split sets, that the
+image rebuilt from the segments hashes to
+`4744131e49692ec9d9211c261507e49d6a54bfc49d907d4d00a5789fca91a537` - the SHA-256
+of the image that went in - and for `fat32-ex01.Ex01` that the scan returns the
+same records, hashes and states as the raw image. It also checks the refusals:
+a logical evidence signature, bzip2 chunks, an unknown compression-method number,
+an EWF2 section marked encrypted, and a set with its second segment missing.
+
+## The AD-encrypted container, and how far its evidence goes
+
+AD encryption is not part of EWF. FTK Imager writes the EWF bytes and then
+encrypts the whole file, prepending a header that holds the image key wrapped
+with a key derived from the password. `mkadcrypt.py` writes that header from the
+layout libewf's format description documents, so the reader is tested against an
+implementation that shares no code with it.
+
+It was checked before it was committed by reading it with `ewfprobe`, an
+independent reader that opens FTK Imager's own encrypted images: that reader
+decrypted it, read the EWF inside it and recomputed the acquisition's MD5
+(`39ad5885e9986de3802d7dde8cad0139`) over the 64 MiB volume. The Rust reader
+agrees with both.
+
+What that still does not prove: that an image FTK Imager encrypted with a
+password reads the same way. The header layout, the key derivation
+(PBKDF2-HMAC-SHA1 over the password's SHA-512 digest) and the counter layout
+(AES-CTR, 128-bit little-endian counter, `segment index << 64`) are implemented
+from the published description and checked against a second implementation, not
+against FTK Imager itself. A set sealed to a certificate is refused by name: it
+needs the certificate's private key, which this build cannot take.
+
+## LZ4
+
+EWF has no LZ4 chunk compression. Version 1 compresses with zlib; version 2
+defines three methods - none, deflate and bzip2 - and no producer or published
+implementation adds a fourth. A container whose file header names a method this
+build does not know is refused with the method's number in the message, which is
+the honest answer to "does it read LZ4 E01s": there are none to read.
 
 # The large-file fixture
 
