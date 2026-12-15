@@ -183,6 +183,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 );
                 return Ok(ExitCode::from(2));
             }
+            let extracting = extract.is_some();
             let mut opts = ScanOptions {
                 include_metadata: all,
                 extract_dir: extract,
@@ -251,7 +252,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                     jsonl.as_deref().unwrap_or("-")
                 );
             } else {
-                print_table(&report.records);
+                print_table(&report.records, extracting);
             }
             print_carved(&report);
             if let Some(target) = carve_jsonl {
@@ -644,12 +645,25 @@ fn print_carved(report: &jx_forensics_core::ScanReport) {
     }
 }
 
-fn print_table(records: &[RecoveredRecord]) {
+fn short_state(s: jx_forensics_core::RecoveryState) -> &'static str {
+    use jx_forensics_core::RecoveryState::*;
+    match s {
+        Intact => "free",
+        Partial => "partial",
+        Overwritten => "overwritten",
+        Resident => "resident",
+        Refused => "refused",
+        NoData => "no data",
+        Directory => "dir",
+    }
+}
+
+fn print_table(records: &[RecoveredRecord], extracting: bool) {
     println!(
-        "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5}  path",
-        "MFT", "seq", "ty", "name", "size", "runs", "conf"
+        "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5} {:<11}  path",
+        "MFT", "seq", "ty", "name", "size", "runs", "conf", "state"
     );
-    println!("{}", "-".repeat(83));
+    println!("{}", "-".repeat(96));
     for r in records {
         let runs = if r.data_runs.is_empty() {
             "-".to_string()
@@ -669,7 +683,7 @@ fn print_table(records: &[RecoveredRecord]) {
             r.name.clone()
         };
         println!(
-            "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5.2}  {}",
+            "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5.2} {:<11}  {}",
             r.mft_record,
             r.sequence,
             r.kind.to_string(),
@@ -677,6 +691,7 @@ fn print_table(records: &[RecoveredRecord]) {
             r.size,
             runs,
             r.confidence,
+            short_state(r.state),
             r.path
         );
     }
@@ -692,6 +707,25 @@ fn print_table(records: &[RecoveredRecord]) {
         dirs,
         if dirs == 1 { "y" } else { "ies" }
     );
+    println!(
+        "conf scores the rebuilt path, not the data; the state column says whether the bytes are still there"
+    );
+    if extracting {
+        // What was asked for and what happened are two different things, and the
+        // table alone never said which files were left behind or why.
+        let written = records.iter().filter(|r| r.extracted.is_some()).count();
+        let skipped: Vec<&RecoveredRecord> = records
+            .iter()
+            .filter(|r| r.kind == jx_forensics_core::RecordKind::File && r.extracted.is_none())
+            .collect();
+        for r in &skipped {
+            println!("not written  {}  {}", r.path, r.verdict);
+        }
+        println!(
+            "extraction: {written} file(s) written, {} not written",
+            skipped.len()
+        );
+    }
 }
 
 /// Extraction must never land on the volume being recovered.

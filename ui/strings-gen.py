@@ -13,6 +13,12 @@ TABLE = 'ui/JxForensics.Ui/Strings/StringTable.g.cs'
 LOC = 'ui/JxForensics.Ui/Strings/Loc.g.cs'
 
 NEW = {
+    # E01 is read by this build (single segment); only AFF4 is not. The note on
+    # the source screen used to name both, which told a user their E01 was
+    # unreadable when it is not.
+    "src.drop.unsupported": (
+        "صيغة AFF4 غير مقروءة في هذا الإصدار، أما E01 أحادي المقطع فيُقرأ.",
+        "AFF4 containers are not read in this build; a single-segment E01 is."),
     "r2.free": ("بيانات حرة", "data still free"),
     "r2.part": ("قطاعات مجزّأة", "sectors partly taken"),
     "r2.claim": ("مكتوب فوقها", "written over"),
