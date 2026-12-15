@@ -63,6 +63,33 @@ file (contract in `docs/jsonl-contract.md`):
    71    2 FILE scan.jpg                       400000 2585+98             1.00  \Photos\scan.jpg
 ```
 
+## Running a release build
+
+The downloads are self-contained: no .NET install, no Python, no network. What
+each archive still needs:
+
+| Download | Needs |
+|---|---|
+| `jx-forensics-windows.zip` (desktop) | Windows 10 or 11, 64-bit. Nothing else: the .NET runtime and SkiaSharp are inside the executable. It is unsigned, so the first run shows a SmartScreen warning: "More info", then "Run anyway". |
+| `jx-forensics-cli-windows.zip` (command line) | Windows 10 or 11, 64-bit, **and the Microsoft Visual C++ 2015-2022 redistributable**. The CLI links the C runtime dynamically: without `VCRUNTIME140.dll` it does not start, and a clean Windows install does not have that file. |
+| `jx-forensics-linux-x64.tar.gz` (desktop) | A 64-bit Linux with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+), an X11 session, and the desktop libraries: libX11, libxcb, fontconfig, freetype and ICU. |
+| `jx-forensics-cli-linux-x64.tar.gz` (command line) | glibc 2.34 or newer. Beyond libc and libgcc_s it links nothing. |
+
+The desktop app runs the CLI, and finds it beside itself, so the two binaries
+travel together. On Linux, `packaging/linux/install.sh` puts the app, the icon
+and a menu entry in `~/.local` for the current user, with no root and nothing
+written outside the home folder:
+
+```sh
+tar xzf jx-forensics-linux-x64.tar.gz -C jx-forensics
+cd jx-forensics && ./install.sh
+```
+
+The icon is the interrupted cluster chain: three filled clusters joined by short
+connector bars, and a fourth cut off by a gap and drawn as an outline. It is the
+same icon in both editions, and it is generated from `assets/icon/icon.svg` -
+see `docs/build.md`.
+
 ## Layout
 
 ```

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=JX Forensics
+GenericName=Deleted-file recovery
+Comment=Recover deleted files from a disk image, and say before extraction whether the data survived
+Exec=@EXEC@ %f
+Icon=jx-forensics
+Terminal=false
+Categories=System;Security;Filesystem;
+Keywords=forensics;recovery;deleted;ntfs;fat32;exfat;disk;image;
+# The window's WM_CLASS, which is how a desktop finds this entry for a running
+# window. Avalonia derives it from the executable name, so this must match the
+# binary the entry runs.
+StartupWMClass=JxForensics.Ui
