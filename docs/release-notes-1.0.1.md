@@ -34,6 +34,16 @@ instead of leaving the user to guess.
 - **The source screen says how to get an image**, and the licence screen says
   the paid edition is not on sale yet.
 
+## Also in this release
+
+This release includes changes already on `main` after v1.0.0: the E01
+chunk-table offset fix (PR #3), licence screen updates, and locale work.
+
+The six separate work areas are not included: VSS, `$LogFile` replay, EFS,
+the expanded filesystem support, expanded EWF format support, and the
+separate note-code strings branch. The E01 correction above is not the
+expanded EWF format work.
+
 ## Still true
 
 - Overwritten data is not recovered. The verdict says so before extraction.
