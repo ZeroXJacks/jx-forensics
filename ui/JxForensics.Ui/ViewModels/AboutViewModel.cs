@@ -15,7 +15,7 @@ public sealed class AboutViewModel
 
     public Loc Loc => _loc;
 
-    public string Version => "1.1.0";
+    public string Version => "1.0.1";
 
     public string BuildDate => "2026-12-13";
 
