@@ -12,9 +12,18 @@
     <AssemblyName>JxForensics.Ui</AssemblyName>
     <Version>1.0.1</Version>
     <Product>JX Forensics</Product>
+    <AssemblyTitle>JX Forensics</AssemblyTitle>
     <Company>Ibrahim Zein</Company>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- The icon Windows reads off the executable: Explorer, the file-properties
+         dialog, shortcuts and the taskbar for a pinned app. -->
+    <ApplicationIcon>Assets/app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The window and taskbar icon, as Avalonia resources. -->
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
