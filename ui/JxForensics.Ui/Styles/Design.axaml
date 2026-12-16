@@ -181,6 +181,16 @@
     <Setter Property="Padding" Value="10,0" />
   </Style>
 
+  <!-- a row inside the menu: full width, its label on the leading edge -->
+  <Style Selector="Button.navitem">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+  </Style>
+
   <!-- a nav item: no box until it is hovered, and the open one carries a rule -->
   <Style Selector="Button.nav">
     <Setter Property="Height" Value="52" />

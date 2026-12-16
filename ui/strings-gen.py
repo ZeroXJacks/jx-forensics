@@ -265,6 +265,10 @@ NEW = {
     "rail.step1.d": ("افتح صورة قرص", "Open a disk image"),
     "rail.step2.d": ("اقرأ السجلات المحذوفة", "Read deleted records"),
     "rail.audit": ("الإصدار", "Build"),
+    # The first screen carries one action. What is left is one line of text
+    # behind a menu, and the image's facts behind one details line.
+    "nav.menu": ("القائمة", "Menu"),
+    "src.details": ("تفاصيل الصورة", "Image details"),
 }
 
 KEYS_RE = re.compile(r'^\s*\["(?P<key>[^"]+)"\]\s*=\s*\((?P<ar>".*?"),\s*(?P<en>".*?")\)\s*,\s*$')

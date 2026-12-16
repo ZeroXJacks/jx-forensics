@@ -4,275 +4,140 @@
              x:Class="JxForensics.Ui.Views.SourceView"
              x:DataType="vm:SourceViewModel">
 
-  <Grid ColumnDefinitions="Auto,*,Auto">
+  <Grid>
 
-    <!-- the rail: the case, where we are in the workflow, what it holds -->
-    <Border Grid.Column="{Binding RailColumn}" Width="216" Background="{DynamicResource Bg1Brush}"
-            BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,0,0,0">
+    <!-- Nothing is open yet: one sentence, one button, one reassurance. -->
+    <StackPanel IsVisible="{Binding NoImage}" MaxWidth="560" Spacing="0"
+                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
+      <Path Width="44" Height="44" Stretch="Uniform" HorizontalAlignment="Center"
+            Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.3"
+            Data="M12,16 L12,4.8 M7.6,9.2 L12,4.8 L16.4,9.2 M4.5,15.5 L4.5,18.2 A2,2 0 0 0 6.5,20.2 L17.5,20.2 A2,2 0 0 0 19.5,18.2 L19.5,15.5" />
 
-        <StackPanel Grid.Row="0" Margin="16,16,16,0" Spacing="10">
-          <TextBlock Text="{Binding Loc.RailCase}" Classes="label" />
-          <StackPanel Spacing="6">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.SrcKDir}" Classes="label" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding ImageName}" Classes="mono" FontSize="10"
-                         Foreground="{DynamicResource Ink2Brush}" TextTrimming="CharacterEllipsis"
-                         HorizontalAlignment="Left" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.SrcKSize}" Classes="label" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="10"
-                         Foreground="{DynamicResource Ink2Brush}" HorizontalAlignment="Left" />
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-              <TextBlock Grid.Column="0" Text="{Binding Loc.FStatus}" Classes="label" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding StatusText}" FontSize="11.5"
-                         Foreground="{DynamicResource SpotBrush}" HorizontalAlignment="Left" />
-            </Grid>
-          </StackPanel>
-        </StackPanel>
+      <TextBlock Text="{Binding Loc.SrcTitle}" Classes="display" FontSize="26" LineHeight="38"
+                 TextAlignment="Center" Margin="0,22,0,0" />
+      <TextBlock Text="{Binding Loc.SrcSub}" FontSize="12.5" TextWrapping="Wrap"
+                 TextAlignment="Center" Foreground="{DynamicResource Ink2Brush}" Margin="0,9,0,0" />
 
-        <StackPanel Grid.Row="1" Margin="10,22,10,0" Spacing="2">
-          <TextBlock Text="{Binding Loc.RailWorkflow}" Classes="label" Margin="6,0,6,6" />
+      <Button Classes="primary" Content="{Binding Loc.SrcDropBig}" Command="{Binding PickCommand}"
+              Width="320" Height="50" FontSize="14" HorizontalAlignment="Center" Margin="0,30,0,0" />
 
-          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoSourceCommand}"
-                  Classes="step" Classes.on="True"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
-            <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
-              <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
-                      Background="{DynamicResource AccentBrush}" VerticalAlignment="Center">
-                <TextBlock Text="1" Classes="mono" FontSize="10" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" Foreground="{DynamicResource AccentInkBrush}" />
-              </Border>
-              <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Loc.RailStep1}" FontSize="12.5" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loc.RailStep1D}" Classes="label" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </Grid>
-          </Button>
+      <TextBlock Text="{Binding Loc.SrcDropHint}" Classes="mono" FontSize="10.5"
+                 Foreground="{DynamicResource Ink3Brush}" TextAlignment="Center" Margin="0,12,0,0" />
+      <TextBlock Text="{Binding Loc.SrcDropHow}" FontSize="11.5" TextWrapping="Wrap" MaxWidth="420"
+                 TextAlignment="Center" Foreground="{DynamicResource Ink3Brush}" Margin="0,16,0,0" />
 
-          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoResultsCommand}"
-                  Classes="step" IsEnabled="{Binding HasSummary}"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
-            <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
-              <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
-                      BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" VerticalAlignment="Center">
-                <TextBlock Text="2" Classes="mono" FontSize="10" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" Foreground="{DynamicResource Ink3Brush}" />
-              </Border>
-              <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Loc.RailStep2}" FontSize="12.5" Foreground="{DynamicResource Ink2Brush}" />
-                <TextBlock Text="{Binding Loc.RailStep2D}" Classes="label" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </Grid>
-          </Button>
+      <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center" Margin="0,24,0,0">
+        <Path Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center"
+              Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.6"
+              Data="M4.5,10.5 L19.5,10.5 L19.5,20.5 L4.5,20.5 Z M8,10.5 L8,7.8 A4,4 0 0 1 16,7.8 L16,10.5" />
+        <TextBlock Text="{Binding Loc.SrcWarnT}" FontSize="11.5" VerticalAlignment="Center"
+                   Foreground="{DynamicResource Ink3Brush}" />
+      </StackPanel>
+    </StackPanel>
 
-          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoResultsCommand}"
-                  Classes="step" IsEnabled="{Binding HasSummary}"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
-            <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
-              <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
-                      BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" VerticalAlignment="Center">
-                <TextBlock Text="3" Classes="mono" FontSize="10" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" Foreground="{DynamicResource Ink3Brush}" />
-              </Border>
-              <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Loc.RailStep3}" FontSize="12.5" Foreground="{DynamicResource Ink2Brush}" />
-                <TextBlock Text="{Binding Loc.RailStep3D}" Classes="label" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </Grid>
-          </Button>
+    <!-- An image is open: what it is, one button, and the rest folded away. -->
+    <ScrollViewer IsVisible="{Binding HasImage}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel MaxWidth="720" Margin="24,56,24,32" HorizontalAlignment="Center" Spacing="0">
 
-          <Button Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).GoExtractCommand}"
-                  Classes="step"
-                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Height="44" Padding="6,0">
-            <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
-              <Border Grid.Column="0" Width="20" Height="20" CornerRadius="10"
-                      BorderBrush="{DynamicResource Line2Brush}" BorderThickness="1" VerticalAlignment="Center">
-                <TextBlock Text="4" Classes="mono" FontSize="10" HorizontalAlignment="Center"
-                           VerticalAlignment="Center" Foreground="{DynamicResource Ink3Brush}" />
-              </Border>
-              <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Loc.RailStep4}" FontSize="12.5" Foreground="{DynamicResource Ink2Brush}" />
-                <TextBlock Text="{Binding Loc.RailStep4D}" Classes="label" TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-            </Grid>
-          </Button>
-        </StackPanel>
-
-        <StackPanel Grid.Row="2" Margin="16,22,16,0" Spacing="8">
-          <TextBlock Text="{Binding Loc.RailSources}" Classes="label" />
-          <Border Classes="inset" Padding="9,7" IsVisible="{Binding HasImage}">
-            <Grid ColumnDefinitions="13,*" ColumnSpacing="8">
-              <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform"
-                    Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.6"
-                    Data="M3,4.5 L21,4.5 L21,19.5 L3,19.5 Z M12,8.6 A3.4,3.4 0 1 1 11.9,8.6 M17.4,8.2 L17.5,8.2" />
-              <TextBlock Grid.Column="1" Text="{Binding ImageName}" Classes="mono" FontSize="10"
-                         Foreground="{DynamicResource Ink2Brush}" TextTrimming="CharacterEllipsis" />
-            </Grid>
-          </Border>
-          <TextBlock Text="{Binding Loc.SrcDropUnsupported}" Classes="small" TextWrapping="Wrap"
-                     Foreground="{DynamicResource Ink3Brush}" />
-        </StackPanel>
-
-        <StackPanel Grid.Row="4" Margin="16,0,16,14" Spacing="4">
-          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding Loc.RailAudit}" Classes="label" />
-          <TextBlock Text="1.0.4 · 2026-12-16" Classes="mono" FontSize="10"
-                     Foreground="{DynamicResource Ink3Brush}" HorizontalAlignment="Left" />
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <!-- the source: open an image, see what it is, choose how to read it -->
-    <Grid Grid.Column="1" RowDefinitions="Auto,*">
-      <Border Grid.Row="0" Height="44" Padding="20,0" BorderBrush="{DynamicResource LineBrush}"
-              BorderThickness="0,0,0,1">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Loc.SrcTitle}" Classes="display" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding Loc.SrcSub}" Classes="label" VerticalAlignment="Center" />
-        </StackPanel>
-      </Border>
-
-      <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="20,16" Spacing="14">
-
-          <Border Background="{DynamicResource CalloutBgBrush}" BorderBrush="{DynamicResource CalloutBorderBrush}"
-                  BorderThickness="1" CornerRadius="3" Padding="14,12">
-            <Grid ColumnDefinitions="16,*" ColumnSpacing="12">
-              <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,2,0,0"
-                    Stroke="{DynamicResource WarnBrush}" StrokeThickness="1.7"
-                    Data="M12,4.5 L20.5,19.5 L3.5,19.5 Z M12,10 L12,14.2 M12,17.2 L12,17.3" />
-              <StackPanel Grid.Column="1" Spacing="3">
-                <TextBlock Text="{Binding Loc.SrcWarnT}" Classes="h2"
-                           Foreground="{DynamicResource WarnBrush}" />
-                <TextBlock Text="{Binding Loc.SrcWarnP}" FontSize="12" TextWrapping="Wrap"
-                           Foreground="{DynamicResource Ink2Brush}" />
-              </StackPanel>
-            </Grid>
-          </Border>
-
-          <!-- A file that is not a volume says so here, on the screen where it was
-               chosen. It used to say nothing at all, and Start scan stayed live. -->
-          <Border IsVisible="{Binding HasProblem}" Background="{DynamicResource CalloutBgBrush}"
-                  BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="3"
-                  Padding="14,12">
-            <Grid ColumnDefinitions="16,*" ColumnSpacing="12">
-              <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,2,0,0"
-                    Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"
-                    Data="M12,4.5 L20.5,19.5 L3.5,19.5 Z M12,10 L12,14.2 M12,17.2 L12,17.3" />
-              <StackPanel Grid.Column="1" Spacing="5">
-                <TextBlock Text="{Binding ProblemTitle}" Classes="h2" TextWrapping="Wrap"
-                           Foreground="{DynamicResource DangerBrush}" />
-                <TextBlock Text="{Binding ProblemDetail}" FontSize="12" TextWrapping="Wrap"
-                           Foreground="{DynamicResource Ink2Brush}" />
-                <TextBlock Text="{Binding ProblemFix}" Classes="mono" FontSize="10.5"
-                           TextWrapping="Wrap" IsVisible="{Binding HasProblemFix}"
-                           Foreground="{DynamicResource InkBrush}" />
-              </StackPanel>
-            </Grid>
-          </Border>
-
-          <Border Classes="card">
-            <StackPanel>
-              <Border Padding="16,0" Height="44" BorderBrush="{DynamicResource LineBrush}"
-                      BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
-                  <TextBlock Grid.Column="0" Text="{Binding Loc.SrcCardT}" Classes="h2" VerticalAlignment="Center" TextWrapping="Wrap" />
-                  <TextBlock Grid.Column="1" Text="{Binding ImageName}" Classes="mono" FontSize="11"
-                             Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" />
-                  <Border Grid.Column="3" Background="{DynamicResource ChipOkBgBrush}"
-                          BorderBrush="{DynamicResource ChipOkBorderBrush}" BorderThickness="1"
-                          CornerRadius="2" Padding="7,2" IsVisible="{Binding HasImage}"
-                          VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Loc.SrcChipHash}" FontSize="11" Foreground="{DynamicResource OkBrush}" />
-                  </Border>
-                  <Border Grid.Column="4" Classes="chip">
-                    <TextBlock Text="{Binding Loc.SrcChipLock}" FontSize="11"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </Border>
-                </Grid>
-              </Border>
-
-              <StackPanel Margin="16,14,16,16" Spacing="14">
-                <Border Classes="inset" Padding="16,14">
-                  <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="14">
-                    <Path Grid.Column="0" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center"
-                          Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.7"
-                          Data="M12,16 L12,4.8 M7.6,9.2 L12,4.8 L16.4,9.2 M4.5,15.5 L4.5,18.2 A2,2 0 0 0 6.5,20.2 L17.5,20.2 A2,2 0 0 0 19.5,18.2 L19.5,15.5" />
-                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Loc.SrcDropBig}" FontSize="12.5" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Loc.SrcDropHint}" Classes="mono" FontSize="10"
-                                 Foreground="{DynamicResource Ink3Brush}" />
-                      <TextBlock Text="{Binding Loc.SrcDropHow}" Classes="small" TextWrapping="Wrap"
-                                 MaxWidth="420" Foreground="{DynamicResource Ink3Brush}" />
-                      <TextBlock Text="{Binding Loc.SrcCliOptions}" Classes="small" TextWrapping="Wrap"
-                                 MaxWidth="420" Foreground="{DynamicResource Ink3Brush}" />
-                    </StackPanel>
-                    <Button Grid.Column="2" Classes="secondary" Command="{Binding PickCommand}"
-                            Content="{Binding Loc.SrcDropBig}" VerticalAlignment="Center" />
-                  </Grid>
-                </Border>
-
-                <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="14">
-                  <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                    <TextBlock Text="{Binding Loc.SrcKSize}" Classes="label" />
-                    <TextBlock Text="{Binding SizeText}" Classes="mono" FontSize="11.5"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                    <TextBlock Text="{Binding Loc.SrcKFs}" Classes="label" />
-                    <TextBlock Text="{Binding FsText}" Classes="mono" FontSize="11.5"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
-                    <TextBlock Text="{Binding Loc.SrcKSector}" Classes="label" />
-                    <TextBlock Text="{Binding SectorText}" Classes="mono" FontSize="11.5"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
-                    <TextBlock Text="{Binding Loc.SrcKCluster}" Classes="label" />
-                    <TextBlock Text="{Binding ClusterText}" Classes="mono" FontSize="11.5"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
-                    <TextBlock Text="{Binding Loc.SrcKSerial}" Classes="label" />
-                    <TextBlock Text="{Binding SerialText}" Classes="mono" FontSize="11.5"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
-                    <TextBlock Text="{Binding Loc.SrcKAlloc}" Classes="label" />
-                    <TextBlock Text="{Binding AllocText}" Classes="mono" FontSize="11.5"
-                               Foreground="{DynamicResource Ink2Brush}" />
-                  </StackPanel>
-                </Grid>
-
-                <Border Classes="inset" Padding="12,9">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                    <TextBlock Grid.Column="0" Text="SHA-256" Classes="label" VerticalAlignment="Top"
-                               Margin="0,2,0,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding HashText}" Classes="mono" FontSize="10.5"
-                               Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap" />
-                  </Grid>
-                </Border>
-              </StackPanel>
+        <!-- A file that is not a volume says so here, on the screen where it was
+             chosen, instead of leaving Start live over nothing. -->
+        <Border IsVisible="{Binding HasProblem}" Background="{DynamicResource CalloutBgBrush}"
+                BorderBrush="{DynamicResource DangerBrush}" BorderThickness="1" CornerRadius="3"
+                Padding="14,12" Margin="0,20,0,0">
+          <Grid ColumnDefinitions="16,*" ColumnSpacing="12">
+            <Path Grid.Column="0" Width="16" Height="16" Stretch="Uniform" Margin="0,2,0,0"
+                  Stroke="{DynamicResource DangerBrush}" StrokeThickness="1.7"
+                  Data="M12,4.5 L20.5,19.5 L3.5,19.5 Z M12,10 L12,14.2 M12,17.2 L12,17.3" />
+            <StackPanel Grid.Column="1" Spacing="5">
+              <TextBlock Text="{Binding ProblemTitle}" Classes="h2" TextWrapping="Wrap"
+                         Foreground="{DynamicResource DangerBrush}" />
+              <TextBlock Text="{Binding ProblemDetail}" FontSize="12" TextWrapping="Wrap"
+                         Foreground="{DynamicResource Ink2Brush}" />
+              <TextBlock Text="{Binding ProblemFix}" Classes="mono" FontSize="10.5"
+                         TextWrapping="Wrap" IsVisible="{Binding HasProblemFix}"
+                         Foreground="{DynamicResource InkBrush}" />
             </StackPanel>
-          </Border>
+          </Grid>
+        </Border>
 
-          <Border Classes="card">
-            <StackPanel>
-              <Border Padding="16,0" Height="44" BorderBrush="{DynamicResource LineBrush}"
-                      BorderThickness="0,0,0,1">
-                <TextBlock Text="{Binding Loc.SrcSetupT}" Classes="h2" VerticalAlignment="Center" />
-              </Border>
+        <Button Classes="primary" Content="{Binding Loc.SrcStart}" Command="{Binding StartCommand}"
+                Width="300" Height="48" FontSize="14" HorizontalAlignment="Center" Margin="0,28,0,0" />
 
-              <ItemsControl ItemsSource="{Binding Methods}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:MethodRowViewModel">
-                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,11">
-                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+        <TextBlock Text="{Binding Loc.SrcStartHint}" FontSize="11.5" TextWrapping="Wrap"
+                   TextAlignment="Center" Foreground="{DynamicResource Ink3Brush}" Margin="0,12,0,0" />
+
+        <TextBlock Text="{Binding StatusText}" FontSize="12" TextAlignment="Center"
+                   Foreground="{DynamicResource SpotBrush}" Margin="0,10,0,0"
+                   IsVisible="{Binding IsBusy}" />
+
+        <!-- one line to everything the scan knows before it starts -->
+        <Button Classes="quiet small" Command="{Binding ToggleDetailsCommand}"
+                HorizontalAlignment="Center" Margin="0,16,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <TextBlock Text="{Binding Loc.SrcDetails}" FontSize="12" VerticalAlignment="Center" />
+            <Path Width="9" Height="9" Stretch="Uniform" VerticalAlignment="Center"
+                  Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.6"
+                  Data="M4,6.5 L9,11.5 L14,6.5" IsVisible="{Binding !DetailsOpen}" />
+            <Path Width="9" Height="9" Stretch="Uniform" VerticalAlignment="Center"
+                  Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.6"
+                  Data="M4,11.5 L9,6.5 L14,11.5" IsVisible="{Binding DetailsOpen}" />
+          </StackPanel>
+        </Button>
+
+        <Border Classes="card" Margin="0,12,0,0" IsVisible="{Binding DetailsOpen}">
+          <StackPanel>
+
+            <Border Padding="16,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="20" RowSpacing="12">
+                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding Loc.SrcKSize}" Classes="label" />
+                  <TextBlock Text="{Binding SizeText}" Classes="mono" FontSize="11.5"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                  <TextBlock Text="{Binding Loc.SrcKFs}" Classes="label" />
+                  <TextBlock Text="{Binding FsText}" Classes="mono" FontSize="11.5"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                  <TextBlock Text="{Binding Loc.SrcKSector}" Classes="label" />
+                  <TextBlock Text="{Binding SectorText}" Classes="mono" FontSize="11.5"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                  <TextBlock Text="{Binding Loc.SrcKCluster}" Classes="label" />
+                  <TextBlock Text="{Binding ClusterText}" Classes="mono" FontSize="11.5"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                  <TextBlock Text="{Binding Loc.SrcKSerial}" Classes="label" />
+                  <TextBlock Text="{Binding SerialText}" Classes="mono" FontSize="11.5"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
+                  <TextBlock Text="{Binding Loc.SrcKAlloc}" Classes="label" />
+                  <TextBlock Text="{Binding AllocText}" Classes="mono" FontSize="11.5"
+                             Foreground="{DynamicResource Ink2Brush}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <Border Padding="16,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" Text="SHA-256" Classes="label" VerticalAlignment="Top"
+                           Margin="0,2,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding HashText}" Classes="mono" FontSize="10.5"
+                           Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap" />
+              </Grid>
+            </Border>
+
+            <Border Padding="16,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{Binding Loc.SrcSetupT}" Classes="label" />
+                <ItemsControl ItemsSource="{Binding Methods}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:MethodRowViewModel">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,9">
                         <StackPanel Grid.Column="0" Spacing="2">
                           <StackPanel Orientation="Horizontal" Spacing="7">
                             <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
@@ -284,78 +149,26 @@
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="label"
                                    VerticalAlignment="Center" />
-                        <Border Grid.Column="2" Width="34" Height="20" CornerRadius="10" VerticalAlignment="Center"
+                        <Border Grid.Column="2" Width="30" Height="18" CornerRadius="9" VerticalAlignment="Center"
                                 Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsAvailable}">
-                          <Ellipse Width="16" Height="16" Margin="2,0" HorizontalAlignment="Right"
+                          <Ellipse Width="14" Height="14" Margin="2,0" HorizontalAlignment="Right"
                                    Fill="{DynamicResource AccentInkBrush}" />
                         </Border>
-                        <Border Grid.Column="2" Width="34" Height="20" CornerRadius="10" VerticalAlignment="Center"
+                        <Border Grid.Column="2" Width="30" Height="18" CornerRadius="9" VerticalAlignment="Center"
                                 Background="{DynamicResource Bg3Brush}" BorderBrush="{DynamicResource Line2Brush}"
                                 BorderThickness="1" IsVisible="{Binding !IsAvailable}">
-                          <Ellipse Width="16" Height="16" Margin="2,0" HorizontalAlignment="Left"
+                          <Ellipse Width="14" Height="14" Margin="2,0" HorizontalAlignment="Left"
                                    Fill="{DynamicResource Ink3Brush}" />
                         </Border>
                       </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
 
-              <Grid Margin="16,14" ColumnDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="34">
-                <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding Loc.R2Record}" Classes="label" />
-                  <TextBlock Text="{Binding MftText}" Classes="mono" FontSize="11.5" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="2">
-                  <TextBlock Text="{Binding Loc.SrcKAlloc}" Classes="label" />
-                  <TextBlock Text="{Binding AllocText}" Classes="mono" FontSize="11.5" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="2">
-                  <TextBlock Text="{Binding Loc.SrcKCluster}" Classes="label" />
-                  <TextBlock Text="{Binding ClusterText}" Classes="mono" FontSize="11.5" />
-                </StackPanel>
-                <StackPanel Grid.Column="3" Spacing="2">
-                  <TextBlock Text="{Binding Loc.SrcSRecords}" Classes="label" />
-                  <TextBlock Text="{Binding RecordCountText}" Classes="mono" FontSize="11.5" />
-                </StackPanel>
-              </Grid>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-    </Grid>
-
-    <!-- before you start: what is open, the integrity checklist, the one action -->
-    <Border Grid.Column="{Binding SideColumn}" Width="320" Background="{DynamicResource Bg1Brush}"
-            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,0,0,0">
-      <Grid RowDefinitions="Auto,*,Auto">
-        <Border Grid.Row="0" Height="44" Padding="16,0" BorderBrush="{DynamicResource LineBrush}"
-                BorderThickness="0,0,0,1">
-          <TextBlock Text="{Binding Loc.SrcBeforeT}" Classes="display" VerticalAlignment="Center" />
-        </Border>
-
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel>
-            <StackPanel Margin="16,14,16,16" Spacing="8">
-              <Grid ColumnDefinitions="*,Auto" Height="24">
-                <TextBlock Grid.Column="0" Text="{Binding Loc.SrcCardT}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Grid.Column="1" Text="{Binding ImageName}" Classes="mono" FontSize="10"
-                           VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" Height="24">
-                <TextBlock Grid.Column="0" Text="{Binding Loc.SrcKFs}" Classes="label" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding FsText}" Classes="mono" FontSize="11"
-                           VerticalAlignment="Center" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" Height="24">
-                <TextBlock Grid.Column="0" Text="{Binding Loc.SrcKSize}" Classes="label" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="11"
-                           VerticalAlignment="Center" />
-              </Grid>
-            </StackPanel>
-
-            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,1" Padding="16,14">
-              <StackPanel Spacing="12">
+            <Border Padding="16,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+              <StackPanel Spacing="10">
                 <TextBlock Text="{Binding Loc.SrcIntegrity}" Classes="label" TextWrapping="Wrap" />
                 <Grid ColumnDefinitions="14,*" ColumnSpacing="10">
                   <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform" Margin="0,3,0,0"
@@ -387,28 +200,17 @@
               </StackPanel>
             </Border>
 
-            <Border Margin="16,14,16,16" Classes="inset" Padding="12,10">
-              <Grid ColumnDefinitions="13,*" ColumnSpacing="10">
-                <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform" Margin="0,2,0,0"
-                      Stroke="{DynamicResource SpotBrush}" StrokeThickness="1.8"
-                      Data="M4.5,10.5 L19.5,10.5 L19.5,20.5 L4.5,20.5 Z M8,10.5 L8,7.8 A4,4 0 0 1 16,7.8 L16,10.5" />
-                <StackPanel Grid.Column="1" Spacing="2">
-                  <TextBlock Text="{Binding Loc.SrcReadonlyT}" FontSize="12" FontWeight="SemiBold" />
-                  <TextBlock Text="{Binding Loc.SrcReadonlyP}" Classes="small" TextWrapping="Wrap" />
-                </StackPanel>
-              </Grid>
+            <Border Padding="16,12">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{Binding Loc.SrcCliOptions}" Classes="small" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Ink3Brush}" />
+                <Button Classes="secondary small" Content="{Binding Loc.SrcDropBig}"
+                        Command="{Binding PickCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
             </Border>
           </StackPanel>
-        </ScrollViewer>
-
-        <StackPanel Grid.Row="2" Margin="16,12,16,16" Spacing="8">
-          <Button Classes="primary" Height="40" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Center"
-                  Command="{Binding StartCommand}" Content="{Binding Loc.SrcStart}" />
-          <TextBlock Text="{Binding Loc.SrcStartHint}" Classes="small" TextWrapping="Wrap" TextAlignment="Center"
-                     Foreground="{DynamicResource Ink3Brush}" />
-        </StackPanel>
-      </Grid>
-    </Border>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
   </Grid>
 </UserControl>

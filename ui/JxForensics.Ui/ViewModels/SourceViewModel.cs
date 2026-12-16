@@ -43,6 +43,7 @@ public sealed class SourceViewModel : ObservableObject
     private string _hashText = string.Empty;
     private bool _isBusy;
     private string _statusText = string.Empty;
+    private bool _detailsOpen;
 
     public SourceViewModel(IScanEngine engine, Loc loc)
     {
@@ -50,6 +51,7 @@ public sealed class SourceViewModel : ObservableObject
         _loc = loc;
         PickCommand = new RelayCommand(() => _ = PickAsync());
         StartCommand = new RelayCommand(() => _ = ScanAsync(), () => CanScan);
+        ToggleDetailsCommand = new RelayCommand(() => DetailsOpen = !DetailsOpen);
     }
 
     public Loc Loc => _loc;
@@ -172,6 +174,19 @@ public sealed class SourceViewModel : ObservableObject
 
     public bool NoImage => !HasImage;
 
+    /// <summary>
+    /// The facts about the image, folded away behind one line. The first screen
+    /// shows the one action; a reader who wants the geometry, the hash and the
+    /// method switches opens them here.
+    /// </summary>
+    public bool DetailsOpen
+    {
+        get => _detailsOpen;
+        set => Set(ref _detailsOpen, value);
+    }
+
+    public ICommand ToggleDetailsCommand { get; }
+
     public VolumeInfo? Volume => _volume;
 
     public string SizeText => _volume is null ? _loc.CommonNone : CliScanEngine.FormatBytes(_volume.ImageSize);
@@ -263,6 +278,9 @@ public sealed class SourceViewModel : ObservableObject
     public async Task LoadAsync(string path)
     {
         ImagePath = path;
+        // A new image starts folded: the details belong to the image that was
+        // open when they were opened.
+        DetailsOpen = false;
         IsBusy = true;
         StatusText = string.Empty;
         try
