@@ -193,6 +193,7 @@ public sealed class Loc
     public string MMft => Localization.T("m.mft");
     public string MTrinity => Localization.T("m.trinity");
     public string MUsn => Localization.T("m.usn");
+    public string NavMenu => Localization.T("nav.menu");
     public string NavReadonly => Localization.T("nav.readonly");
     public string NoteExfatDir_chain_ends => Localization.T("note.exfat.dir_chain_ends");
     public string NoteExfatDir_chain_truncated => Localization.T("note.exfat.dir_chain_truncated");
@@ -342,6 +343,7 @@ public sealed class Loc
     public string SrcChipHash => Localization.T("src.chip.hash");
     public string SrcChipLock => Localization.T("src.chip.lock");
     public string SrcCliOptions => Localization.T("src.cli.options");
+    public string SrcDetails => Localization.T("src.details");
     public string SrcDropBig => Localization.T("src.drop.big");
     public string SrcDropHint => Localization.T("src.drop.hint");
     public string SrcDropHow => Localization.T("src.drop.how");

@@ -37,6 +37,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private Lang _language = Localization.FromCode(UiSettings.Load().Language);
     private LanguageOption? _selectedLanguage;
     private string _imageName = string.Empty;
+    private bool _menuOpen;
 
     public MainWindowViewModel(IScanEngine? engine = null)
     {
@@ -78,6 +79,7 @@ public sealed class MainWindowViewModel : ObservableObject
         SetLightCommand = new RelayCommand(() => SetTheme(ThemeKind.Light));
         SetDarkCommand = new RelayCommand(() => SetTheme(ThemeKind.Dark));
         SetHighContrastCommand = new RelayCommand(() => SetTheme(ThemeKind.HighContrast));
+        ToggleMenuCommand = new RelayCommand(() => MenuOpen = !MenuOpen);
         // The picker's own instances, kept so the ComboBox's selected item is
         // the same object it was given.
         Languages = Localization.All
@@ -128,6 +130,18 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public ICommand ToggleLanguageCommand { get; }
 
+    /// <summary>
+    /// The bar carries one button. Everything that is not the screen's own
+    /// action lives behind it: the other screens, the theme and the language.
+    /// </summary>
+    public ICommand ToggleMenuCommand { get; }
+
+    public bool MenuOpen
+    {
+        get => _menuOpen;
+        private set => Set(ref _menuOpen, value);
+    }
+
     /// <summary>The picker's options: each language in its own name.</summary>
     public IReadOnlyList<LanguageOption> Languages { get; }
 
@@ -165,6 +179,8 @@ public sealed class MainWindowViewModel : ObservableObject
                 Raise(nameof(ExtractActive));
                 Raise(nameof(LicenceActive));
                 Raise(nameof(AboutActive));
+                // Choosing a screen closes the menu it was chosen from.
+                MenuOpen = false;
             }
         }
     }

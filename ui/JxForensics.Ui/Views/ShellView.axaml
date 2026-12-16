@@ -25,11 +25,12 @@
 
   <Grid RowDefinitions="52,*" Background="{DynamicResource Bg0Brush}">
 
-    <!-- The bar: what is open on the start side, then the three screens as
-         tabs, then the two settings that are global to the window. -->
+    <!-- The bar carries the mark, what is open, and one button. The screens,
+         the theme and the language are behind that button, so the window opens
+         on a single action instead of a row of controls. -->
     <Border Grid.Row="0" Background="{DynamicResource Bg1Brush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,0">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
 
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
@@ -43,62 +44,81 @@
                        Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
           </StackPanel>
 
-          <Border Width="1" Height="20" Background="{DynamicResource LineBrush}" VerticalAlignment="Center" />
+          <Border Width="1" Height="20" Background="{DynamicResource LineBrush}"
+                  VerticalAlignment="Center" IsVisible="{Binding Source.HasImage}" />
 
-          <Border Classes="chip" Padding="8,3">
+          <!-- What is open: the file, and the two facts that decide whether it
+               can be scanned. They stay in sight on every screen, so the source
+               screen does not repeat them. -->
+          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
             <TextBlock Text="{Binding CaseText}" Classes="mono" FontSize="11"
                        Foreground="{DynamicResource Ink2Brush}" />
           </Border>
-
-          <Border Background="{DynamicResource SoftAccentBgBrush}"
-                  BorderBrush="{DynamicResource SoftAccentBorderBrush}" BorderThickness="1"
-                  CornerRadius="2" Padding="8,3" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Loc.NavReadonly}" FontSize="11" FontWeight="SemiBold"
-                       Foreground="{DynamicResource SpotBrush}" />
+          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
+            <TextBlock Text="{Binding Source.FsText}" Classes="mono" FontSize="11"
+                       Foreground="{DynamicResource Ink2Brush}" />
+          </Border>
+          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
+            <TextBlock Text="{Binding Source.SizeText}" Classes="mono" FontSize="11"
+                       Foreground="{DynamicResource Ink2Brush}" />
+          </Border>
+          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
+            <TextBlock Text="{Binding Loc.NavReadonly}" FontSize="11"
+                       Foreground="{DynamicResource Ink2Brush}" />
           </Border>
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Stretch">
-          <Button Classes="nav" Classes.on="{Binding IsSource}" Content="{Binding Loc.RailStep1}"
-                  Command="{Binding GoSourceCommand}" />
-          <Button Classes="nav" Classes.on="{Binding IsResults}" Content="{Binding Loc.RailStep3}"
-                  Command="{Binding GoResultsCommand}" />
-          <Button Classes="nav" Classes.on="{Binding IsExtract}" Content="{Binding Loc.RailStep4}"
-                  Command="{Binding GoExtractCommand}" />
-          <Button Classes="nav" Classes.on="{Binding IsLicence}" Content="{Binding Loc.LicTitle}"
-                  Command="{Binding GoLicenceCommand}" />
-          <Button Classes="nav" Classes.on="{Binding IsAbout}" Content="{Binding Loc.ATitle}"
-                  Command="{Binding GoAboutCommand}" />
-
-          <Border Width="1" Height="20" Background="{DynamicResource LineBrush}"
-                  VerticalAlignment="Center" Margin="14,0" />
-
-          <Border Classes="segwrap" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button Classes="seg" Classes.on="{Binding IsLight}" Content="{Binding Loc.ThemeLight}"
-                      Command="{Binding SetLightCommand}" />
-              <Button Classes="seg" Classes.on="{Binding IsDark}" Content="{Binding Loc.ThemeDark}"
-                      Command="{Binding SetDarkCommand}" />
-              <Button Classes="seg" Classes.on="{Binding IsHighContrast}" Content="{Binding Loc.ThemeHc}"
-                      Command="{Binding SetHighContrastCommand}" />
-            </StackPanel>
-          </Border>
-
-          <Border Classes="segwrap" VerticalAlignment="Center" Margin="10,0,0,0" Padding="2">
-            <ComboBox x:Name="LangPicker" MinWidth="118" VerticalAlignment="Center"
-                      ItemsSource="{Binding Languages}"
-                      SelectedItem="{Binding SelectedLanguage}">
-              <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:LanguageOption">
-                  <TextBlock Text="{Binding Name}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </Border>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <!-- The one contextual action the bar ever adds: the register, once a
+               scan has produced one. -->
+          <Button Classes="secondary small" Content="{Binding Loc.RailStep3}"
+                  Command="{Binding GoResultsCommand}" IsVisible="{Binding Source.HasSummary}" />
+          <Button Classes="ghost small" Content="{Binding Loc.NavMenu}"
+                  Command="{Binding ToggleMenuCommand}" />
         </StackPanel>
       </Grid>
     </Border>
 
     <ContentControl Grid.Row="1" Content="{Binding CurrentView}" />
+
+    <!-- Everything that is not the screen's own action, one click away. -->
+    <Border Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Right"
+            Margin="0,8,18,0" Width="286" Padding="8"
+            Background="{DynamicResource Bg1Brush}" BorderBrush="{DynamicResource Line2Brush}"
+            BorderThickness="1" CornerRadius="3" BoxShadow="0 10 26 0 #1F000000"
+            IsVisible="{Binding MenuOpen}">
+      <StackPanel Spacing="2">
+        <Button Classes="navitem" Content="{Binding Loc.RailStep1}" Command="{Binding GoSourceCommand}" />
+        <Button Classes="navitem" Content="{Binding Loc.RailStep3}" Command="{Binding GoResultsCommand}" />
+        <Button Classes="navitem" Content="{Binding Loc.RailStep4}" Command="{Binding GoExtractCommand}" />
+        <Button Classes="navitem" Content="{Binding Loc.LicTitle}" Command="{Binding GoLicenceCommand}" />
+        <Button Classes="navitem" Content="{Binding Loc.ATitle}" Command="{Binding GoAboutCommand}" />
+
+        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,8" />
+
+        <TextBlock Text="{Binding Loc.ThemeLabel}" Classes="label" Margin="10,2,10,4" />
+        <Border Classes="segwrap" HorizontalAlignment="Stretch" Margin="8,0,8,0" Padding="2">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <Button Classes="seg" Classes.on="{Binding IsLight}" Content="{Binding Loc.ThemeLight}"
+                    Command="{Binding SetLightCommand}" />
+            <Button Classes="seg" Classes.on="{Binding IsDark}" Content="{Binding Loc.ThemeDark}"
+                    Command="{Binding SetDarkCommand}" />
+            <Button Classes="seg" Classes.on="{Binding IsHighContrast}" Content="{Binding Loc.ThemeHc}"
+                    Command="{Binding SetHighContrastCommand}" />
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="{Binding Loc.LangLabel}" Classes="label" Margin="10,10,10,4" />
+        <ComboBox x:Name="LangPicker" MinWidth="118" Margin="8,0,8,2" HorizontalAlignment="Stretch"
+                  ItemsSource="{Binding Languages}"
+                  SelectedItem="{Binding SelectedLanguage}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:LanguageOption">
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+    </Border>
   </Grid>
 </UserControl>
