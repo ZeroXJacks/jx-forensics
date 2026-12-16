@@ -51,14 +51,14 @@
                can be scanned. They stay in sight on every screen, so the source
                screen does not repeat them. -->
           <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
-            <TextBlock Text="{Binding CaseText}" Classes="mono" FontSize="11"
+            <TextBlock Text="{Binding Source.ImageName}" Classes="mono" FontSize="11"
                        Foreground="{DynamicResource Ink2Brush}" />
           </Border>
-          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
+          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasVolume}">
             <TextBlock Text="{Binding Source.FsText}" Classes="mono" FontSize="11"
                        Foreground="{DynamicResource Ink2Brush}" />
           </Border>
-          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasImage}">
+          <Border Classes="chip" Padding="8,3" IsVisible="{Binding Source.HasVolume}">
             <TextBlock Text="{Binding Source.SizeText}" Classes="mono" FontSize="11"
                        Foreground="{DynamicResource Ink2Brush}" />
           </Border>
