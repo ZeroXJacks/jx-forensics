@@ -4,46 +4,36 @@ It recovers deleted files from a disk image, and tells you before extraction
 whether their data has been overwritten. Read-only, image-first, no network.
 Rust engine, command line, Avalonia desktop app.
 
-This repository is the skeleton plus a working core: the engine finds deleted
-MFT records on a real NTFS image, tells you whether their data clusters have
-been reused, and extracts what is still there. It is not a finished product.
+The free desktop and command-line downloads are on the
+[GitHub releases page](https://github.com/ZeroXJacks/jx-forensics/releases).
+The capabilities below are in v1.0.3. The engine reads images, not live disks,
+and never writes back to the source.
 
 ## What it does not do
 
 - It does not recover overwritten data. When the clusters have been handed to
   another file, the tool says so instead of writing out another file's bytes.
-- No live-disk support in the first release. Images only: raw `.dd`/`.img`, or a whole-disk image with an MBR or GPT table.
-- On any FAT width, a deleted file's clusters are read as contiguous from its
-  first cluster, because FAT clears the chain on delete. A file that was
-  fragmented before deletion can come back short, and every record says so.
-- Nothing is promised on an SSD with TRIM enabled. TRIM plus garbage
-  collection can erase the data before an image is ever taken, and no software
-  undoes that.
+- On FAT12, FAT16 and FAT32, a deleted file is read as contiguous from its first
+  cluster because FAT clears the chain on delete. The record describes the
+  assumption. A file that was fragmented before deletion may come back short.
+- Nothing is promised on an SSD with TRIM enabled. The drive may erase the data
+  before an image is ever taken.
 
-## Status, honestly
+## What's in v1.0.3
 
 | Part | State |
 |---|---|
-| `crates/core` (engine), NTFS | builds, 24 tests pass; on a 14-file deletion test it finds 12 records and writes 11 of them byte-exact, 1 partial, 2 lost to reused records |
-| `crates/core` (engine), FAT32 | 5 tests pass on a real 64 MB `mkfs.vfat` volume: 5 deleted entries found, 4 files written byte-exact, the fifth refused because a live file took its clusters |
-| `crates/core` (engine), FAT12 and FAT16 | 5 tests each on real `mkfs.fat` volumes (`fsck.fat -n` clean): a 1.44 MB floppy at 2,847 clusters for FAT12 and a 16 MB volume at 32,481 for FAT16. 5 deleted entries found on each, 4 files written byte-exact, the fifth refused because a live file took its clusters. The 12-bit slots and the fixed root directory region are read from the volume, not assumed |
-| `crates/core` (engine), exFAT | 5 tests pass on a real 64 MB `mkfs.exfat` volume (`fsck.exfat -n` clean): 4 deleted files found, 3 written byte-exact, the fourth refused because a live file took its clusters. Each record carries the limit on what was read: a contiguous stream's extent comes from the record, a fragmented one's is an assumption |
-| `crates/core` (engine), exFAT fragmentation | 7 tests on a second 64 MB `mkfs.exfat` volume with 512-byte clusters, where a deleted directory and a deleted file are really fragmented and the gaps between their pieces are live files. A fragmented directory whose FAT chain survived deletion is read through the chain and all seven of its children come back byte-exact, including the three in the second cluster; a fragmented directory whose chain was cleared reports `1 of 2 clusters readable` and lists only what the first cluster held. `fsck.exfat -n` is clean on both delete shapes |
-| `crates/cli` (`jx-forensics`) | builds, scans, extracts, writes JSONL; the paid capabilities are not in this tree |
-| `ui/` (Avalonia) | builds on Linux, 5 tests pass (headless render + extraction verification); lists every record with name, path, size, three timestamps and confidence, and saves through a destination picker whose result is re-hashed on disk |
-| CI | green on GitHub: fmt, clippy, tests and the release build on Linux and Windows |
-| `$UsnJrnl`, carving | built, in the paid component, not in this repository |
-| NTFS compression | decoded: the stream's compression units are LZNT1, and `crates/core/src/lznt1.rs` decompresses them unit by unit. The last unit is a whole frame and the record's data size says where the file ends inside it, so a unit that decodes past the file is trimmed, not refused. Two fixtures prove it, and they are not equal: `windows_lznt1.rs` compresses a file with Windows' own driver on the Windows runner and compares the bytes that come back, and `compressed_scan.rs` reads a stream written by the `lznt1` Python package on every platform. A stream carrying the compressed flag that was never compressed is refused, with the reason |
-| EFS | read, and decrypted **when given the key**: the `$EFS` stream is parsed into its DDF and DRF entries (user, SID, certificate thumbprint, container, provider), and `--efs-key <private key>` unwraps the file key and decrypts the stream with AES-256-CBC or 3DES, one 512-byte sector at a time with the IV the format derives from each sector's offset. Without a key the record is refused with the certificate it needs and the `certutil -exportPFX` command that produces the key file; a record whose `$EFS` stream is gone says so instead, because no key brings that file back. The key file is a PKCS#8 or PKCS#1 private key (PEM or DER), or the `.pfx` Windows exports, whose MAC is verified before anything is decrypted so a wrong password or a damaged file refuses instead of decrypting garbage; its password comes from `--efs-password-file`, never from the command line, and a `.pfx` also converts with the one `openssl pkcs12` command the refusal spells out. EFS stores no integrity tag, so the decrypted bytes are what the key produced and the record says so |
-| `$LogFile` | read and replayed, in memory: 12 tests on a 64-page log written by `tools/fixture/mklogfile.py` in the structures `fs/ntfs3/fslog.c` defines. `--replay-logfile redo` brings a record forward to the state the log recorded; `--replay-logfile undo` puts it back the way it was before the logged change, which is how a record reused after a deletion gives up the name of its previous occupant. A replay that cannot account for every record refuses, naming the LSN and the operation. **Scope, honestly: what replay recovers is records whose changes are still in the log.** The log is a ring that wraps at 64 MiB, so a change older than the ring is gone, and a record whose `$EFS` or attributes went with it is gone with it. **No log written by Windows has been tested.** What has been tested is that ntfs-3g's own replay tool, `ntfsrecover`, accepts this fixture and agrees with our reader about its LSNs and its uncommitted record; `tests/fixtures/README.md` says what that does and does not establish |
-| E01, Ex01 (Expert Witness) | read: 12 tests on containers written by libewf's `ewfacquire` and by `tools/fixture/mkadcrypt.py`, in `tests/fixtures/ewf`. A two-segment E01 set and a two-segment Ex01 set each rebuild to the image that went in, byte for byte (SHA-256); an Ex01 container of the FAT32 volume reports the same records, hashes and states as the raw image; an AD-encrypted container opens with its password and refuses without one. Refused by name, with the reason: logical evidence files (`.L01`, `.Lx01`), bzip2 chunks, any unknown compression-method number, EnCase's unpublished EWF2 encryption, and AD sets sealed to a certificate. No EnCase- or FTK-written container has been tested; `tests/fixtures/README.md` says what that leaves unproven |
-| Partition tables | read: MBR with its extended chain, and GPT with both of its CRCs checked before an entry is believed. A whole-disk image is scanned at the volume the table names; a disk holding more than one readable volume is refused, with the list, unless `--partition <n>` chooses one. 6 tests |
-| VSS | paid edition, **not in this build**: shadow copy reading is not part of the free engine, and this repository contains none of it |
-| FAT width | decided by the cluster count, as Microsoft defines it: under 4,085 clusters is FAT12, under 65,525 is FAT16, above is FAT32. A boot sector whose geometry and shape disagree is refused, not guessed at |
-| exFAT gaps | a fragmented deleted stream whose FAT chain was cleared cannot be recovered: the bitmap says the clusters are free, the record says how many there were, and nothing on the volume says which. The record reports the truncation rather than guessing. No `$ATTRIBUTE_LIST` equivalent, no carving of fragmented files. Deleted names beyond the first 15 characters are read from the remaining name entries when they are still there |
-
-The one thing this repository has that a design document does not: a scan of a
-real NTFS volume, with real deletions, that returns real files.
+| NTFS | Reads deleted MFT records and uses the allocation bitmap to report cluster reuse. The committed deletion and coverage fixtures check names, paths, extraction and hashes. |
+| FAT12, FAT16 and FAT32 | Reads all three widths, selected by cluster count. The fixtures cover recovery from each width and refusal when a live file took the clusters. The FAT12 and FAT16 root directory is read from its fixed region. |
+| exFAT | Reads deleted files and directories. A fragmented directory whose FAT chain survives deletion is read through that chain. When the chain is gone, it reports truncation rather than guessing. Contiguous streams use the extent recorded on disk. |
+| NTFS compression | Extracts LZNT1 streams and trims the last unit to the recorded size. The scan verdict describes cluster allocation, not whether decompression will succeed. If extraction encounters malformed LZNT1 data, it refuses the stream and writes no recovered file. |
+| NTFS EFS | Use CLI `--efs-key <file>` with the matching PKCS#8 or PKCS#1 key (PEM or DER), or a Windows PFX with `--efs-password-file`. Supported file ciphers are AES-256-CBC and 3DES. Without the matching key or necessary EFS metadata, extraction is refused. EFS does not authenticate the decrypted bytes. |
+| NTFS `$LogFile` | CLI `--replay-logfile redo` or `undo` replays retained changes in memory without modifying the image. Replay refuses a log it cannot apply whole. The test fixture was cross-checked with `ntfsrecover`; no Windows-written log has been tested. |
+| E01 and Ex01 | Opens single- and multi-segment E01 and Ex01 sets starting at the first segment; use CLI `--password-file` for a supported AD-encrypted set. Logical evidence files (`.L01`, `.Lx01`), bzip2 chunks, EnCase's unpublished EWF v2 encryption and certificate-sealed AD sets are refused. EnCase- and FTK-written containers have not been tested; see [the fixture notes](tests/fixtures/README.md). |
+| MBR and GPT | Scans the only readable partition automatically, including MBR logical partitions. The CLI lists candidates when several are readable; choose one with `--partition <n>`. GPT header and table CRCs are checked. |
+| CLI | Scans, extracts and writes JSONL. Use it for EFS keys and passwords, AD passwords, explicit partition selection and `$LogFile` replay. |
+| Avalonia desktop | Runs the bundled CLI, shows deleted records and verifies extracted files by hashing them on disk. The desktop does not expose the advanced CLI flags above. |
+| Paid capabilities | `$UsnJrnl` reconstruction, free-space carving and shadow-copy recovery are not in these downloads. |
 
 ## Quickstart
 
@@ -78,7 +68,7 @@ each archive still needs:
 | Download | Needs |
 |---|---|
 | `jx-forensics-windows.zip` (desktop) | Windows 10 or 11, 64-bit. Nothing else: the .NET runtime and SkiaSharp are inside the executable. It is unsigned, so the first run shows a SmartScreen warning: "More info", then "Run anyway". |
-| `jx-forensics-cli-windows.zip` (command line) | Windows 10 or 11, 64-bit, **and the Microsoft Visual C++ 2015-2022 redistributable**. The CLI links the C runtime dynamically: without `VCRUNTIME140.dll` it does not start, and a clean Windows install does not have that file. |
+| `jx-forensics-cli-windows.zip` (command line) | Windows 10 or 11, 64-bit. The C runtime is linked statically; no Microsoft Visual C++ redistributable is required. |
 | `jx-forensics-linux-x64.tar.gz` (desktop) | A 64-bit Linux with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+), an X11 session, and the desktop libraries: libX11, libxcb, fontconfig, freetype and ICU. |
 | `jx-forensics-cli-linux-x64.tar.gz` (command line) | glibc 2.34 or newer. Beyond libc and libgcc_s it links nothing. |
 
@@ -88,6 +78,7 @@ and a menu entry in `~/.local` for the current user, with no root and nothing
 written outside the home folder:
 
 ```sh
+mkdir -p jx-forensics
 tar xzf jx-forensics-linux-x64.tar.gz -C jx-forensics
 cd jx-forensics && ./install.sh
 ```
