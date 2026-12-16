@@ -479,13 +479,17 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 pro: stage,
                 pro_status: status,
                 ewf_password: container_password,
+                partition,
                 ..Default::default()
             };
             // A whole-disk image is listed before the volume is described: which
             // volume was read, and what else the disk holds, are facts a reader
             // needs before trusting the rest of the output.
             let table = {
-                let mut img = jx_forensics_core::Image::open(&image)?;
+                let mut img = jx_forensics_core::Image::open_with_password(
+                    &image,
+                    opts.ewf_password.as_deref(),
+                )?;
                 jx_forensics_core::partition::read_table(&mut img)?
             };
             let report = scan_image(&image, &opts)?;

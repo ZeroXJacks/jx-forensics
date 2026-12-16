@@ -192,7 +192,6 @@ public sealed class Loc
     public string MMft => Localization.T("m.mft");
     public string MTrinity => Localization.T("m.trinity");
     public string MUsn => Localization.T("m.usn");
-    public string MVss => Localization.T("m.vss");
     public string NavReadonly => Localization.T("nav.readonly");
     public string NoteExfatDir_chain_ends => Localization.T("note.exfat.dir_chain_ends");
     public string NoteExfatDir_chain_truncated => Localization.T("note.exfat.dir_chain_truncated");
@@ -376,7 +375,6 @@ public sealed class Loc
     public string SrcMReady => Localization.T("src.m.ready");
     public string SrcMTrinityD => Localization.T("src.m.trinity.d");
     public string SrcMUnavailable => Localization.T("src.m.unavailable");
-    public string SrcMVssD => Localization.T("src.m.vss.d");
     public string SrcReadonlyP => Localization.T("src.readonly.p");
     public string SrcReadonlyT => Localization.T("src.readonly.t");
     public string SrcSDirs => Localization.T("src.s.dirs");

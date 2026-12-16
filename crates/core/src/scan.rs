@@ -303,12 +303,8 @@ fn filesystem_at(img: &mut dyn Volume, offset: u64) -> Option<&'static str> {
 /// Scan the volume at `at` of the image at `path`, whichever decoder its own
 /// boot sector calls for.
 fn scan_volume_at(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport> {
-    let mut img = Image::open_window_with_password(
-        path,
-        at.offset,
-        at.length,
-        opts.ewf_password.as_deref(),
-    )?;
+    let mut img =
+        Image::open_window_with_password(path, at.offset, at.length, opts.ewf_password.as_deref())?;
     let raw = img.read_at(0, 512)?;
     if crate::fat::Boot::probe(&raw).is_some() {
         return crate::fat::scan(path, at, opts);

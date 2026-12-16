@@ -415,13 +415,6 @@ public sealed class SourceViewModel : ObservableObject
         foreach (var (name, symbol, description, feature) in new[]
                  {
                      (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
-                     // Shadow copy reading is paid-edition work in a component
-                     // this repository does not contain, so this row follows the
-                     // licence the way the other two do. The command line flag
-                     // it stands for is --shadow, and the app does not pass it
-                     // yet: choosing a copy needs a list of the copies, which is
-                     // the next surface to build.
-                     (_loc.MVss, "Volume Shadow Copy", _loc.SrcMVssD, VssFeature),
                      (_loc.MCarve, "Carving", _loc.SrcMCarveD, CarveFeature),
                  })
         {
@@ -441,10 +434,6 @@ public sealed class SourceViewModel : ObservableObject
     public const string JournalFeature = "scan.usnjrnl";
 
     public const string CarveFeature = "scan.carve";
-
-    /// <summary>Shadow copy reading: paid-edition work, so this row is lit by the
-    /// licence and not by this component.</summary>
-    public const string VssFeature = "scan.vss";
 
     private void RaiseVolume()
     {
