@@ -90,29 +90,16 @@ MFT record cannot be overwritten without the record itself being reused.
 - No partition table *repair*, and no partition discovery beyond MBR and GPT:
   no Apple Partition Map, no BSD disklabel, no LVM or dynamic-disk reassembly. A
   disk whose table is one of those says so rather than guessing at offsets.
-- No shadow copy reading in this build. Shadow copies are part of the paid
-  edition, in a component this crate does not depend on and does not contain;
-  the free build says so in `pro.vss` instead of leaving the question open.
-- No container format beyond the shapes `crate::ewf` reads: EWF version 1
-  (`.E01`) and version 2 (`.Ex01`), one segment or a set, with zlib/deflate and
-  stored chunks, and AccessData AD encryption with a password. bzip2 chunks,
-  EnCase's own EWF2 encryption, logical evidence files (`.L01`, `.Lx01`) and
-  AD sets sealed to a certificate are refused with the reason, not partially
-  read. There is no LZ4 chunk compression to read: EWF defines none.
-- EFS is read, and decrypted only when the caller brings a key. `crate::efs`
-  parses the `$EFS` stream of an encrypted record - the header, then each data
-  decryption field and data recovery field with its user, SID, certificate
-  thumbprint, container and provider - and `crate::efs::key` takes a PKCS#8 or
-  PKCS#1 private key, unwraps the file's key with RSA PKCS#1 v1.5 (the wrapped
-  key is stored little-endian, so it is reversed first), checks the key's own
-  size and algorithm, and decrypts the stream with AES-256-CBC or 3DES in
-  512-byte sectors, each with the IV the format derives from its offset. Without
-  a key the record is refused with the certificate it needs and the command that
-  exports it. A `.pfx` is not read: the one `openssl pkcs12` conversion is given
-  in the refusal, because a half-implemented PKCS#12 decryptor would be worse
-  than a conversion the user runs. EFS carries no integrity tag, so the decrypted
-  bytes cannot be checked against the file; the record says so rather than
-  implying verification.
+- No shadow copy reading in this build. The reader is part of the paid edition,
+  in a component this crate does not depend on and does not contain; the free
+  build says so in `pro.vss` instead of leaving the question open. What this
+  crate does have is the seam: a stage may hand the scan a volume to read in
+  place of the image (`ProStage::substitute_volume`), and `scan_volume` is the
+  entry point that scans any `Volume`. A layer that derives a volume's bytes
+  needs nothing else from here.
+- No E01 beyond the one shape `crate::ewf` reads: a single segment, EWF version
+  1, zlib chunks. A split set, version 2 (`LVF`), LZ4 chunks or an encrypted
+  segment is refused with the reason, not partially read.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.
 - No licensing code. This is the free edition; the paid features and their

@@ -98,6 +98,9 @@ pub struct ScanReport {
     /// never reaches a report: the scan fails instead, because a report that
     /// looks replayed but is not is worse than no report.
     pub logreplay: Option<ReplaySummary>,
+    /// Where the bytes came from, when a paid stage supplied them: a shadow
+    /// copy rather than the volume as it is now. Absent means the image itself.
+    pub volume_source: Option<crate::pro::SubstitutedVolume>,
 }
 
 impl ScanReport {
@@ -150,6 +153,18 @@ pub struct Location {
 
 pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     let at = locate(path, opts)?;
+    // A paid stage may have a different volume to read. A shadow copy is the
+    // volume with some of its blocks replaced, and everything above the Volume
+    // trait reads it without knowing which it holds.
+    if let Some(stage) = opts.pro.as_ref() {
+        if let Some(mut volume) = stage.substitute_volume(path, &at)? {
+            // The layer hands back a volume, not an image: its offsets start at
+            // zero, so the partition the image named does not apply to it.
+            let mut report = scan_volume(volume.as_mut(), path, &Location::default(), opts)?;
+            report.volume_source = stage.substituted_volume();
+            return Ok(report);
+        }
+    }
     scan_volume_at(path, &at, opts)
 }
 
@@ -424,6 +439,7 @@ fn scan_ntfs_volume(
         pro: opts.pro_status.clone(),
         logfile: None,
         logreplay: replay_summary,
+        volume_source: None,
     };
     // The metadata log is read after the records: it is evidence about changes
     // to records this scan has already reported, not a source of new ones.

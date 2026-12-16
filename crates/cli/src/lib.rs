@@ -115,6 +115,12 @@ pub enum Command {
         /// image with several is refused rather than guessed at.
         #[arg(long)]
         partition: Option<u32>,
+        /// Read a shadow copy of the volume instead of the volume as it is now:
+        /// the files a snapshot froze before they were deleted are still there.
+        /// Without a number, the newest copy; with one, the copy at that 1-based
+        /// catalogue position. Paid edition: it needs a licence that covers it.
+        #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "0")]
+        shadow: Option<u32>,
     },
     /// Print this computer's machine code: the identifier a buyer sends with
     /// their receipt so a licence file can be bound to this machine.
@@ -159,6 +165,12 @@ pub enum Command {
         /// Which volume of a whole-disk image to describe, 1-based.
         #[arg(long)]
         partition: Option<u32>,
+        /// Describe a shadow copy of the volume instead of the volume as it is
+        /// now. Without a number, the newest copy; with one, the copy at that
+        /// 1-based catalogue position. Paid edition: needs a licence that
+        /// covers it.
+        #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "0")]
+        shadow: Option<u32>,
     },
 }
 
@@ -203,6 +215,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             efs_password_file,
             replay_logfile,
             partition,
+            shadow,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
@@ -213,6 +226,8 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 journal_max_bytes: 64 * 1024 * 1024,
                 carve: carve || carve_jsonl.is_some(),
                 carve_max_bytes: carve_max_mib * 1024 * 1024,
+                shadow: shadow.is_some(),
+                shadow_index: shadow,
             };
             let (stage, status) = match resolve_pro(pro, &request) {
                 Ok(resolved) => resolved,
@@ -323,6 +338,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             }
             let stream_count = streamed.load(std::sync::atomic::Ordering::Relaxed);
             print_volume(&report.volume);
+            print_volume_source(report.volume_source.as_ref());
             print_pro(&report.pro, report.journal.as_ref());
             print_journal(report.journal.as_ref());
             print_logfile(report.logfile.as_ref());
@@ -436,6 +452,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             password_file,
             json,
             partition,
+            shadow,
         } => {
             let container_password = read_password(password, password_file.as_deref())?;
             let request = ProRequest {
@@ -443,10 +460,19 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 journal_max_bytes: 64 * 1024 * 1024,
                 carve: false,
                 carve_max_bytes: 0,
+                shadow: shadow.is_some(),
+                shadow_index: shadow,
             };
             let (stage, status) = match resolve_pro(pro, &request) {
                 Ok(resolved) => resolved,
-                Err(_) => (None, ProStatus::unavailable("no licence")),
+                Err(Refusal::NotInBuild(message)) => {
+                    eprintln!("error: {message}");
+                    return Ok(ExitCode::from(2));
+                }
+                Err(Refusal::Denied(message)) => {
+                    eprintln!("error: {message}");
+                    return Ok(ExitCode::from(3));
+                }
             };
             let opts = ScanOptions {
                 min_confidence: Some(2.0), // report volume facts only
@@ -477,6 +503,9 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                         serde_json::to_value(&report.journal)?,
                     );
                     map.insert("pro".to_string(), serde_json::to_value(&report.pro)?);
+                    if let Some(source) = report.volume_source.as_ref() {
+                        map.insert("volume_source".to_string(), serde_json::to_value(source)?);
+                    }
                     if !table.is_empty() {
                         map.insert("partitions".to_string(), serde_json::to_value(&table)?);
                     }
@@ -487,6 +516,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                     print_partitions(&table);
                 }
                 print_volume(&report.volume);
+                print_volume_source(report.volume_source.as_ref());
                 print_pro(&report.pro, report.journal.as_ref());
                 print_journal(report.journal.as_ref());
                 print_logfile(report.logfile.as_ref());
@@ -623,6 +653,13 @@ fn resolve_pro(
                 "carving is not in this build: the carver is part of the paid edition".to_string(),
             ));
         }
+        if request.shadow {
+            return Err(Refusal::NotInBuild(
+                "reading a shadow copy is not in this build: the shadow copy reader is part of \
+                 the paid edition"
+                    .to_string(),
+            ));
+        }
         return Ok((None, ProStatus::not_in_this_build()));
     };
     match factory.build(request) {
@@ -631,7 +668,7 @@ fn resolve_pro(
             Ok((Some(stage), status))
         }
         Err(refusal) => {
-            if request.carve {
+            if request.carve || request.shadow {
                 // An explicit request for paid work fails loudly rather than
                 // returning a scan that silently lacks what was asked for.
                 Err(Refusal::Denied(refusal.message))
@@ -646,6 +683,30 @@ fn resolve_pro(
 
 /// Say what the paid stage did, or why it could not: one line per capability,
 /// always present, so an empty section is never mistaken for "nothing there".
+/// Say where the bytes came from when it was not the image itself.
+///
+/// A snapshot is a different volume from the one on the disk: the records below
+/// it are the state of the volume when the copy was taken, not the state now.
+/// That has to be on the report, or a reader will read yesterday's records as
+/// today's.
+fn print_volume_source(source: Option<&jx_forensics_core::pro::SubstitutedVolume>) {
+    let Some(source) = source else { return };
+    let mut line = format!("volume from : {}", source.kind);
+    if let Some(index) = source.index {
+        line.push_str(&format!(" {index}"));
+    }
+    if let Some(created) = source.created.as_ref() {
+        line.push_str(&format!(", taken {created}"));
+    }
+    if let Some(identifier) = source.identifier.as_ref() {
+        line.push_str(&format!(" ({identifier})"));
+    }
+    println!("{line}");
+    for note in &source.notes {
+        println!("            : {note}");
+    }
+}
+
 fn print_pro(pro: &ProStatus, journal: Option<&jx_forensics_core::report::JournalSummary>) {
     let say = |label: &str, cap: &Capability| {
         println!(
@@ -662,7 +723,7 @@ fn print_pro(pro: &ProStatus, journal: Option<&jx_forensics_core::report::Journa
         say("carve", &pro.carve);
     }
     if !pro.vss.available {
-        say("VSS", &pro.vss);
+        say("shadow copy", &pro.vss);
     }
     println!();
 }

@@ -34,7 +34,7 @@ pub use pro::{
     ProStatus,
 };
 pub use report::{DataRun, RecordKind, RecoveredRecord, RecoveryState, VolumeInfo};
-pub use scan::{scan_image, ScanOptions, ScanReport};
+pub use scan::{scan_image, scan_volume, ScanOptions, ScanReport};
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

@@ -940,6 +940,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
         pro: carve_status_off_fat(opts, kind),
         logreplay: None,
         logfile: None,
+        volume_source: None,
     })
 }
 

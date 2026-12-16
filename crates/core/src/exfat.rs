@@ -819,6 +819,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
         pro: carve_status_off_ntfs(opts),
         logreplay: None,
         logfile: None,
+        volume_source: None,
     })
 }
 
