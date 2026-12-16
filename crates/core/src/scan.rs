@@ -937,6 +937,16 @@ fn path_of(
     Ok((joined, notes))
 }
 
+/// The path of one record, for a caller outside the scan that has to name it.
+///
+/// The scan builds the same path for every record it reports. This is the same
+/// walk for a single record, on demand, so a caller holding one record does not
+/// have to rebuild the whole report to say which file it is.
+pub fn path_of_public(reader: &mut MftReader<'_>, index: u32) -> Result<String> {
+    let (path, _notes) = path_of(reader, index, 0, &mut HashSet::new())?;
+    Ok(path)
+}
+
 /// The note for a record the table cannot read, with its code.
 fn unreadable_note(index: u32) -> Notes {
     let mut notes = Notes::new();
