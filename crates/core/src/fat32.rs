@@ -235,8 +235,8 @@ struct Reader {
 }
 
 impl Reader {
-    fn open(path: &Path) -> Result<Self> {
-        let mut image = Image::open(path)?;
+    fn open(path: &Path, password: Option<&str>) -> Result<Self> {
+        let mut image = Image::open_with_password(path, password)?;
         let raw = image.read_at(0, 512)?;
         let boot =
             Boot::probe(&raw).ok_or_else(|| Error::Malformed("not a FAT32 volume".to_string()))?;
@@ -434,14 +434,19 @@ fn fat_timestamp(date: u16, time: u16) -> Option<String> {
 }
 
 pub fn is_fat32(path: &Path) -> Result<bool> {
-    let mut image = Image::open(path)?;
+    is_fat32_with(path, None)
+}
+
+/// [`is_fat32`], with the password an AD-encrypted container needs.
+pub fn is_fat32_with(path: &Path, password: Option<&str>) -> Result<bool> {
+    let mut image = Image::open_with_password(path, password)?;
     let raw = image.read_at(0, 512)?;
     Ok(Boot::probe(&raw).is_some())
 }
 
 /// Scan a FAT32 volume for deleted directory entries.
 pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
-    let mut reader = Reader::open(path)?;
+    let mut reader = Reader::open(path, opts.ewf_password.as_deref())?;
     let boot = reader.boot.clone();
     let live = reader.live_clusters()?;
     let cluster_bytes = boot.cluster_bytes();
@@ -657,6 +662,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 journal: None,
                 streams: Vec::new(),
                 compressed: false,
+                replay: None,
                 extract_refused: None,
                 efs: None,
             });
@@ -677,6 +683,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carved: Vec::new(),
         carve: None,
         pro: carve_status_off_ntfs(opts),
+        logreplay: None,
         logfile: None,
     })
 }

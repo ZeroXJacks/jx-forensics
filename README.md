@@ -30,8 +30,8 @@ been reused, and extracts what is still there. It is not a finished product.
 | `$UsnJrnl`, carving | built, in the paid component, not in this repository |
 | NTFS compression | detected and refused, **not decoded**: the record says so and no bytes are written |
 | EFS | detected, read, and refused **with the certificate the file needs**: the `$EFS` stream is parsed, the record carries every DDF and DRF entry with the user, SID and certificate thumbprint, and the refusal names the thumbprint and the `certutil -exportPFX` command that produces the key file. Not decrypted: there is no way to decrypt EFS without the private half of one of those certificates, and this build is not given one. A record whose `$EFS` stream is gone says so instead, because no key brings that file back |
-| `$LogFile` | read, not replayed: 6 tests on a fixture log written by `tools/fixture/mklogfile.py` (2 pages of records, an LSN range, both clients, three `$MFT` changes attributed to records 33, 34 and 35). No log written by Windows has been tested, and `tests/fixtures/README.md` says why |
-| E01 (Expert Witness) | read: 4 tests on a container built by `tools/fixture/mkewf.py` - the same records, hashes and states as the raw FAT32 image, geometry read from the volume section, a damaged chunk refused rather than read. Single segment, EWF v1, zlib chunks only: multi-segment sets, EWF v2 (`LVF`), LZ4 chunks and encrypted segments are refused with a reason |
+| `$LogFile` | read and replayed, in memory: 12 tests on a 64-page log written by `tools/fixture/mklogfile.py` in the structures `fs/ntfs3/fslog.c` defines. `--replay-logfile redo` brings a record forward to the state the log recorded; `--replay-logfile undo` puts it back the way it was before the logged change, which is how a record reused after a deletion gives up the name of its previous occupant. A replay that cannot account for every record refuses, naming the LSN and the operation. **Scope, honestly: what replay recovers is records whose changes are still in the log.** The log is a ring that wraps at 64 MiB, so a change older than the ring is gone, and a record whose `$EFS` or attributes went with it is gone with it. **No log written by Windows has been tested.** What has been tested is that ntfs-3g's own replay tool, `ntfsrecover`, accepts this fixture and agrees with our reader about its LSNs and its uncommitted record; `tests/fixtures/README.md` says what that does and does not establish |
+| E01, Ex01 (Expert Witness) | read: 12 tests on containers written by libewf's `ewfacquire` and by `tools/fixture/mkadcrypt.py`, in `tests/fixtures/ewf`. A two-segment E01 set and a two-segment Ex01 set each rebuild to the image that went in, byte for byte (SHA-256); an Ex01 container of the FAT32 volume reports the same records, hashes and states as the raw image; an AD-encrypted container opens with its password and refuses without one. Refused by name, with the reason: logical evidence files (`.L01`, `.Lx01`), bzip2 chunks, any unknown compression-method number, EnCase's unpublished EWF2 encryption, and AD sets sealed to a certificate. No EnCase- or FTK-written container has been tested; `tests/fixtures/README.md` says what that leaves unproven |
 | VSS | not built |
 | FAT16, FAT12 | not built: the FAT32 decoder checks the geometry and refuses anything with fewer than 65,525 clusters rather than guessing |
 | exFAT gaps | no directory-tree walk for a *fragmented* deleted directory (its chain is gone too), no `$ATTRIBUTE_LIST` equivalent, no carving of fragmented files. Deleted names beyond the first 15 characters are read from the remaining name entries when they are still there |
@@ -63,6 +63,33 @@ file (contract in `docs/jsonl-contract.md`):
    73    2 FILE victim.bin                     100000 617+25              1.00  \Docs\victim.bin
    71    2 FILE scan.jpg                       400000 2585+98             1.00  \Photos\scan.jpg
 ```
+
+## Running a release build
+
+The downloads are self-contained: no .NET install, no Python, no network. What
+each archive still needs:
+
+| Download | Needs |
+|---|---|
+| `jx-forensics-windows.zip` (desktop) | Windows 10 or 11, 64-bit. Nothing else: the .NET runtime and SkiaSharp are inside the executable. It is unsigned, so the first run shows a SmartScreen warning: "More info", then "Run anyway". |
+| `jx-forensics-cli-windows.zip` (command line) | Windows 10 or 11, 64-bit, **and the Microsoft Visual C++ 2015-2022 redistributable**. The CLI links the C runtime dynamically: without `VCRUNTIME140.dll` it does not start, and a clean Windows install does not have that file. |
+| `jx-forensics-linux-x64.tar.gz` (desktop) | A 64-bit Linux with glibc 2.34 or newer (Ubuntu 22.04+, Debian 12+, Fedora 35+), an X11 session, and the desktop libraries: libX11, libxcb, fontconfig, freetype and ICU. |
+| `jx-forensics-cli-linux-x64.tar.gz` (command line) | glibc 2.34 or newer. Beyond libc and libgcc_s it links nothing. |
+
+The desktop app runs the CLI, and finds it beside itself, so the two binaries
+travel together. On Linux, `packaging/linux/install.sh` puts the app, the icon
+and a menu entry in `~/.local` for the current user, with no root and nothing
+written outside the home folder:
+
+```sh
+tar xzf jx-forensics-linux-x64.tar.gz -C jx-forensics
+cd jx-forensics && ./install.sh
+```
+
+The icon is the interrupted cluster chain: three filled clusters joined by short
+connector bars, and a fourth cut off by a gap and drawn as an outline. It is the
+same icon in both editions, and it is generated from `assets/icon/icon.svg` -
+see `docs/build.md`.
 
 ## Layout
 

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -27,7 +28,42 @@ internal sealed partial class UiSettingsJsonContext : JsonSerializerContext
 /// </summary>
 public sealed class UiSettings
 {
-    public string Language { get; set; } = "ar";
+    /// <summary>
+    /// The language to start in. A machine set to Arabic opens in Arabic; every
+    /// other machine opens in the language it is set to when this build speaks
+    /// it, and in English when it does not. The app used to open in Arabic
+    /// whatever the machine said, which is a mirrored interface with no way out
+    /// for anyone who does not read it.
+    /// </summary>
+    public string Language { get; set; } = DefaultLanguage();
+
+    /// <summary>The machine's own language, when this build speaks it.</summary>
+    public static string DefaultLanguage()
+    {
+        foreach (var culture in new[] { CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture })
+        {
+            var code = culture?.TwoLetterISOLanguageName;
+            if (string.IsNullOrEmpty(code))
+            {
+                continue;
+            }
+
+            switch (code)
+            {
+                case "ar":
+                case "en":
+                case "fr":
+                case "es":
+                case "de":
+                case "ru":
+                case "zh":
+                case "tr":
+                    return code;
+            }
+        }
+
+        return "en";
+    }
 
     private static string Folder => Path.Combine(
         Environment.GetFolderPath(
