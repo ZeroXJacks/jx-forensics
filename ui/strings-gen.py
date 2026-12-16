@@ -257,17 +257,20 @@ NEW = {
         "the compressed stream could not be decoded, so nothing was written"),
     "src.sub": ("يفتح صور الأقراص والأقسام للقراءة فقط.", "Opens disk and volume images read-only."),
     "src.drop.hint": ("dd · img · raw · E01 · Ex01", "dd · img · raw · E01 · Ex01"),
-    "src.cli.options": ("استخدم سطر الأوامر لاختيار قسم من قرص متعدد الأقسام المقروءة، أو لإدخال كلمة مرور AD أو مفتاح EFS، أو لإعادة تشغيل $LogFile.", "Use the CLI to choose between readable partitions, supply an AD password or EFS key, or replay $LogFile."),
+    "src.cli.options": ("استخدم سطر الأوامر لاختيار قسم من قرص متعدد الأقسام المقروءة، أو لإدخال كلمة مرور AD أو مفتاح EFS، أو لإعادة تشغيل ⁦$LogFile⁩.", "Use the CLI to choose between readable partitions, supply an AD password or EFS key, or replay $LogFile."),
     "src.picker.images": ("صور الأقراص والأقسام", "Disk and volume images"),
     "common.picker.all": ("كل الملفات", "All files"),
     "m.trinity": ("سجل التغييرات", "Change journal"),
-    "src.m.trinity.d": ("يعيد بناء المسارات من سجل NTFS ‏$UsnJrnl في النسخة المدفوعة.", "Rebuilds paths from the NTFS $UsnJrnl change journal in the paid edition."),
+    "src.m.trinity.d": ("يعيد بناء المسارات من سجل NTFS ⁦$UsnJrnl⁩ في النسخة المدفوعة.", "Rebuilds paths from the NTFS $UsnJrnl change journal in the paid edition."),
     "a.licence.v": ("المحرك والواجهة تحت Apache-2.0 · الميزات المدفوعة تجارية", "Engine and interface Apache-2.0 · paid capabilities commercial"),
     "a.platform.v": ("Windows · Linux (x86-64)", "Windows · Linux (x86-64)"),
     "a.language.v": ("العربية · English · Français · Español · Deutsch · Русский · 简体中文 · Türkçe", "العربية · English · Français · Español · Deutsch · Русский · 简体中文 · Türkçe"),
     "a.limits.d": ("لا يستعيد بيانات كُتب فوقها، ولا يعمل على أقراص حيّة، ولا يضمن الاسترداد من قرص SSD مع تفعيل TRIM.", "It cannot recover overwritten data, does not work on live disks, and makes no recovery guarantee for SSDs with TRIM enabled."),
     "a.p3.t": ("نتائج الاستخراج", "Extraction results"),
     "a.p3.d": ("يعرض سجل الاستخراج ما كُتب وما رُفض. يتحقق التطبيق من بصمات الملفات التي كتبها المحرك.", "The extraction log shows what was written or refused. The app verifies hashes of the files the engine wrote."),
+    "rail.step1.d": ("افتح صورة قرص", "Open a disk image"),
+    "rail.step2.d": ("اقرأ السجلات المحذوفة", "Read deleted records"),
+    "rail.audit": ("الإصدار", "Build"),
 }
 
 KEYS_RE = re.compile(r'^\s*\["(?P<key>[^"]+)"\]\s*=\s*\((?P<ar>".*?"),\s*(?P<en>".*?")\)\s*,\s*$')
