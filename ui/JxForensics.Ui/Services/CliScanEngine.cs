@@ -72,8 +72,7 @@ public sealed class CliScanEngine : IScanEngine
     /// Ask the engine what this file is, and when it is not a volume, say what it
     /// is instead. The engine's own message is kept in <see cref="SourceProbe.Detail"/>
     /// so the screen can show it; the classification is the part the message
-    /// leaves out, because "not an NTFS volume" is true of a whole disk and of a
-    /// text file alike and the two need different advice.
+    /// leaves out, so the same failure is not shown for a whole disk and a text file.
     /// </summary>
     public async Task<SourceProbe> ProbeAsync(string imagePath, CancellationToken cancellationToken)
     {
@@ -119,9 +118,9 @@ public sealed class CliScanEngine : IScanEngine
 
         var head = ReadHead(imagePath, 512);
 
-        // An E01 is a container, not a boot sector: its first bytes say so, and a
-        // refusal there is a broken or unsupported container, not a wrong sector.
-        if (head.Length == 0 || IsE01(head))
+        // Container refusals are not boot-sector errors. Keep the engine reason,
+        // including a missing AD password or a refused logical evidence set.
+        if (head.Length == 0 || IsEwfContainer(head))
         {
             return new SourceProbe(null, SourceProblemKind.Unreadable, length, detail);
         }
@@ -178,9 +177,12 @@ public sealed class CliScanEngine : IScanEngine
         }
     }
 
-    /// <summary>An EnCase E01 container: EVF at the front of the file.</summary>
-    private static bool IsE01(byte[] head) =>
-        head.Length >= 3 && head[0] == 0x45 && head[1] == 0x56 && head[2] == 0x46;
+    private static bool IsEwfContainer(byte[] head) =>
+        head.AsSpan().StartsWith(new byte[] { 0x45, 0x56, 0x46, 0x09, 0x0D, 0x0A, 0xFF, 0x00 })
+        || head.AsSpan().StartsWith(new byte[] { 0x45, 0x56, 0x46, 0x32, 0x0D, 0x0A, 0x81, 0x00 })
+        || head.AsSpan().StartsWith(new byte[] { 0x4C, 0x56, 0x46, 0x09, 0x0D, 0x0A, 0xFF, 0x00 })
+        || head.AsSpan().StartsWith(new byte[] { 0x4C, 0x45, 0x46, 0x32, 0x0D, 0x0A, 0x81, 0x00 })
+        || head.AsSpan().StartsWith("ADCRYPT\0"u8);
 
     /// <summary>The boot-sector signatures of the filesystems this build reads.</summary>
     private static bool LooksLikeVolume(byte[] head)
@@ -207,7 +209,8 @@ public sealed class CliScanEngine : IScanEngine
             || At(head, 3, "EXFAT   ")
             || At(head, 54, "FAT32   ")
             || At(head, 82, "FAT32   ")
-            || At(head, 54, "FAT16   ");
+            || At(head, 54, "FAT16   ")
+            || At(head, 54, "FAT12   ");
     }
 
     /// <summary>

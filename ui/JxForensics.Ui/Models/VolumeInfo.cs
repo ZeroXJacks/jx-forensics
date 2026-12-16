@@ -28,16 +28,18 @@ public sealed class VolumeInfo
 
     [JsonPropertyName("clusters_allocated")] public ulong? ClustersAllocated { get; set; }
 
-    /// <summary>ntfs, fat32 or exfat: which decoder read the volume.</summary>
+    /// <summary>ntfs, fat12, fat16, fat32 or exfat: which decoder read the volume.</summary>
     [JsonPropertyName("filesystem")] public string Filesystem { get; set; } = "ntfs";
 
-    public bool IsFat => string.Equals(Filesystem, "fat32", StringComparison.OrdinalIgnoreCase);
+    public bool IsFat => string.Equals(Filesystem, "fat12", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Filesystem, "fat16", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Filesystem, "fat32", StringComparison.OrdinalIgnoreCase);
 
     public bool IsExfat => string.Equals(Filesystem, "exfat", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A filesystem whose deleted files are directory entries rather than table
-    /// records: FAT32 and exFAT. The panel wording follows this, so an exFAT
+    /// records: FAT12, FAT16, FAT32 and exFAT. The panel wording follows this, so an exFAT
     /// entry is never called an MFT record.
     /// </summary>
     public bool IsEntrySet => IsFat || IsExfat;

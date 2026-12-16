@@ -17,17 +17,11 @@ NEW = {
     "ext.opt.keep.always": (
         "دائمًا مفعّل: يُعاد بناء المسار الأصلي داخل الوجهة.",
         "Always on: the original path is recreated inside the destination."),
-    "src.drop.how": (
-        "الصورة ملف واحد نسخة من القرص: تُصنع بـ dd في لينكس، أو FTK Imager في ويندوز. "
-        "ولو حد تاني عمل الصورة، اطلب منه الملف.",
-        "An image is one file that is a copy of the disk: made with dd on Linux, or "
-        "FTK Imager on Windows. If someone else imaged the disk, ask them for the file."),
+    "src.drop.how": ("اختر صورة خام أو أول مقطع من E01 أو Ex01. اترك كل المقاطع في المجلد نفسه.", "Choose a raw image or the first E01 or Ex01 segment. Keep all segments in the same folder."),
     "r2.other": (
         "داخل السجل أو بلا بيانات أو مجلد",
         "resident, no data, or a directory"),
-    "lic.not.on.sale": (
-        "النسخة المدفوعة تُشحن مع الإصدار القادم، ولا يمكن شراؤها الآن.",
-        "The paid edition ships with the next release and cannot be bought yet."),
+    "lic.not.on.sale": ("النسخة المدفوعة ليست معروضة للبيع حاليًا.", "The paid edition is not currently on sale."),
     "r2.bandnote": (
         "الشريط بيحسب حالات البيانات التلاتة بس؛ اللي جوّه السجل وبلا بيانات والمجلدات في العدد الرابع.",
         "The bar counts the three data states only; resident records, records with no data and "
@@ -35,12 +29,8 @@ NEW = {
     # The filter said "written over" and the rows said "overwritten" for the same
     # state; one word now, the one the row already used.
     "r2.claim": ("مكتوبة فوقها", "overwritten"),
-    # E01 is read by this build (single segment); only AFF4 is not. The note on
-    # the source screen used to name both, which told a user their E01 was
-    # unreadable when it is not.
-    "src.drop.unsupported": (
-        "صيغة AFF4 غير مقروءة في هذا الإصدار، أما E01 أحادي المقطع فيُقرأ.",
-        "AFF4 containers are not read in this build; a single-segment E01 is."),
+    # Container support note, shown on the source sidebar.
+    "src.drop.unsupported": ("يفتح E01 وEx01، حتى لو كانت الصورة متعددة المقاطع. لا يقرأ AFF4.", "Opens E01 and Ex01, including multi-segment sets. AFF4 is not supported."),
     "r2.free": ("بيانات حرة", "data still free"),
     "r2.part": ("قطاعات مجزّأة", "sectors partly taken"),
     "r2.claim": ("مكتوب فوقها", "written over"),
@@ -87,7 +77,7 @@ NEW = {
     "carve.where": ("تُكتب القطع في مجلد carved داخل وجهة الاستخراج", "Carved files are written to a carved folder inside the extraction destination"),
     "carve.band": ("القطع لا تدخل في أعداد الأحكام", "carved items are not counted in the verdict numbers"),
     "r2.refused": ("لا يفكّها هذا البناء", "this build cannot decode it"),
-    "rec.verdict.refused": ("البيانات مضغوطة أو مشفّرة، وهذا البناء لا يفكّها", "the stream is compressed or encrypted, and this build does not decode it"),
+    "rec.verdict.refused": ("لم يُكتب الملف لأن المحرك رفض استخراجه.", "No file was written because the engine refused extraction."),
     "r2.audit.d": (
         "السجل كما كتبه المحرك، بالإنجليزية، حتى يُقارن بالجملة المترجمة فوقه.",
         "The record as the engine wrote it, in English, so the sentence above can be checked against it."),
@@ -166,16 +156,11 @@ NEW = {
         "مكتوب، لا سجل.",
         "FAT was cleared on deletion, so the chain is taken as contiguous from the first "
         "cluster"),
-    "m.fat": ("FAT32", "FAT32"),
+    "m.fat": ("FAT", "FAT"),
     "m.exfat": ("exFAT", "exFAT"),
-    "src.m.exfat.d": (
-        "مُدخلات المجلد المحذوفة في exFAT. السجل نفسه يقول إن كان الملف متتاليًا؛ "
-        "ولو كان مجزّأً فالمدى افتراض مكتوب، لا سجل.",
-        "Deleted exFAT entry sets. The record itself says whether the file was one "
-        "contiguous extent; for a fragmented file the extent is a stated assumption, "
-        "not a record."),
+    "src.m.exfat.d": ("يتبع سلسلة FAT للمجلد المجزّأ إن بقيت؛ وإذا ضاعت، يذكر ما لم يُقرأ.", "Follows a fragmented directory's surviving FAT chain; if the chain is gone, it reports what could not be read."),
     "rec.entry": ("المُدخل", "Entry"),
-    "src.m.fat.d": ("مُدخلات المجلد المحذوفة في FAT32، والاسم الطويل يُعاد بناؤه من بقايا الحذف.", "Deleted FAT32 directory entries; the long name is rebuilt from what the deletion left behind."),
+    "src.m.fat.d": ("مُدخلات المجلد المحذوفة في FAT12 وFAT16 وFAT32.", "Deleted directory entries on FAT12, FAT16 and FAT32."),
     "rec.fat.chain": ("السلسلة في FAT مُسحت عند الحذف، فالمدى مأخوذ متتاليًا من أول عنقود. هذا افتراض مكتوب، لا سجل.", "The chain was cleared in FAT on delete, so the extent is taken as contiguous from the first cluster. That is a stated assumption, not a record."),
     "rec.k.created": ("أُنشئ", "Created"),
     "rec.k.modified": ("عُدّل", "Modified"),
@@ -210,24 +195,14 @@ NEW = {
     # 1.0.2, first-run fixes. A file that is not a volume says what it is, and
     # what to do about it, instead of leaving the screen blank and Start live.
     "src.err.toosmall.t": ("الملف أصغر من قطاع إقلاع", "The file is smaller than a boot sector"),
-    "src.err.toosmall.d": (
-        "حجمه {0} بايت. أي وحدة قرص بتبدأ بقطاع إقلاع 512 بايت، فمفيش هنا حاجة تُقرأ.",
-        "It is {0} bytes. Every volume starts with a 512-byte boot sector, so there is nothing here to read."),
-    "src.err.wholedisk.t": ("دي صورة قرص كامل، مش وحدة", "This is a whole-disk image, not a volume"),
-    "src.err.wholedisk.d": (
-        "أول قطاع فيها فيه جدول تقسيمات، والقسم الأول بيبدأ عند {0}.",
-        "Its first sector holds a partition table, and the first partition starts at {0}."),
-    "src.err.wholedisk.fix": (
-        "استخرج القسم الأول وبعدين افتح الملف اللي طلع: dd if={0} of=partition.img bs=512 skip={1} count={2}",
-        "Extract the partition first, then open the file it makes: dd if={0} of=partition.img bs=512 skip={1} count={2}"),
-    "src.err.notavolume.t": ("قطاع الإقلاع مش NTFS ولا FAT32 ولا exFAT", "The boot sector is not NTFS, FAT32 or exFAT"),
-    "src.err.notavolume.d": (
-        "الملف مقروء، بس أول 512 بايت مش بداية وحدة من اللي الإصدار ده بيقراها.",
-        "The file is readable, but its first 512 bytes are not the start of a volume this build reads."),
-    "src.err.notavolume.fix": (
-        "لو الصورة دي من قرص كامل، افتح القسم اللي جوّاها. ولو جاية من أداة تصوير، صدّرها كوحدة مش كقرص.",
-        "If this image came from a whole disk, open the partition inside it. If it came from an imaging tool, export the volume rather than the disk."),
-    "src.err.unreadable.t": ("المحرك مقدرش يقرا الملف", "The engine could not read this file"),
+    "src.err.toosmall.d": ("حجمه {0} بايت. هذا أقصر من الحد الأدنى لقطاع إقلاع في صورة خام.", "It is {0} bytes, shorter than the minimum boot sector size for a raw image."),
+    "src.err.wholedisk.t": ("تعذّر اختيار قسم في التطبيق", "The app could not select a partition"),
+    "src.err.wholedisk.d": ("تفاصيل المحرك: {0}", "Engine details: {0}"),
+    "src.err.wholedisk.fix": ("استخدم الأمر info من سطر الأوامر لعرض الأقسام، و‎--partition‎ لاختيار قسم إذا أمكن قراءة أكثر من قسم.", "Use the CLI's info command to list partitions and --partition to choose one when several are readable."),
+    "src.err.notavolume.t": ("لم يتعرّف المحرك على صورة مدعومة", "No supported image was recognised"),
+    "src.err.notavolume.d": ("يقرأ المحرك NTFS وFAT12 وFAT16 وFAT32 وexFAT، بما في ذلك الأقسام داخل صور MBR وGPT.", "The engine reads NTFS, FAT12, FAT16, FAT32 and exFAT, including partitions in MBR and GPT images."),
+    "src.err.notavolume.fix": ("تأكد أن الملف صورة خام، أو أنه أول مقطع من E01 أو Ex01. استخدم الأمر info للتفاصيل.", "Check that the file is a raw image or the first segment of E01 or Ex01. Use the CLI's info command for details."),
+    "src.err.unreadable.t": ("تعذّرت قراءة هذا الملف", "The engine could not read this file"),
     "src.err.unreadable.d": ("{0}", "{0}"),
     # 1.0.2: the extraction button names what it will do, and asks before a second run.
     "ext.run.again": ("استخرج تاني", "Extract again"),
@@ -244,8 +219,8 @@ NEW = {
         "The scan read the volume and found nothing to recover. That is a result, not a failure: the "
         "volume may have had no deletions, or its records were reused after deletion."),
     "lic.edition.commercial": ("النسخة: تجاري", "Edition: Commercial"),
-    "lic.terms.personal": ("شخصي: لشخص واحد على أجهزته، وليس للعمل أو أي استخدام مدفوع.", "personal: one person, on their own machines, no business or paid-work use"),
-    "lic.terms.commercial": ("تجاري: شركة، أو شخص بيستخدمه في شغل مدفوع.", "commercial: a business, or one person in the course of paid work"),
+    "lic.terms.personal": ("شخصي: لشخص واحد على حاسبين كحد أقصى، من دون استخدام تجاري.", "Personal: one person on up to two computers, for non-commercial use."),
+    "lic.terms.commercial": ("تجاري: لمنظمة واحدة على حاسبين كحد أقصى.", "Commercial: one organisation on up to two computers."),
     "lic.thisLicensed": ("هذا الجهاز: مرخّص", "This computer: licensed"),
     "lic.activated": ("اتفعّل في: {0}", "Activated: {0}"),
     "lic.validFor": ("صالح لكل إصدارات 1.x", "Valid for: every 1.x release"),
@@ -280,6 +255,19 @@ NEW = {
         "the stream was stored in {units} compression unit(s) and decoded from them"),
     "note.ntfs.refused.compression": ("تعذّر فك التدفق المضغوط، فلم يُكتب شيء.",
         "the compressed stream could not be decoded, so nothing was written"),
+    "src.sub": ("يفتح صور الأقراص والأقسام للقراءة فقط.", "Opens disk and volume images read-only."),
+    "src.drop.hint": ("dd · img · raw · E01 · Ex01", "dd · img · raw · E01 · Ex01"),
+    "src.cli.options": ("استخدم سطر الأوامر لاختيار قسم من قرص متعدد الأقسام المقروءة، أو لإدخال كلمة مرور AD أو مفتاح EFS، أو لإعادة تشغيل $LogFile.", "Use the CLI to choose between readable partitions, supply an AD password or EFS key, or replay $LogFile."),
+    "src.picker.images": ("صور الأقراص والأقسام", "Disk and volume images"),
+    "common.picker.all": ("كل الملفات", "All files"),
+    "m.trinity": ("سجل التغييرات", "Change journal"),
+    "src.m.trinity.d": ("يعيد بناء المسارات من سجل NTFS ‏$UsnJrnl في النسخة المدفوعة.", "Rebuilds paths from the NTFS $UsnJrnl change journal in the paid edition."),
+    "a.licence.v": ("المحرك والواجهة تحت Apache-2.0 · الميزات المدفوعة تجارية", "Engine and interface Apache-2.0 · paid capabilities commercial"),
+    "a.platform.v": ("Windows · Linux (x86-64)", "Windows · Linux (x86-64)"),
+    "a.language.v": ("العربية · English · Français · Español · Deutsch · Русский · 简体中文 · Türkçe", "العربية · English · Français · Español · Deutsch · Русский · 简体中文 · Türkçe"),
+    "a.limits.d": ("لا يستعيد بيانات كُتب فوقها، ولا يعمل على أقراص حيّة، ولا يضمن الاسترداد من قرص SSD مع تفعيل TRIM.", "It cannot recover overwritten data, does not work on live disks, and makes no recovery guarantee for SSDs with TRIM enabled."),
+    "a.p3.t": ("نتائج الاستخراج", "Extraction results"),
+    "a.p3.d": ("يعرض سجل الاستخراج ما كُتب وما رُفض. يتحقق التطبيق من بصمات الملفات التي كتبها المحرك.", "The extraction log shows what was written or refused. The app verifies hashes of the files the engine wrote."),
 }
 
 KEYS_RE = re.compile(r'^\s*\["(?P<key>[^"]+)"\]\s*=\s*\((?P<ar>".*?"),\s*(?P<en>".*?")\)\s*,\s*$')

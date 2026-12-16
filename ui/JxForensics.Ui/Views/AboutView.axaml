@@ -153,9 +153,9 @@
                 <TextBlock Grid.Column="1" Text="{Binding BuildDate}" Classes="mono" FontSize="11"
                            VerticalAlignment="Center" />
               </Grid>
-              <Grid ColumnDefinitions="*,Auto" Height="27">
+              <Grid ColumnDefinitions="125,*" MinHeight="27" Margin="0,3">
                 <TextBlock Grid.Column="0" Text="{Binding Loc.ALicence}" Classes="v" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Loc.ALicenceV}" FontSize="11"
+                <TextBlock Grid.Column="1" Text="{Binding Loc.ALicenceV}" FontSize="11" TextWrapping="Wrap"
                            Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
               </Grid>
               <Grid ColumnDefinitions="*,Auto" Height="27">
@@ -163,9 +163,9 @@
                 <TextBlock Grid.Column="1" Text="{Binding Loc.APlatformV}" FontSize="11"
                            Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
               </Grid>
-              <Grid ColumnDefinitions="*,Auto" Height="27">
+              <Grid ColumnDefinitions="125,*" MinHeight="27" Margin="0,3">
                 <TextBlock Grid.Column="0" Text="{Binding Loc.ALanguage}" Classes="v" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding Loc.ALanguageV}" FontSize="11"
+                <TextBlock Grid.Column="1" Text="{Binding Loc.ALanguageV}" FontSize="11" TextWrapping="Wrap"
                            Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
               </Grid>
             </StackPanel>

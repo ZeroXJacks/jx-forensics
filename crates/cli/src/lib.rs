@@ -25,8 +25,8 @@ use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
     name = "jx-forensics",
     version,
     about = "Recover deleted files from an NTFS, FAT12, FAT16, FAT32 or exFAT volume, in a raw \
-             image, inside an E01 or Ex01 container (one segment or a set, AD-encrypted with \
-             --password), or a whole-disk image with a partition table. Read-only, image-first."
+             image, inside a single- or multi-segment E01 or Ex01 set, or on an MBR/GPT whole-disk \
+             image. Use --password-file for password-protected AD containers. Read-only."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -44,10 +44,13 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Command {
-    /// Scan an image for deleted MFT records.
+    /// Scan an image for deleted file and directory records.
+    #[command(
+        long_about = "Scan an image for deleted file and directory records. Extraction decodes NTFS LZNT1 streams. Use --efs-key for EFS, --replay-logfile for in-memory NTFS replay, and --partition when several volumes are readable."
+    )]
     Scan {
         /// Disk image: raw (.dd/.img/.raw), an .E01 or .Ex01 container or the
-        /// first segment of a set, a volume or a whole disk. Never written to.
+        /// first segment of a set, a volume or an MBR/GPT whole disk. Never written to.
         image: PathBuf,
         /// Password for an AD-encrypted container (FTK Imager's AD encryption).
         /// Appears in this machine's process list while the scan runs; prefer
@@ -116,7 +119,7 @@ pub enum Command {
         #[arg(long)]
         partition: Option<u32>,
         /// Read a shadow copy of the volume instead of the volume as it is now:
-        /// the files a snapshot froze before they were deleted are still there.
+        /// the selected snapshot supplies the volume bytes instead of the live view.
         /// Without a number, the newest copy; with one, the copy at that 1-based
         /// catalogue position. Paid edition: it needs a licence that covers it.
         #[arg(long, value_name = "N", num_args = 0..=1, default_missing_value = "0")]
@@ -151,7 +154,7 @@ pub enum Command {
     /// Print what the image is, without scanning records.
     Info {
         /// Disk image: raw (.dd/.img/.raw), an .E01 or .Ex01 container, or the
-        /// first segment of a set. Never written to.
+        /// first segment of a set, a volume or an MBR/GPT whole disk. Never written to.
         image: PathBuf,
         /// Password for an AD-encrypted container.
         #[arg(long)]
@@ -180,7 +183,16 @@ pub fn run_with(cli: Cli, pro: Option<&dyn ProFactory>) -> ExitCode {
     match run(cli, pro) {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("error: {e}");
+            if matches!(
+                e.downcast_ref::<jx_forensics_core::Error>(),
+                Some(jx_forensics_core::Error::NotNtfs)
+            ) {
+                eprintln!(
+                    "error: no supported NTFS, FAT12, FAT16, FAT32 or exFAT volume was recognised"
+                );
+            } else {
+                eprintln!("error: {e}");
+            }
             ExitCode::FAILURE
         }
     }

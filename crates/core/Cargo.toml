@@ -1,6 +1,6 @@
 [package]
 name = "jx-forensics-core"
-description = "NTFS deleted-record recovery core: $MFT, $Bitmap, runlists, path rebuild, extraction"
+description = "Deleted-file recovery core for NTFS, FAT12, FAT16, FAT32 and exFAT images"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

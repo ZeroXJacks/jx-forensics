@@ -72,6 +72,7 @@ public sealed class Loc
     public string CommonNa => Localization.T("common.na");
     public string CommonNone => Localization.T("common.none");
     public string CommonOf => Localization.T("common.of");
+    public string CommonPickerAll => Localization.T("common.picker.all");
     public string CommonUnknown => Localization.T("common.unknown");
     public string ExtDestGuard => Localization.T("ext.dest.guard");
     public string ExtDestPick => Localization.T("ext.dest.pick");
@@ -340,6 +341,7 @@ public sealed class Loc
     public string SrcCardT => Localization.T("src.card.t");
     public string SrcChipHash => Localization.T("src.chip.hash");
     public string SrcChipLock => Localization.T("src.chip.lock");
+    public string SrcCliOptions => Localization.T("src.cli.options");
     public string SrcDropBig => Localization.T("src.drop.big");
     public string SrcDropHint => Localization.T("src.drop.hint");
     public string SrcDropHow => Localization.T("src.drop.how");
@@ -375,6 +377,7 @@ public sealed class Loc
     public string SrcMReady => Localization.T("src.m.ready");
     public string SrcMTrinityD => Localization.T("src.m.trinity.d");
     public string SrcMUnavailable => Localization.T("src.m.unavailable");
+    public string SrcPickerImages => Localization.T("src.picker.images");
     public string SrcReadonlyP => Localization.T("src.readonly.p");
     public string SrcReadonlyT => Localization.T("src.readonly.t");
     public string SrcSDirs => Localization.T("src.s.dirs");

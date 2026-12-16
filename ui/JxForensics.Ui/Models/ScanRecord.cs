@@ -74,7 +74,7 @@ public sealed class ScanRecord
     /// <summary>Every $DATA attribute: the unnamed one is the file, the named ones are streams.</summary>
     [JsonPropertyName("streams")] public List<StreamInfo>? Streams { get; set; }
 
-    /// <summary>True when the file's own stream is NTFS-compressed, so it was refused.</summary>
+    /// <summary>True when the file's own stream is NTFS-compressed; this flag alone is not a refusal.</summary>
     [JsonPropertyName("compressed")] public bool Compressed { get; set; }
 
     /// <summary>Why nothing was written, when nothing was.</summary>

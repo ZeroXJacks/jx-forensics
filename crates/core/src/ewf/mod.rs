@@ -4,9 +4,8 @@
 //!
 //! A container is a chain of sections describing a disk image, with the image's
 //! sectors stored in compressed chunks. This reader opens a set and presents the
-//! sectors as one flat byte stream, so everything above it - the NTFS, FAT32 and
-//! exFAT decoders, the carver - works on a container exactly as it works on a
-//! raw `.dd`.
+//! sectors as one flat byte stream for the NTFS, FAT12, FAT16, FAT32 and
+//! exFAT decoders.
 //!
 //! What it reads:
 //!

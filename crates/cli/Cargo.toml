@@ -1,6 +1,6 @@
 [package]
 name = "jx-forensics"
-description = "JX Forensics command line: scan an NTFS image for deleted files"
+description = "JX Forensics command line: scan a disk image for deleted files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
