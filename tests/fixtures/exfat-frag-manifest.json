@@ -1,0 +1,86 @@
+{
+ "archive-end.log": {
+  "sha256": "3c1c007bda5302fb484ff264f19f68df21d4ea1fe75ca8d63b851759a8b5d7c1",
+  "size": 60
+ },
+ "archive-filler-a1.txt": {
+  "sha256": "6de31f46579bfdf1896ff2c73bf6fc42fa79c931c2c0f6f6e6ace032ad955f8b",
+  "size": 100
+ },
+ "archive-filler-a2.txt": {
+  "sha256": "2066a24dd1e38344069c5a2d2585d68b766785238d0f5f42628e6be9ce07c183",
+  "size": 100
+ },
+ "archive-filler-a3.txt": {
+  "sha256": "f514a08b18063530a1bc12b1f1d01be90a709063a67c1933a0fb5e6b6231f63f",
+  "size": 100
+ },
+ "archive-filler-a4.txt": {
+  "sha256": "b220e782bddb46264ad9f0d9a0757597543140e75123be014d677d5cff9bc415",
+  "size": 100
+ },
+ "archive-final-report.txt": {
+  "sha256": "3c22872c52bb7b9fbe4de98ef7d4ed64d735074ed3ce62a80af11c69fcf43ccf",
+  "size": 220
+ },
+ "archive-notes.md": {
+  "sha256": "100b4f9c6b91baa2fa62f2ea83a79f420446f33d576ade552b6f9db989e06f05",
+  "size": 140
+ },
+ "frag-lost.bin": {
+  "sha256": "387cdd5eecc00fd046902996d0a021d740da2fbfbe5f377deab4fb58e1730fbc",
+  "size": 900
+ },
+ "frag-video.mp4": {
+  "sha256": "0208d8ac42a888c2222417db171e9b155a72d82e827197907cd243f382852704",
+  "size": 1500
+ },
+ "g1.bin": {
+  "sha256": "a92e849ad080252eab2d14d5b816995af3057debabab2b3d49a301ce630cafb1",
+  "size": 200
+ },
+ "g2.bin": {
+  "sha256": "f5d3d55d572995e43bf3059976601dda4f64d3dff3af6e1545f6102208b0146e",
+  "size": 200
+ },
+ "g3.bin": {
+  "sha256": "d64ab6755a74fc5fbce9d37cb539c996ab2f00d34935fecf0dceeb9501caea77",
+  "size": 200
+ },
+ "g4.bin": {
+  "sha256": "2a7534c08041b0bb52cf809367204e56ec153116dc19dc55e18e28ed10f1e0bd",
+  "size": 200
+ },
+ "g5.bin": {
+  "sha256": "460d8e0518d7c3588b4866fb149ac8853d1776b281145ec737897ca78b604a9e",
+  "size": 200
+ },
+ "holiday-photo-2026.jpg": {
+  "sha256": "93d9f55deb89e8ff097758ed441d6ea80b49d10e1bc426a7c51c3741e6ac7f8f",
+  "size": 300
+ },
+ "lost-filler-b1.txt": {
+  "sha256": "9e111e415e3705c0ef7648298287323c366719c74139f7da75cbf2aeaf968a08",
+  "size": 100
+ },
+ "lost-filler-b2.txt": {
+  "sha256": "150d3c34b21bf6577f049da83961eba44cd37baf9b69e10e882afd4915c4f3e8",
+  "size": 100
+ },
+ "lost-filler-b3.txt": {
+  "sha256": "d5fdf03ceb87313329562f70367867c27e13cfa7452e5137e40e741d153ee017",
+  "size": 100
+ },
+ "lost-filler-b4.txt": {
+  "sha256": "725fe66bb59e7f14945ed604dec0f63f9555604bf752a30633b1924ba2083c3f",
+  "size": 100
+ },
+ "lost-second-child.txt": {
+  "sha256": "bb46fee92a110d7abf65c0607e5ed32a78d379a3e036923899d93323ea520559",
+  "size": 180
+ },
+ "trip-log.txt": {
+  "sha256": "0f9481c28e5e6e8d556a737cecdeb6b3a3767cc4e9edc6c3ee2cbd5ba85293b6",
+  "size": 120
+ }
+}

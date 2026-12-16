@@ -33,7 +33,7 @@ two are checked against each other on the same image.
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
 | `compressed` | boolean | true when the file's own stream is NTFS-compressed, so its bytes are not written |
 | `extract_refused` | string or null | why content was not extracted when it was not: `compressed: ...` or `encrypted: ...` |
-| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT32 directory entry) or `exfat` (an exFAT entry set) |
+| `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT12, FAT16 or FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
 ## Verdict phrases
@@ -47,27 +47,7 @@ Fixed strings, so a script can match on them:
 - `no data runs`
 - `no $DATA attribute left`
 - `directory record (no data stream)`
-- `compressed stream: NTFS compression units are not decoded in this build`
 - `EFS-encrypted: the file's key is encrypted to certificate <thumbprint> for <user>. ... certutil -exportPFX ...` (the sentence is built from the record's own `$EFS` stream, so the thumbprint and the user are the file's, not a template)
-
-## The replay field
-
-When the scan was asked to apply the volume's `$LogFile`
-(`--replay-logfile redo|undo`), a record whose bytes came from the log carries
-`replay`:
-
-| Field | Type | Meaning |
-|---|---|---|
-| `replay.mode` | string | `redo` (the state the log says the volume should be in) or `undo` (the state before the logged change) |
-| `replay.lsn` | number | LSN of the log record that was applied to this record |
-| `replay.operation` | string | the operation, by the name the format gives it, such as `InitializeFileRecordSegment` |
-
-The field is absent when nothing was replayed, and its absence means the bytes
-are the volume's own. A record that reads as in use on the volume is still
-reported when the log changed it, because the undo direction restores records
-the volume has already deallocated or reused. If the replay refuses, the scan
-fails instead of producing records: a report that looks replayed but is not
-would be worse than no report.
 
 ## What extraction writes, and what it refuses
 
@@ -80,9 +60,12 @@ Content is written only when the bytes can be stated honestly:
 
 - a cluster `$Bitmap` marks as another file's is never read into the output;
 - a sparse run is written as zeros, which is what the stream says it is;
-- a compressed or encrypted stream is refused with the reason in
-  `extract_refused`, because reading compression units as plain clusters would
-  write noise and call it the file.
+- a compressed stream is decoded from its compression units and the plaintext
+  is written; a unit that does not decode, or that sits on a cluster another
+  file now owns, refuses the whole record with the reason in `extract_refused`
+  and removes anything already written for it;
+- an encrypted stream is refused with the reason in `extract_refused`, because
+  EFS is not decrypted in this build.
 
 ## The efs section
 
@@ -210,16 +193,21 @@ without a major version bump. The `type` field is named `type` in JSON even
 though the Rust struct field is `kind`, because `type` is what the first
 implementation emitted.
 
-## FAT32 records
+## FAT records (FAT12, FAT16, FAT32)
 
-The same object carries a FAT32 deleted entry, with these differences, all of
+The same object carries a FAT deleted entry, with these differences, all of
 them visible in the fields rather than implied:
 
-- `path_source` is `fat`;
+- `path_source` is `fat`, and `volume.filesystem` is `fat12`, `fat16` or
+  `fat32`. The width comes from the cluster count, by Microsoft's rule, not
+  from the advisory filesystem-type string in the boot sector;
+- the note codes carry the same width in their prefix (`fat12.`, `fat16.`,
+  `fat32.`), so a consumer that localizes by code does not have to look at the
+  volume to know which sentences apply;
 - `mft_record` holds the directory-entry index inside its directory, because
-  FAT32 has no record table and inventing one would be a fiction;
-- `sequence` is 0: FAT32 entries have no sequence number;
-- `resident` is false: FAT32 stores no content inside a directory entry;
+  FAT has no record table and inventing one would be a fiction;
+- `sequence` is 0: FAT entries have no sequence number;
+- `resident` is false: FAT stores no content inside a directory entry;
 - `created` and `modified` come from the entry's own date and time fields;
 - `notes` always carries the sentence that says the chain was taken as
   contiguous from the first cluster, because FAT clears the chain on delete and
@@ -251,15 +239,23 @@ Codes in this version, all lowercase with a dotted namespace:
 | Code | Meaning |
 |---|---|
 | `exfat.extent_recorded_contiguous` | the stream extension says the file was one contiguous extent, so the extent is the record's, not a guess |
+| `exfat.extent_from_fat_chain` | the file was fragmented and the FAT still held its chain, so the extent is the volume's record of it, not a guess |
 | `exfat.extent_assumed_fragmented` | the file was fragmented, its chain was cleared on deletion, and the extent is an assumption that may be wrong |
+| `exfat.dir_extent_recorded_contiguous` | the directory's stream extension says it was one contiguous extent |
+| `exfat.dir_extent_from_fat_chain` | the directory was fragmented and the FAT still held its chain, so its entries were read through the chain |
+| `exfat.dir_chain_truncated` | the directory's record names more clusters than could be read; `params` carry `wanted` and `read` |
+| `exfat.dir_chain_ends` | the directory's chain ended before an end-of-directory marker and the record does not say how many clusters it had; `params` carry `read` |
 | `exfat.stream_missing` | the stream extension is gone, so first cluster and size are unknown |
 | `exfat.no_first_cluster` | the record names no first cluster |
 | `exfat.empty` | the record says the file held no data |
+| `ntfs.compression_decoded` | the stream was stored in NTFS compression units and decoded from them; `params` carry `units`, and the sentence says how many bytes were filled with zeros when a unit's stream ended before its frame did |
+| `ntfs.refused.compression` | a compressed stream could not be decoded, and nothing was written for it; the sentence names the unit and the reason |
 | `volume.not_clean` | the volume was not cleanly unmounted |
 | `fat32.name_lost` | the long name was lost on deletion; the 8.3 name is shown |
 | `fat32.no_first_cluster` | the entry names no first cluster |
 | `fat32.no_size` | the entry records no size |
 | `fat32.chain_assumed_contiguous` | FAT cleared the chain on deletion, so the extent is an assumption |
+| `fat12.*`, `fat16.*` | the same four codes for the other two widths, so a consumer can tell a FAT12 record from a FAT32 one without reading `volume.filesystem` |
 
 A note from the paid stage is free text with no code, which is why the field is
 a list of positions rather than one code per record.
@@ -284,9 +280,23 @@ the record:
   stream was one contiguous extent, so the extent is read from the record and
   the note says so, adding that the clusters were freed on deletion and may have
   been reused;
-- when it is clear, the file was fragmented, its FAT chain was cleared on
-  deletion, and the extent is taken as contiguous from the first cluster: the
-  note says that it may be wrong.
+- when it is clear and the FAT still holds the whole chain, the extent is read
+  through the chain: the note says the extent is the volume's record of it
+  rather than a guess. A delete that freed the bitmap bits but did not clear the
+  FAT leaves this state, and it is a valid volume: `fsck.exfat` does not object
+  to a FAT entry on a cluster no live entry claims;
+- when it is clear and the chain is gone, the extent is taken as contiguous from
+  the first cluster, and the note says that it may be wrong.
+
+A directory is read the same way, and the same three cases apply, with the
+`exfat.dir_` codes. What a directory has that a file does not is a listing: the
+number of clusters it held survives in its own stream extension, so a walk that
+could not reach all of them says so in the record - `exfat.dir_chain_truncated`
+carries the number of clusters the record names and the number that were
+readable - instead of returning a short listing as if it were the whole
+directory. Entries in the clusters that could not be read are not reported at
+all: a directory that was fragmented and whose chain was cleared cannot be
+walked, and no cluster is scanned looking for a plausible continuation.
 
 A dirty volume (`VolumeDirty` or `MediaFailure` in the boot sector's flags) adds
 a third note: the directory tree may be mid-update. A record whose stream

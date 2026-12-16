@@ -40,9 +40,10 @@ change. One engine, one place where recovery logic lives.
 7. **Extraction** (`scan::extract`). Enumerates every `$DATA` attribute, reads
 the runlist of each, hashes with SHA-256 and writes under the record's own
 folder path inside the destination. A sparse run is written as zeros. A
-compressed or encrypted stream is refused with its reason, because reading
-compression units as plain clusters would write noise and call it the file.
-Extraction never targets the image path.
+compressed stream is decoded unit by unit (`lznt1::decompress`) and written
+only if every unit decodes; an encrypted stream is refused with its reason,
+because EFS is not decrypted in this build. Extraction never targets the image
+path.
 
 ## Confidence
 

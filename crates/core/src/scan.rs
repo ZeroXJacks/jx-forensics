@@ -200,8 +200,8 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     // Which decoder runs is decided by the volume's own boot sector, so a
     // caller hands over an image and does not have to know what is on it.
     let password = opts.ewf_password.as_deref();
-    if crate::fat32::is_fat32_with(path, password)? {
-        return crate::fat32::scan(path, opts);
+    if crate::fat::probe_with(path, password)?.is_some() {
+        return crate::fat::scan(path, opts);
     }
     if crate::exfat::is_exfat_with(path, password)? {
         return crate::exfat::scan(path, opts);
@@ -517,14 +517,12 @@ fn build_record(
                 .to_string(),
         )
     };
-    // A compressed or encrypted stream is not a recoverable stream in this
-    // build, whatever the bitmap says about its clusters. Saying "intact"
-    // here would read as "you can have these bytes", and the user cannot.
-    if compressed {
-        state = RecoveryState::Refused;
-        verdict =
-            "compressed stream: NTFS compression units are not decoded in this build".to_string();
-    } else if encrypted {
+    // An encrypted stream is not a recoverable stream in this build, whatever
+    // the bitmap says about its clusters: saying "intact" here would read as
+    // "you can have these bytes", and the user cannot. A compressed stream is
+    // decoded, so its state comes from the bitmap like any other, and a
+    // decompression that fails says why instead.
+    if encrypted {
         state = RecoveryState::Refused;
         verdict = efs_verdict.clone().unwrap_or_default();
     }
@@ -536,15 +534,7 @@ fn build_record(
 
     if let Some(dir) = opts.extract_dir.as_ref() {
         if !rec.is_dir {
-            if compressed {
-                // Reading compression units as plain clusters would write
-                // noise and call it the file. Refuse, and say why.
-                extract_refused = Some(
-                    "compressed: NTFS compression units are not decoded in this build, so \
-                     the bytes are not written"
-                        .to_string(),
-                );
-            } else if encrypted {
+            if encrypted {
                 match (
                     opts.efs_key.as_ref(),
                     efs_parsed.as_ref(),
@@ -622,6 +612,13 @@ fn build_record(
                 let out = output_path(dir, &path_str, &fn0.name, index);
                 let (digest, note) = extract_to_file(reader, &rec, bitmap, &out)?;
                 if let Some(note) = note {
+                    // A refusal is not just a note: nothing was written, and the
+                    // record has to say so where a consumer looks for it.
+                    if note.code.starts_with("ntfs.refused.") {
+                        extract_refused = Some(note.text.clone());
+                        state = RecoveryState::Refused;
+                        verdict = note.text.clone();
+                    }
                     notes.coded_with(note.code, note.text, &note.params);
                 }
                 if let Some(digest) = digest {
@@ -992,6 +989,10 @@ fn extract_to_file(
         return Ok((Some(hex::encode(Sha256::digest([]))), None));
     }
 
+    if a.is_compressed() {
+        return extract_compressed(reader, &a, bitmap, path, n);
+    }
+
     let cluster_bytes = reader.boot.cluster_size as u64;
     let mut hasher = Sha256::new();
     let mut file: Option<std::fs::File> = None;
@@ -1155,6 +1156,192 @@ fn write_chunk(
     Ok(())
 }
 
+/// Decode a compressed stream, unit by unit, and write what comes back.
+///
+/// An NTFS compressed stream is a run of compression units: `2^compression_unit`
+/// clusters of the stream holding an LZNT1 stream of at most that many bytes of
+/// plaintext. A unit with no allocated clusters is a hole and reads as zeros,
+/// which is how NTFS stores a run of them.
+///
+/// Nothing is left behind unless the whole stream decodes. A half-decoded file
+/// under the deleted file's name would be the one failure this tool exists to
+/// prevent, so a refusal removes what was written before it.
+fn extract_compressed(
+    reader: &mut MftReader<'_>,
+    a: &ntfs::Attribute,
+    bitmap: Option<&ClusterBitmap>,
+    path: &Path,
+    n: u64,
+) -> Result<(Option<String>, Option<ExtractNote>)> {
+    let mut hasher = Sha256::new();
+    let mut file: Option<std::fs::File> = None;
+    let mut written = 0u64;
+    let outcome = {
+        let mut sink = |buf: &[u8]| write_chunk(path, &mut file, buf, &mut hasher, &mut written);
+        decode_compressed(reader, a, bitmap, n, &mut sink)?
+    };
+    match outcome {
+        Ok(decoded) => {
+            let mut text = format!(
+                "the stream was stored in {} compression unit(s) and decoded from them; the bytes \
+                 are the file's, not the compression units read as clusters",
+                decoded.units
+            );
+            if decoded.zero_filled > 0 {
+                // The one place this decoder writes bytes the image does not
+                // hold, so the record says how many and why.
+                text.push_str(&format!(
+                    "; {} bytes of a compression unit were zeros the stream did not carry, which is \
+                     how this format stores a run of zeros, and are written as zeros",
+                    decoded.zero_filled
+                ));
+            }
+            Ok((
+                Some(hex::encode(hasher.finalize())),
+                Some(ExtractNote {
+                    code: "ntfs.compression_decoded",
+                    text,
+                    params: vec![("units", decoded.units.to_string())],
+                }),
+            ))
+        }
+        Err(reason) => {
+            let _ = std::fs::remove_file(path);
+            Ok((
+                None,
+                Some(ExtractNote {
+                    code: "ntfs.refused.compression",
+                    text: reason,
+                    params: Vec::new(),
+                }),
+            ))
+        }
+    }
+}
+
+/// What decoding a compressed stream has to report about itself.
+struct DecodedStream {
+    /// How many compression units the stream was stored in.
+    units: u64,
+    /// How many bytes of a frame the stream did not carry and that were
+    /// written as zeros, which is what this format means by a run of zeros.
+    zero_filled: u64,
+}
+
+/// The units of a compressed stream, decoded in order and handed to `sink`.
+///
+/// The outer result is an I/O failure; the inner one is the reason the stream
+/// cannot be decoded, which is a refusal rather than an error because a damaged
+/// stream is an answer about the volume, not a fault in the tool.
+fn decode_compressed(
+    reader: &mut MftReader<'_>,
+    a: &ntfs::Attribute,
+    bitmap: Option<&ClusterBitmap>,
+    n: u64,
+    sink: &mut dyn FnMut(&[u8]) -> Result<()>,
+) -> Result<std::result::Result<DecodedStream, String>> {
+    let cluster_bytes = reader.boot.cluster_size as u64;
+    let unit_clusters = match a.compression_unit {
+        1..=16 => 1u64 << a.compression_unit,
+        other => {
+            return Ok(Err(format!(
+                "the record does not say how many clusters a compression unit is ({other}), \
+                 so the stream cannot be divided into units"
+            )))
+        }
+    };
+    let unit_bytes = unit_clusters * cluster_bytes;
+
+    // The stream's clusters in order, with a hole where a run is sparse.
+    let mut clusters: Vec<Option<i64>> = Vec::new();
+    for run in &a.runs {
+        for i in 0..run.clusters {
+            clusters.push(run.lcn.map(|lcn| lcn + i as i64));
+        }
+    }
+
+    let mut written = 0u64;
+    let mut unit = 0u64;
+    let mut zero_filled = 0u64;
+    while written < n {
+        let start = (unit * unit_clusters) as usize;
+        if start >= clusters.len() {
+            return Ok(Err(format!(
+                "the runlist covers {} clusters and the stream needs {n} bytes, so it ends \
+                 after {written}",
+                clusters.len()
+            )));
+        }
+        let end = ((unit + 1) * unit_clusters).min(clusters.len() as u64) as usize;
+        let slice = &clusters[start..end];
+        // A unit is an allocated prefix and then a sparse tail, or nothing at
+        // all. Anything else is a layout NTFS does not write.
+        let allocated = slice.iter().take_while(|c| c.is_some()).count();
+        if slice[allocated..].iter().any(|c| c.is_some()) {
+            return Ok(Err(format!(
+                "compression unit {unit} has allocated clusters after a sparse one, which is \
+                 not a layout NTFS writes"
+            )));
+        }
+        for lcn in slice[..allocated].iter().flatten() {
+            if let Some(bm) = bitmap {
+                if *lcn >= 0 && bm.is_allocated(*lcn as u64) {
+                    return Ok(Err(format!(
+                        "compression unit {unit} sits on cluster {lcn}, which now belongs to \
+                         another file, so the unit cannot be decoded"
+                    )));
+                }
+            }
+        }
+        let want = (n - written).min(unit_bytes) as usize;
+        let mut plain = if allocated == 0 {
+            vec![0u8; want]
+        } else {
+            let mut raw = Vec::with_capacity(allocated * cluster_bytes as usize);
+            for lcn in slice[..allocated].iter().flatten() {
+                let bytes = reader
+                    .image()
+                    .read_at(*lcn as u64 * cluster_bytes, cluster_bytes as usize)?;
+                raw.extend_from_slice(&bytes);
+            }
+            match crate::lznt1::decompress(&raw, unit_bytes as usize) {
+                Ok(plain) => plain,
+                Err(e) => {
+                    return Ok(Err(format!(
+                        "compression unit {unit} does not decode as LZNT1: {e}"
+                    )))
+                }
+            }
+        };
+        // A compression unit is a whole frame of plaintext, and the record's
+        // data size says where the file ends inside the last one: a writer
+        // compresses the frame, not the file, so the last unit decodes past the
+        // bytes that belong to it. The two readers that ship in an operating
+        // system - ntfs-3g's ntfs_compressed_attr_pread and the Linux ntfs3
+        // driver's ni_read_frame - both decode the frame and copy only the
+        // bytes the data size asks for, and neither requires the decode to be
+        // that long. Requiring it here refused every file whose size is not a
+        // whole number of frames, which is most of them.
+        if plain.len() > want {
+            plain.truncate(want);
+        } else if plain.len() < want {
+            // The stream ended before the frame did. In this format that means
+            // the rest of the frame is zeros: a run of zeros is stored as no
+            // chunks at all. Both of those readers fill it the same way, and
+            // the record says how much of the file was filled.
+            zero_filled += (want - plain.len()) as u64;
+            plain.resize(want, 0);
+        }
+        sink(&plain)?;
+        written += want as u64;
+        unit += 1;
+    }
+    Ok(Ok(DecodedStream {
+        units: unit,
+        zero_filled,
+    }))
+}
+
 /// Read an attribute's bytes as they sit on the volume, flag or no flag.
 ///
 /// `extract_attr` refuses a compressed or encrypted attribute, which is right
@@ -1200,9 +1387,10 @@ fn read_attribute_bytes(
 /// Extract one attribute's bytes, with the same cluster rules as the file's own
 /// stream: a cluster another file owns is not read out.
 fn extract_attr(reader: &mut MftReader<'_>, attr: &ntfs::Attribute) -> Result<Option<Vec<u8>>> {
-    if attr.is_compressed() || attr.is_encrypted() {
+    if attr.is_encrypted() {
         return Ok(None);
     }
+
     if !attr.non_resident {
         return Ok(Some(attr.value.clone()));
     }
@@ -1213,6 +1401,20 @@ fn extract_attr(reader: &mut MftReader<'_>, attr: &ntfs::Attribute) -> Result<Op
     };
     if n == 0 {
         return Ok(Some(Vec::new()));
+    }
+    if attr.is_compressed() {
+        let mut out = Vec::new();
+        let outcome = {
+            let mut sink = |buf: &[u8]| {
+                out.extend_from_slice(buf);
+                Ok(())
+            };
+            decode_compressed(reader, attr, None, n, &mut sink)?
+        };
+        return Ok(match outcome {
+            Ok(_) => Some(out),
+            Err(_) => None,
+        });
     }
     let cluster_bytes = reader.boot.cluster_size as u64;
     let mut out = Vec::new();

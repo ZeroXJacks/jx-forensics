@@ -195,8 +195,13 @@ fn a_sparse_file_is_written_with_its_hole_as_zeros() {
     assert_eq!(hash(extracted_path(sparse)), SPARSE_SHA);
 }
 
+/// The trap this project has fallen into once: a stream carrying the compressed
+/// flag that was never compressed. `packed.bin` is exactly that - its clusters
+/// hold plain bytes - and the decoder has to refuse it rather than decode noise
+/// and call it a file. What catches it is the LZNT1 chunk header: these bytes
+/// have no 0x3000 signature, so they are not an LZNT1 stream at all.
 #[test]
-fn a_compressed_stream_is_refused_and_nothing_is_written_for_it() {
+fn a_stream_flagged_compressed_that_was_never_compressed_is_refused() {
     let scratch = scratch("compressed");
     let records = scan(&scratch);
 
@@ -207,7 +212,10 @@ fn a_compressed_stream_is_refused_and_nothing_is_written_for_it() {
         .extract_refused
         .as_deref()
         .expect("a refusal carries its reason");
-    assert!(why.contains("compressed"), "reason names the cause: {why}");
+    assert!(
+        why.contains("LZNT1") && why.contains("signature"),
+        "the reason names the cause: {why}"
+    );
     assert!(packed.extracted.is_none(), "no file is written");
     assert!(packed.sha256.is_none(), "no hash is claimed for it");
 

@@ -1,0 +1,11 @@
+PR #6 merge state: local clone /tmp/w, branch fs6, merge of origin/main in progress (not committed).
+Conflicted: README.md, crates/cli/src/lib.rs, crates/core/src/ewf.rs, crates/core/src/fat.rs, crates/core/src/scan.rs, docs/jsonl-contract.md
+Intended resolutions (verify each against the actual hunk):
+1 README.md: keep branch's NTFS compression row (LZNT1 decoded), drop branch's old EFS "not decrypted" row, keep main's EFS (decrypted with --efs-key) row, main's $LogFile replay row, main's E01/Ex01 row.
+2 crates/cli/src/lib.rs: about string = "Recover deleted files from an NTFS, FAT12, FAT16, FAT32 or exFAT image, raw or inside an E01 or Ex01 container (one segment or a set, AD-encrypted with --password). Read-only, image-first."
+3 crates/core/src/ewf.rs: unmerged path (stages 2/3) - inspect with git ls-files -u and diff stage 2 vs 3 before choosing.
+4 crates/core/src/fat.rs: branch renamed fat32.rs->fat.rs and added probe()->Option<FatKind>; main added is_fat32_with(path,password)+Image::open_with_password. Keep both: password-aware probe (probe_with) and thread opts.ewf_password. Second hunk: pro: carve_status_off_fat(opts,kind) vs carve_status_off_ntfs(opts)+logreplay:None - the struct now needs the logreplay field; check ScanOptions definition.
+5 crates/core/src/scan.rs hunk 1: fat dispatch must stay password-aware (probe_with(path, opts.ewf_password.as_deref())).
+6 crates/core/src/scan.rs hunk 2: compression is now decoded, so only the encrypted branch refuses; keep main's EFS-aware refusal wording, drop the "compressed stream ... not decoded" verdict.
+7 docs/jsonl-contract.md: keep main's EFS sentence line, drop "compressed stream: NTFS compression units are not decoded in this build", keep the replay section.
+After resolving: ~/.cargo/bin/cargo fmt --all --check, clippy -p jx-forensics-core -p jx-forensics --all-targets -- -D warnings, cargo test --workspace. Then commit "Merge branch 'main' into fat12-fat16-exfat-ntfs-compression", push, wait for the PR's 4 CI jobs, merge PR #6, then confirm main CI.

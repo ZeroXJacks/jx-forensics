@@ -3,17 +3,20 @@
 `jx-forensics-fixture.img.gz` is a 16 MB NTFS volume, gzip-compressed, with real
 deletions on it. `expected.jsonl` is the recorded scan result.
 
-Six images live here. The first four sections below cover the ones this
-repository's tests read; the last two are built for the paid component, which is
-not in this tree - nothing here reads them, and the note in their sections says
-so.
+Ten images live here. The sections below cover the ones this repository's
+tests read; two of them are built for the paid component, which is not in this
+tree - nothing here reads those two, and the note in their sections says so.
 
 | Image | Read by a test in this repository? |
 |---|---|
 | `jx-forensics-fixture.img.gz` | yes, `crates/core/tests/fixture_scan.rs` |
 | `jx-forensics-coverage.img.gz` | yes, `crates/core/tests/coverage_scan.rs` |
 | `jx-forensics-fat32.img.gz` | yes, `crates/core/tests/fat32_scan.rs` |
+| `jx-forensics-fat12.img.gz` | yes, `crates/core/tests/fat12_scan.rs` and `fat_probe.rs` |
+| `jx-forensics-fat16.img.gz` | yes, `crates/core/tests/fat16_scan.rs` and `fat_probe.rs` |
 | `jx-forensics-exfat.img.gz` | yes, `crates/core/tests/exfat_scan.rs` |
+| `jx-forensics-exfat-frag.img.gz` | yes, `crates/core/tests/exfat_frag.rs` |
+| `jx-forensics-compressed.img.gz` | yes, `crates/core/tests/compressed_scan.rs` |
 | `jx-forensics-chunk.img.gz` | yes, `crates/core/tests/chunk_extract.rs` |
 | `expected-stream.jsonl` | yes: `fixture_scan.rs` compares the whole stream byte for byte |
 | `jx-forensics-logfile.img.gz` | yes, `crates/core/tests/logfile_scan.rs` |
@@ -211,6 +214,52 @@ every record's notes and it is wrong for a file that was fragmented before
 deletion; this image has no fragmented deleted file, so nothing here tests that
 case either way.
 
+# The FAT12 and FAT16 fixtures
+
+`jx-forensics-fat12.img.gz` is a 1.44 MB volume formatted by `mkfs.fat -F 12`
+and `jx-forensics-fat16.img.gz` is a 16 MB volume formatted by `mkfs.fat -F 16`
+(dosfstools 4.2, 512-byte clusters). They exist because the two widths are not
+FAT32 with a smaller table: the 12-bit slot packs two entries into three bytes,
+the root directory is a fixed region between the FATs and the data area instead
+of a cluster chain, and the width itself is decided by the cluster count.
+
+| Image | Geometry | Root directory |
+|---|---|---|
+| `jx-forensics-fat12.img.gz` | 2,847 clusters of 512 B | 224 entries in 14 sectors |
+| `jx-forensics-fat16.img.gz` | 32,481 clusters of 512 B | 512 entries in 32 sectors |
+
+Both carry the same scenario as the FAT32 image: `HELLO.TXT` (300 bytes),
+`DATA\BIG.BIN` (2,500), `DATA\SUB\NESTED.TXT` (700) and
+`holiday-photo-2026.jpg` (1,200, a long name rebuilt from its orphaned
+long-name entries) are deleted, `VICTIM.DAT` (900) is deleted and then a live
+`TAKER.BIN` takes its clusters, and `KEEP.TXT` stays live. Five deleted entries
+come back on each, four are written byte-exact against the manifests, and the
+taken one is reported overwritten with nothing written.
+
+## How they were made
+
+`tools/fixture/build-fat1216.sh` formats each volume and runs
+`tools/fixture/mkfat.py`, which does what the operating system does: allocate
+clusters in the FAT at that width, write the data, write the directory entry
+and the long-name entries, then delete by setting the first byte of every entry
+to 0xE5 and clearing the chain. The script reads the width back out of the boot
+sector and refuses to build if the volume is not the width it was asked for.
+
+`fsck.fat -n` is the independent check, and it reads the same boot sector from
+its own implementation. It reports no errors on either image.
+
+## What these images do not prove
+
+The contiguous assumption is the same as on FAT32 and is stated the same way in
+every record: neither image has a fragmented deleted file. Nothing here tests a
+FAT12 or FAT16 volume written by Windows, by a camera, or by anything other than
+`mkfs.fat`; the deleted-entry shapes are the ones dosfstools leaves.
+
+Nothing here tests the probe against a boot sector that lies about its own
+geometry. That is covered by the unit tests in `crates/core/src/fat.rs` and by
+`crates/core/tests/fat_probe.rs`, which build such sectors by hand rather than
+committing an image that is deliberately malformed.
+
 # The exFAT fixture
 
 `jx-forensics-exfat.img.gz` is a 64 MB exFAT volume formatted by `mkfs.exfat`
@@ -250,18 +299,117 @@ tools/fixture/build-exfat.sh           # writes the image and exfat-manifest.jso
 ## What this image does not prove
 
 Every file here was written in one contiguous extent, so the fixture proves the
-`NoFatChain` path and the bitmap check, not the fragmented path. The decoder
-still reports a fragmented deleted file by assuming a contiguous extent from its
-first cluster, and says in that record that the assumption may be wrong. A file
-that was fragmented before deletion is not recovered correctly, and the record
-says so rather than pretending.
+`NoFatChain` path and the bitmap check, not the fragmented path: the fragmented
+cases have their own image, below.
 
-It also proves nothing about a deleted *directory* whose own cluster chain was
-fragmented, about names longer than the entries still on disk, or about exFAT on
-a device that writes its metadata differently from exfatprogs. No volume
-formatted by Windows or macOS has been tested.
+It also proves nothing about names longer than the entries still on disk, or
+about exFAT on a device that writes its metadata differently from exfatprogs. No
+volume formatted by Windows or macOS has been tested. The fragmented cases have
+their own image, below.
 
-## `jx-forensics-logfile.img.gz`: a transaction log
+# The fragmented exFAT fixture
+
+`jx-forensics-exfat-frag.img.gz` is a second 64 MB `mkfs.exfat` volume, with
+512-byte clusters so a directory cluster holds 16 entry slots, which is what
+makes a directory that spans two clusters cheap to build and easy to inspect.
+Every piece of every fragmented stream is separated by a live file, so no
+cluster in the image is marked allocated without an owner.
+
+| Path | State |
+|---|---|
+| `\Archive` | fragmented directory (clusters 46 and 48), deleted with its FAT chain left in place |
+| `\Lost` | fragmented directory (clusters 49 and 51), deleted with its FAT chain cleared |
+| `\Photos` | contiguous directory, deleted normally: the control |
+| `\frag-video.mp4` | fragmented file (clusters 53, 55, 57), chain left in place |
+| `\frag-lost.bin` | fragmented file (clusters 58 and 60), chain cleared |
+
+`\Archive`'s first cluster is filled to its last slot with entry sets, so there
+is no end-of-directory marker in it and the directory provably continues into
+the second cluster. Three of its children live there, and those three are what a
+decoder that assumed a contiguous extent could never reach.
+
+`\Lost` is the same shape deleted the other way. Its first cluster's four
+children are still readable; the child in the second cluster is not, and the
+record says how much of the directory could not be read rather than returning a
+short listing.
+
+## How it was made
+
+`tools/fixture/build-exfat-frag.sh` formats the volume and runs
+`tools/fixture/mkexfatfrag.py`. The builder asserts its own premises before it
+writes the image and refuses to build otherwise: the two clusters of each
+fragmented stream are not adjacent, the FAT says what the delete shape requires,
+and no non-final directory cluster ends in a marker.
+
+## What this image does not prove
+
+The two delete shapes are both real volume states, and `fsck.exfat -n` reports
+the image clean: a FAT entry on a cluster the bitmap says is free is not an
+inconsistency, because no live entry claims it. Which shape Windows leaves
+behind on a given delete is not something this image can settle - it was written
+by a script, not by Windows - so the decoder supports both and says in each
+record which one it found.
+
+Nothing here tests a fragmented directory more than two clusters long, a
+fragmented stream whose chain survives only in part, or a volume whose clusters
+were reused between the delete and the image being taken.
+
+## The compressed-file fixture
+
+`jx-forensics-compressed.img.gz` is a 16 MB `mkntfs` volume with two deleted
+records whose `$DATA` carries the compressed flag and holds genuine LZNT1
+compression units: 86,800 bytes of plaintext in two units of 16 clusters, the
+compressed bytes in one or two clusters, the rest of each unit sparse. That is
+the layout NTFS writes for a compressed stream.
+
+The two records differ in their last unit, which is the shape that decides
+whether the decoder is right:
+
+| record | last unit | what it holds |
+| --- | --- | --- |
+| `compressed-report.txt` | only the bytes that are left in it | the stream decodes to exactly what the record's data size asks for |
+| `compressed-frame.txt` | the whole 65,536-byte frame, tail padded with zeros | the stream decodes past the file's size, which is what Windows writes: a writer compresses the frame, not the file |
+
+The compressed bytes were produced by the `lznt1` Python package
+(you0708/lznt1 0.2, Apache-2.0), which implements the same Microsoft format and
+shares no code with the Rust decoder. `compressed-manifest.json` holds the
+SHA-256 of both plaintexts.
+
+## How it was made
+
+`tools/fixture/build-compressed.sh` formats the volume, unpacks the Python
+package, and runs `tools/fixture/mkcompressed.py`, which grows `$MFT` for two
+record slots, compresses each unit, writes its clusters, and builds the records
+with their runlists and their compression unit. The script refuses to build if
+the writer's own round trip does not match, and it prints the compression ratio
+of each unit, so a fixture that stopped compressing would be visible in the build
+log rather than silently proving nothing.
+
+The MFT it grows is two extents on this volume, so the script maps record
+offsets through the MFT's own runlist. A linear `mft_lcn * cluster + index *
+record` offset writes the second record over another file's clusters, and the
+scan of the image then reports exactly that.
+
+`ntfsfix -n` reports the volume processed successfully.
+
+## What this image does not prove
+
+That Windows writes the same shape. These streams were written by a Python
+implementation of the same document, so a pass here says the decoder reads a
+stream it did not write, and nothing more. `crates/core/tests/windows_lznt1.rs`
+is the test that covers a stream Windows' own driver compressed; it runs on the
+Windows runner in CI and builds its VHD there, so no Windows-produced image is
+committed here. That test is also where the whole-frame last unit was first
+seen: this image now carries that shape because the Windows job produced it, not
+because Windows was asked whether it would.
+
+Nothing here covers a sparse unit (a run of zeros stored as a hole), a
+non-default compression unit size, a compressed alternate data stream, a unit
+whose clusters were partially reused, or a frame whose stream stops short of the
+frame (a run of zeros written as no chunks), which is the one case where the
+decoder fills bytes the image does not hold.
+
+# `jx-forensics-logfile.img.gz`: a transaction log
 
 The committed NTFS fixture, with a `$LogFile` written into it by
 `tools/fixture/mklogfile.py` in the structures the Linux `ntfs3` driver uses to

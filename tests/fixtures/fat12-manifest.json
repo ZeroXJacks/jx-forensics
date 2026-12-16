@@ -1,0 +1,30 @@
+{
+ "BIG.BIN": {
+  "sha256": "6e266ccad7eb23f92a0628c794f842ba562e05cb01b93d94cc266cc7dc50280d",
+  "size": 2500
+ },
+ "HELLO.TXT": {
+  "sha256": "1cec66f9d6b86168dba9b1c24262212e40a67ea5cb6416501417e2706c20446d",
+  "size": 300
+ },
+ "KEEP.TXT": {
+  "sha256": "0a8ffa94d42d8dbc99a8151ce7ace80c4f72c9349eb9a0b3171a7f1147d38fe1",
+  "size": 400
+ },
+ "NESTED.TXT": {
+  "sha256": "667461d9805dbc23cdd30970ebbdad3bf438c095b818fb79cd204064aff05e15",
+  "size": 700
+ },
+ "PHOTO.JPG": {
+  "sha256": "937f93a75f858182bac442ba51f4f7d608222b71fbcb60d75d0dbefad9f0db47",
+  "size": 1200
+ },
+ "TAKER.BIN": {
+  "sha256": "c910d01245c46fda8555440b9ac9c719d783b2a81ed1778592f554b69e94b762",
+  "size": 900
+ },
+ "VICTIM.DAT": {
+  "sha256": "ca119237ad79b8f690347a3a913f0940f26b2676a59a07af2105b647d5b57e2e",
+  "size": 900
+ }
+}
