@@ -192,6 +192,7 @@
 
         <Grid Grid.Row="2" RowDefinitions="*,Auto">
           <ListBox Grid.Row="0" Classes="reg" ItemsSource="{Binding Rows}"
+                 IsVisible="{Binding HasRecords}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                    SelectedItem="{Binding Selected, Mode=TwoWay}">
             <ListBox.ItemTemplate>
@@ -250,6 +251,16 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+
+          <!-- A volume that was read and holds nothing deleted: a result, said out
+               loud, so an empty register cannot read as a failed scan. -->
+          <Border Grid.Row="0" IsVisible="{Binding IsEmpty}" Padding="24,28" VerticalAlignment="Top">
+            <StackPanel Spacing="6" MaxWidth="520" HorizontalAlignment="Left">
+              <TextBlock Text="{Binding EmptyTitle}" Classes="h2" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding EmptyDetail}" FontSize="12" TextWrapping="Wrap"
+                         Foreground="{DynamicResource Ink2Brush}" />
+            </StackPanel>
+          </Border>
 
           <!-- Carved items: their own section, their own list, their own
                selection. They are not records, so they are never mixed into the

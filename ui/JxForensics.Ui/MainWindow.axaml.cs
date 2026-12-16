@@ -20,7 +20,46 @@ public partial class MainWindow : Window
             {
                 ThemeService.Apply(vm.Theme);
             }
+
+            FitToScreen();
         };
+    }
+
+    /// <summary>
+    /// The window opens at the size it was designed at, but never wider than the
+    /// screen it opens on: at 1440 wide on a 1400-wide display the right-hand
+    /// column was cut off, and the panel it hid is the one with the Start button.
+    /// </summary>
+    private void FitToScreen()
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null)
+        {
+            return;
+        }
+
+        var scale = screen.Scaling > 0 ? screen.Scaling : 1.0;
+        var area = screen.WorkingArea;
+        var maxWidth = (area.Width / scale) - 16;
+        var maxHeight = (area.Height / scale) - 48;
+        if (maxWidth <= 0 || maxHeight <= 0)
+        {
+            return;
+        }
+
+        if (Width > maxWidth)
+        {
+            Width = maxWidth;
+        }
+
+        if (Height > maxHeight)
+        {
+            Height = maxHeight;
+        }
+
+        // A minimum larger than the screen would pin the window off its edges.
+        MinWidth = Math.Min(MinWidth, Width);
+        MinHeight = Math.Min(MinHeight, Height);
     }
 
     private void Wire()
