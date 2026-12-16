@@ -569,6 +569,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 compressed: false,
                 replay: None,
                 extract_refused: None,
+                efs: None,
             });
 
             if set.directory && first >= 2 && taken == 0 {

@@ -232,6 +232,13 @@ pub struct RecoveredRecord {
     /// Why content was not extracted, when it was not. Empty when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extract_refused: Option<String>,
+    /// What an EFS-encrypted record needs before its bytes mean anything.
+    ///
+    /// Present only when the record's `$DATA` is EFS-encrypted and its `$EFS`
+    /// stream could be read. It names the certificate the file's key was
+    /// encrypted to, which is what a person has to go and find.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efs: Option<crate::efs::EfsStream>,
     /// What the `$LogFile` replay did to this record, when it did anything.
     ///
     /// Present only for a record whose bytes came from the log rather than from

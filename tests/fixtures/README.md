@@ -318,6 +318,32 @@ rather than guessing at them - which is the right failure, but it is a failure,
 not a pass. The evidence that would settle it is a `$LogFile` taken from a
 Windows volume.
 
+## `jx-forensics-efs.img.gz`: an encrypted record
+
+The committed NTFS fixture with one deleted record marked the way Windows marks
+an encrypted file: the encrypted flag on its `$DATA`, and a
+`$LOGGED_UTILITY_STREAM` attribute named `$EFS` holding the file's key wrapped
+for a certificate. `tools/fixture/mkefs.py` writes it in the layout
+`include/ntfs-3g/layout.h` defines (`EFS_ATTR_HEADER`, `EFS_DF_ARRAY_HEADER`,
+`EFS_DF_HEADER`, `EFS_DF_CREDENTIAL_HEADER`,
+`EFS_DF_CERTIFICATE_THUMBPRINT_HEADER`), and `build-efs.sh` rebuilds it from the
+committed volume.
+
+Record 73 (`Docs/victim.bin`) carries one DDF entry: user `JX-LAB\ibrahim`,
+certificate thumbprint `a0a1...b3`, a 256-byte wrapped key, no recovery agent.
+
+What the tests read from it: the record is refused rather than called intact,
+the `$EFS` section names that certificate, that user and the entry counts, the
+refusal carries the thumbprint and the `certutil -exportPFX` command, extraction
+writes no file for it, a record whose `$EFS` attribute has been retyped away says
+the key went with the attribute, and a record that is not encrypted has no `efs`
+section at all.
+
+What it does not show: that a real key would decrypt anything. The key inside
+the stream is filler and nothing in this repository decrypts EFS yet. The
+fixture proves the reading of the stream and the wording of the refusal, which is
+what the no-key answer needs, and it says nothing about the cipher.
+
 ## `jx-forensics-fat32.e01`: the FAT32 volume in an Expert Witness container
 
 The committed FAT32 image, wrapped by `tools/fixture/mkewf.py` in a real EWF

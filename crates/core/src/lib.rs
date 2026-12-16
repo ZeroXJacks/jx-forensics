@@ -9,6 +9,7 @@
 //! field. That is deliberate: the Python tool and this crate are checked
 //! against each other on the same image.
 
+pub mod efs;
 pub mod error;
 pub mod ewf;
 pub mod exfat;
