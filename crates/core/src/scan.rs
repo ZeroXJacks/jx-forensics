@@ -16,7 +16,7 @@ use crate::report::{
     CarveSummary, CarvedItem, JournalEvidence, JournalSummary, Notes, RecordKind, RecoveredRecord,
     RecoveryState, RunDetail, StreamInfo, VolumeInfo,
 };
-use crate::Image;
+use crate::{Image, Partition, Volume};
 
 /// A sink the caller hands the scan so it can show work as it happens, record by
 /// record, instead of waiting for the whole volume. The desktop app uses it to
@@ -57,6 +57,10 @@ pub struct ScanOptions {
     /// direction. `None` means the log is only reported, not applied, which is
     /// what every scan did before replay existed.
     pub replay: Option<ReplayMode>,
+    /// Which partition to scan, 1-based, when the image is a whole disk.
+    /// `None` scans the only readable volume and refuses when there is more
+    /// than one, rather than picking for the user.
+    pub partition: Option<u32>,
 }
 
 impl std::fmt::Debug for ScanOptions {
@@ -68,6 +72,7 @@ impl std::fmt::Debug for ScanOptions {
             .field("skip_dirs", &self.skip_dirs)
             .field("stream_records", &self.stream_records)
             .field("ewf_password", &self.ewf_password.as_ref().map(|_| "<set>"))
+            .field("partition", &self.partition)
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
             .field("replay", &self.replay)
@@ -130,90 +135,183 @@ impl ScanReport {
     }
 }
 
-/// Describe a whole-disk image when sector 0 is a partition table.
-///
-/// Returns `None` when sector 0 is a volume boot sector (NTFS or not) or when
-/// the table does not hold together, so the caller keeps its own error. The
-/// test is deliberately narrow: a boot flag of 0x00 or 0x80, a type that is
-/// not empty, a start sector inside the image, and the 0x55AA signature. An
-/// NTFS boot sector is excluded by its own OEM id before this runs, and FAT32
-/// and exFAT have already been asked, so a stray 0x55AA in a random file does
-/// not become a disk.
-fn whole_disk_note(path: &Path, password: Option<&str>) -> Result<Option<String>> {
-    let mut img = Image::open_with_password(path, password)?;
-    if img.len() < 1024 {
-        return Ok(None);
-    }
-    let head = img.read_at(0, 512)?;
-    if head.len() < 512 || &head[3..11] == b"NTFS    " {
-        return Ok(None);
-    }
-    if head[510] != 0x55 || head[511] != 0xAA {
-        return Ok(None);
-    }
-    let image_len = img.len();
-    let mut partitions = 0usize;
-    let mut first_start: Option<u64> = None;
-    let mut protective = false;
-    for i in 0..4 {
-        let e = &head[446 + i * 16..446 + (i + 1) * 16];
-        let flag = e[0];
-        let ptype = e[4];
-        if ptype == 0 {
-            continue;
-        }
-        if flag != 0x00 && flag != 0x80 {
-            return Ok(None);
-        }
-        let lba = u32::from_le_bytes([e[8], e[9], e[10], e[11]]) as u64;
-        let sectors = u32::from_le_bytes([e[12], e[13], e[14], e[15]]) as u64;
-        if sectors == 0 || lba == 0 || lba * 512 >= image_len {
-            return Ok(None);
-        }
-        if ptype == 0xEE {
-            protective = true;
-        }
-        partitions += 1;
-        if first_start.is_none() {
-            first_start = Some(lba);
-        }
-    }
-    if partitions == 0 {
-        return Ok(None);
-    }
-    let mut scheme = "MBR";
-    if protective {
-        let lba1 = img.read_at(512, 8)?;
-        if lba1 == b"EFI PART" {
-            scheme = "GPT";
-        }
-    }
-    let start = first_start.unwrap_or(0);
-    Ok(Some(format!(
-        "this is a whole-disk image: sector 0 holds a {scheme} partition table with {partitions} \
-         partition(s), and the first one starts at sector {start}. This build reads one volume at \
-         a time: image or extract the partition you want, then scan that file"
-    )))
+/// Where the volume being scanned sits inside the image.
+#[derive(Debug, Clone, Default)]
+pub struct Location {
+    /// Byte offset of the volume from the start of the image.
+    pub offset: u64,
+    /// The volume's length when the table states one.
+    pub length: Option<u64>,
+    /// 1-based index in the image's partition table; 0 for a volume image.
+    pub partition_index: u32,
+    /// `mbr`, `gpt`, or empty for a volume image.
+    pub partition_scheme: &'static str,
 }
 
 pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
-    // Which decoder runs is decided by the volume's own boot sector, so a
-    // caller hands over an image and does not have to know what is on it.
-    let password = opts.ewf_password.as_deref();
-    if crate::fat::probe_with(path, password)?.is_some() {
-        return crate::fat::scan(path, opts);
+    let at = locate(path, opts)?;
+    scan_volume_at(path, &at, opts)
+}
+
+/// Scan a volume the caller supplies, rather than a file this crate opens.
+///
+/// This is the entry point for a layer that derives a volume's bytes - the same
+/// bytes, or some of them replaced by an earlier state - and hands them over as
+/// a [`Volume`]. It reads the volume's own boot sector and refuses a filesystem
+/// it does not scan through a `Volume`: FAT and exFAT are scanned from their
+/// file, and a caller that has one of those has the file already.
+pub fn scan_volume(
+    volume: &mut dyn Volume,
+    path: &Path,
+    at: &Location,
+    opts: &ScanOptions,
+) -> Result<ScanReport> {
+    let raw = volume.read_at(0, 512)?;
+    if crate::fat::Boot::probe(&raw).is_some() || crate::exfat::Boot::probe(&raw).is_some() {
+        return Err(Error::Other(
+            "this entry point scans an NTFS volume through a Volume; a FAT32 or exFAT volume is \
+             scanned from its file with scan_image"
+                .to_string(),
+        ));
     }
-    if crate::exfat::is_exfat_with(path, password)? {
-        return crate::exfat::scan(path, opts);
+    scan_ntfs_volume(volume, path, at, opts)
+}
+
+/// Find the volume to scan.
+///
+/// An image that starts with a filesystem is a volume image and is scanned from
+/// byte 0, which is what every release before this one assumed. An image that
+/// starts with a partition table is a whole disk, which is what a real
+/// acquisition usually is, so the table is read and one volume is chosen. When
+/// there is more than one to choose from, nothing is chosen: a scan that picked
+/// one of three volumes without saying so would be the kind of quiet wrong
+/// answer this tool exists to avoid.
+fn locate(path: &Path, opts: &ScanOptions) -> Result<Location> {
+    {
+        let mut img = Image::open_with_password(path, opts.ewf_password.as_deref())?;
+        if filesystem_at(&mut img, 0).is_some() {
+            return Ok(Location::default());
+        }
     }
-    // A whole-disk image is the ordinary shape of a real acquisition: sector 0
-    // is a partition table, not a volume. Saying "not an NTFS volume" about it
-    // blames the file system for a question the user can answer in one step.
-    if let Some(note) = whole_disk_note(path, password)? {
-        return Err(Error::WholeDisk(note));
+    let table = {
+        let mut img = Image::open_with_password(path, opts.ewf_password.as_deref())?;
+        crate::partition::read_table(&mut img)?
+    };
+    if table.is_empty() {
+        // Neither a filesystem nor a table: the same error a caller has always
+        // had for an image that is not a volume.
+        return Err(Error::NotNtfs);
     }
-    let mut img = Image::open_with_password(path, password)?;
-    let mut reader = MftReader::open(&mut img)?;
+
+    let mut readable: Vec<Partition> = Vec::new();
+    for partition in &table {
+        let mut img = Image::open_window(path, partition.offset, Some(partition.length))?;
+        if filesystem_at(&mut img, 0).is_some() {
+            readable.push(partition.clone());
+        }
+    }
+
+    let chosen = match opts.partition {
+        Some(index) => {
+            let found = table.iter().find(|p| p.index == index).ok_or_else(|| {
+                Error::Other(format!(
+                    "the image has no partition {index}; it lists {}",
+                    describe(&table)
+                ))
+            })?;
+            if !readable.iter().any(|p| p.index == index) {
+                return Err(Error::Other(format!(
+                    "partition {index} ({} at {:#x}) holds no filesystem this build can read",
+                    found.type_name, found.offset
+                )));
+            }
+            found.clone()
+        }
+        None if readable.len() == 1 => readable[0].clone(),
+        None if readable.is_empty() => {
+            return Err(Error::Other(format!(
+                "the image has a partition table and no volume this build can read; it lists {}",
+                describe(&table)
+            )))
+        }
+        None => {
+            return Err(Error::Other(format!(
+                "the image holds {} volumes this build can read ({}); pass --partition <n> to \
+                 choose one",
+                readable.len(),
+                describe(&readable)
+            )))
+        }
+    };
+
+    Ok(Location {
+        offset: chosen.offset,
+        length: Some(chosen.length),
+        partition_index: chosen.index,
+        partition_scheme: chosen.scheme,
+    })
+}
+
+fn describe(table: &[Partition]) -> String {
+    table
+        .iter()
+        .map(|p| {
+            let label = if p.label.is_empty() {
+                String::new()
+            } else {
+                format!(" '{}'", p.label)
+            };
+            format!(
+                "{} {} {} at {:#x} ({} bytes){label}",
+                p.scheme, p.index, p.type_name, p.offset, p.length
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Which filesystem's boot sector is at this offset of the volume, if any.
+fn filesystem_at(img: &mut dyn Volume, offset: u64) -> Option<&'static str> {
+    let raw = img.read_at(offset, 512).ok()?;
+    if crate::ntfs::BootSector::parse(&raw).is_ok() {
+        return Some("ntfs");
+    }
+    if crate::fat::Boot::probe(&raw).is_some() {
+        return Some("fat32");
+    }
+    if crate::exfat::Boot::probe(&raw).is_some() {
+        return Some("exfat");
+    }
+    None
+}
+
+/// Scan the volume at `at` of the image at `path`, whichever decoder its own
+/// boot sector calls for.
+fn scan_volume_at(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport> {
+    let mut img = Image::open_window_with_password(
+        path,
+        at.offset,
+        at.length,
+        opts.ewf_password.as_deref(),
+    )?;
+    let raw = img.read_at(0, 512)?;
+    if crate::fat::Boot::probe(&raw).is_some() {
+        return crate::fat::scan(path, at, opts);
+    }
+    if crate::exfat::Boot::probe(&raw).is_some() {
+        return crate::exfat::scan(path, at, opts);
+    }
+    scan_ntfs_volume(&mut img, path, at, opts)
+}
+
+/// The NTFS path, over any [`Volume`]: the volume's own bytes, or a layer's.
+fn scan_ntfs_volume(
+    img: &mut dyn Volume,
+    path: &Path,
+    at: &Location,
+    opts: &ScanOptions,
+) -> Result<ScanReport> {
+    let mut reader = MftReader::open(img)?;
     let bitmap = reader.load_bitmap()?;
 
     // A replay runs before the record loop, so every later read of a record
@@ -251,6 +349,9 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         volume_serial: reader.boot.serial,
         clusters_allocated: bitmap.as_ref().map(|b| b.allocated_count()),
         filesystem: "ntfs".to_string(),
+        partition_offset: at.offset,
+        partition_index: at.partition_index,
+        partition_scheme: at.partition_scheme.to_string(),
     };
 
     // The paid stage reads the journal once, before the record loop: replaying

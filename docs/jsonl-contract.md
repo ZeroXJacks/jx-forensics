@@ -36,6 +36,13 @@ two are checked against each other on the same image.
 | `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT12, FAT16 or FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
+The scan header also says where the volume came from: `partition_offset` (bytes
+from the start of the image, 0 for a volume image), `partition_index` (1-based
+position in the image's table, 0 when there is no table) and `partition_scheme`
+(`mbr` or `gpt`, absent for a volume image). A whole-disk image therefore reports
+the volume's own geometry, not the disk's, and says which slice of the disk that
+was.
+
 ## Verdict phrases
 
 Fixed strings, so a script can match on them:
@@ -126,6 +133,11 @@ a licence says which check failed. Read it before concluding that a volume has
 no journal or no carved files. A journal read is capped at 64 MiB (67,108,864 bytes)
 by default (`--no-journal` turns it off, `journal_max_bytes` in `ScanOptions`
 raises the cap); the header reports `capped` when the cap cut it short.
+
+`info --json` on a whole-disk image also carries a `partitions` array, present
+only when the image has a table: `index` (1-based), `scheme`, `offset`, `length`,
+`type_id` (an MBR type byte as `0x07`, or a GPT type GUID), `type_name`,
+`bootable` and `label` (the GPT entry's name, empty for MBR).
 
 ## Carved files are a separate stream
 

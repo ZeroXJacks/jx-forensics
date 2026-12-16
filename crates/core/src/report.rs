@@ -458,4 +458,15 @@ pub struct VolumeInfo {
     /// never called an MFT record.
     #[serde(default)]
     pub filesystem: String,
+    /// Where the volume starts inside the image file. 0 for a volume image;
+    /// the partition's offset when the image is a whole disk.
+    #[serde(default)]
+    pub partition_offset: u64,
+    /// 1-based index of the volume in the image's partition table, 0 when the
+    /// image is a volume and has no table.
+    #[serde(default)]
+    pub partition_index: u32,
+    /// `mbr` or `gpt`, empty when the image is a volume.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub partition_scheme: String,
 }

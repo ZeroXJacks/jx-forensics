@@ -20,6 +20,7 @@ pub mod lznt1;
 pub mod machine;
 pub mod mft;
 pub mod ntfs;
+pub mod partition;
 pub mod pro;
 pub mod report;
 pub mod scan;
@@ -27,6 +28,7 @@ pub mod timefmt;
 
 pub use error::{Error, Result};
 pub use mft::{ClusterBitmap, MftReader};
+pub use partition::Partition;
 pub use pro::{
     Capability, JournalLookup, JournalResolver, ProFactory, ProRefusal, ProRequest, ProStage,
     ProStatus,
@@ -45,6 +47,9 @@ use std::path::{Path, PathBuf};
 /// accident.
 pub struct Image {
     source: Source,
+    /// Where this window starts inside the image file: 0 for a volume image,
+    /// the partition's offset for a whole-disk one.
+    base: u64,
     len: u64,
     path: PathBuf,
 }
@@ -89,33 +94,66 @@ enum Source {
 impl Image {
     /// Open a raw image, or a container that needs no password.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::open_with_password(path, None)
+        Self::open_window_with_password(path, 0, None, None)
     }
 
     /// Open a raw image, or an E01/Ex01 container. `password` is what an
     /// AD-encrypted container needs; it is ignored for everything else.
     pub fn open_with_password(path: &Path, password: Option<&str>) -> Result<Self> {
+        Self::open_window_with_password(path, 0, None, password)
+    }
+
+    /// Open one window of an image: the volume a partition table points at.
+    pub fn open_window(path: &Path, base: u64, length: Option<u64>) -> Result<Self> {
+        Self::open_window_with_password(path, base, length, None)
+    }
+
+    /// The one constructor: a window of a raw image, or of a container.
+    ///
+    /// The window is what every decoder above this line sees as the volume, so
+    /// offsets inside it are volume offsets, which is what NTFS and FAT record. A
+    /// `length` of `None` runs to the end of the image.
+    pub fn open_window_with_password(
+        path: &Path,
+        base: u64,
+        length: Option<u64>,
+        password: Option<&str>,
+    ) -> Result<Self> {
         // An E01 is a container, not a filesystem: unwrap it here so every
         // decoder above this line sees the same flat byte stream.
-        if ewf::is_ewf(path)? {
-            let container = ewf::Ewf::open_with_password(path, password)?;
-            let len = container.len();
-            return Ok(Self {
-                source: Source::Ewf(Box::new(container)),
-                len,
-                path: path.to_path_buf(),
-            });
+        let source = if ewf::is_ewf(path)? {
+            Source::Ewf(Box::new(ewf::Ewf::open_with_password(path, password)?))
+        } else {
+            let file = File::open(path).map_err(|e| Error::Open {
+                path: path.display().to_string(),
+                source: e,
+            })?;
+            Source::Raw(file)
+        };
+        let total = match &source {
+            Source::Raw(file) => file.metadata()?.len(),
+            Source::Ewf(container) => container.len(),
+        };
+        if base > total {
+            return Err(Error::Malformed(format!(
+                "the volume was said to start at {base:#x}, past the end of the image ({total} bytes)"
+            )));
         }
-        let file = File::open(path).map_err(|e| Error::Open {
-            path: path.display().to_string(),
-            source: e,
-        })?;
-        let len = file.metadata()?.len();
+        let len = match length {
+            Some(len) => len.min(total - base),
+            None => total - base,
+        };
         Ok(Self {
-            source: Source::Raw(file),
+            source,
+            base,
             len,
             path: path.to_path_buf(),
         })
+    }
+
+    /// Where this window starts inside the image file.
+    pub fn offset(&self) -> u64 {
+        self.base
     }
 
     pub fn path(&self) -> &Path {
@@ -138,6 +176,7 @@ impl Image {
                 got: self.len.saturating_sub(offset) as usize,
             });
         }
+        let offset = self.base + offset;
         match &mut self.source {
             Source::Raw(file) => {
                 file.seek(SeekFrom::Start(offset))?;

@@ -24,9 +24,9 @@ use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
 #[command(
     name = "jx-forensics",
     version,
-    about = "Recover deleted files from an NTFS, FAT12, FAT16, FAT32 or exFAT image, raw or \
-             inside an E01 or Ex01 container (one segment or a set, AD-encrypted with \
-             --password). Read-only, image-first."
+    about = "Recover deleted files from an NTFS, FAT12, FAT16, FAT32 or exFAT volume, in a raw \
+             image, inside an E01 or Ex01 container (one segment or a set, AD-encrypted with \
+             --password), or a whole-disk image with a partition table. Read-only, image-first."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -46,8 +46,8 @@ pub struct Cli {
 pub enum Command {
     /// Scan an image for deleted MFT records.
     Scan {
-        /// Disk image: raw (.dd/.img/.raw), an .E01 or .Ex01 container, or the
-        /// first segment of a set. Never written to.
+        /// Disk image: raw (.dd/.img/.raw), an .E01 or .Ex01 container or the
+        /// first segment of a set, a volume or a whole disk. Never written to.
         image: PathBuf,
         /// Password for an AD-encrypted container (FTK Imager's AD encryption).
         /// Appears in this machine's process list while the scan runs; prefer
@@ -110,6 +110,11 @@ pub enum Command {
         /// never written, and a log that cannot be applied whole is refused.
         #[arg(long, value_name = "MODE", value_parser = ["redo", "undo"])]
         replay_logfile: Option<String>,
+        /// Which volume of a whole-disk image to scan, 1-based as the partition
+        /// table lists it. Without it, the only readable volume is scanned and an
+        /// image with several is refused rather than guessed at.
+        #[arg(long)]
+        partition: Option<u32>,
     },
     /// Print this computer's machine code: the identifier a buyer sends with
     /// their receipt so a licence file can be bound to this machine.
@@ -151,6 +156,9 @@ pub enum Command {
         /// Print the volume facts as one JSON object instead of a table.
         #[arg(long)]
         json: bool,
+        /// Which volume of a whole-disk image to describe, 1-based.
+        #[arg(long)]
+        partition: Option<u32>,
     },
 }
 
@@ -194,6 +202,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             efs_key,
             efs_password_file,
             replay_logfile,
+            partition,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
@@ -265,6 +274,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                     _ => None,
                 },
                 ewf_password: container_password.clone(),
+                partition,
             };
             // In stream mode each record is written as it is produced, so the
             // sink owns the destination and nothing is held between records.
@@ -425,6 +435,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             password,
             password_file,
             json,
+            partition,
         } => {
             let container_password = read_password(password, password_file.as_deref())?;
             let request = ProRequest {
@@ -444,6 +455,13 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 ewf_password: container_password,
                 ..Default::default()
             };
+            // A whole-disk image is listed before the volume is described: which
+            // volume was read, and what else the disk holds, are facts a reader
+            // needs before trusting the rest of the output.
+            let table = {
+                let mut img = jx_forensics_core::Image::open(&image)?;
+                jx_forensics_core::partition::read_table(&mut img)?
+            };
             let report = scan_image(&image, &opts)?;
             if json {
                 // The geometry the interface needs to draw an image map and a
@@ -459,9 +477,15 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                         serde_json::to_value(&report.journal)?,
                     );
                     map.insert("pro".to_string(), serde_json::to_value(&report.pro)?);
+                    if !table.is_empty() {
+                        map.insert("partitions".to_string(), serde_json::to_value(&table)?);
+                    }
                 }
                 println!("{}", serde_json::to_string_pretty(&body)?);
             } else {
+                if !table.is_empty() {
+                    print_partitions(&table);
+                }
                 print_volume(&report.volume);
                 print_pro(&report.pro, report.journal.as_ref());
                 print_journal(report.journal.as_ref());
@@ -473,8 +497,44 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
     }
 }
 
+fn print_partitions(table: &[jx_forensics_core::Partition]) {
+    let scheme = table.first().map(|p| p.scheme).unwrap_or("mbr");
+    println!(
+        "partitions : {scheme}, {} entr{}",
+        table.len(),
+        if table.len() == 1 { "y" } else { "ies" }
+    );
+    for p in table {
+        println!(
+            "           : {} {} {} at {:#x}, {} bytes{}",
+            p.index,
+            p.type_id,
+            p.type_name,
+            p.offset,
+            p.length,
+            if p.label.is_empty() {
+                String::new()
+            } else {
+                format!(" '{}'", p.label)
+            }
+        );
+    }
+    println!();
+}
+
 fn print_volume(v: &jx_forensics_core::VolumeInfo) {
-    println!("image      : {} ({} bytes)", v.path, v.image_size);
+    if v.partition_index > 0 {
+        // The size below is the volume's, not the image file's: a whole disk is
+        // bigger than the volume inside it, and "image (N bytes)" here would be
+        // a claim about the wrong object.
+        println!("image      : {}", v.path);
+        println!(
+            "partition  : {} {} at {:#x}, {} bytes",
+            v.partition_scheme, v.partition_index, v.partition_offset, v.image_size
+        );
+    } else {
+        println!("image      : {} ({} bytes)", v.path, v.image_size);
+    }
     println!(
         "volume     : {} B/sector, {} B/cluster, {} clusters, serial {:016x}",
         v.bytes_per_sector, v.cluster_size, v.cluster_count, v.volume_serial

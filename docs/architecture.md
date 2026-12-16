@@ -19,6 +19,15 @@ change. One engine, one place where recovery logic lives.
 
 ## The engine, stage by stage
 
+0. **Partition table** (`partition::read_table`). Only when the image does not
+   start with a filesystem. MBR entries are read from the table at 0x1be and the
+   extended chain is followed; a protective entry sends the reader to the GPT,
+   whose header and entry array must both match their own CRC-32 before an entry
+   is used. The chosen volume becomes a window of the image (`Image::open_window`),
+   so every offset above this stage is a volume offset, which is what NTFS and
+   FAT record. One readable volume is scanned and named; more
+   than one is refused with the list, because picking one quietly would be a claim
+   the image does not support.
 1. **Boot sector** (`ntfs::BootSector::parse`). Bytes per sector, sectors per
    cluster, `$MFT` LCN, record size (signed: negative means "2^n bytes"),
    volume serial. Anything implausible is an error, not a guess.
@@ -78,6 +87,9 @@ MFT record cannot be overwritten without the record itself being reused.
   by name rather than being approximated. Replay is evidence about record
   content, not a repaired volume: what it recovers is records whose changes are
   still inside the log's 64 MiB ring.
+- No partition table *repair*, and no partition discovery beyond MBR and GPT:
+  no Apple Partition Map, no BSD disklabel, no LVM or dynamic-disk reassembly. A
+  disk whose table is one of those says so rather than guessing at offsets.
 - No VSS.
 - No container format beyond the shapes `crate::ewf` reads: EWF version 1
   (`.E01`) and version 2 (`.Ex01`), one segment or a set, with zlib/deflate and
