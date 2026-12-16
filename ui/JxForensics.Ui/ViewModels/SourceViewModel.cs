@@ -415,8 +415,10 @@ public sealed class SourceViewModel : ObservableObject
         foreach (var (name, symbol, description, feature) in new[]
                  {
                      (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
-                     // VSS is named in licences but not implemented, so it is
-                     // not available whatever the licence says.
+                     // VSS is paid-edition work that lives in a component this
+                     // repository does not contain, so no licence can light
+                     // this row up until that component and the command line
+                     // surface it drives both exist.
                      (_loc.MVss, "Volume Shadow Copy", _loc.SrcMVssD, ""),
                      (_loc.MCarve, "Carving", _loc.SrcMCarveD, CarveFeature),
                  })

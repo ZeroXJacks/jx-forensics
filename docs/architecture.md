@@ -90,7 +90,9 @@ MFT record cannot be overwritten without the record itself being reused.
 - No partition table *repair*, and no partition discovery beyond MBR and GPT:
   no Apple Partition Map, no BSD disklabel, no LVM or dynamic-disk reassembly. A
   disk whose table is one of those says so rather than guessing at offsets.
-- No VSS.
+- No shadow copy reading in this build. Shadow copies are part of the paid
+  edition, in a component this crate does not depend on and does not contain;
+  the free build says so in `pro.vss` instead of leaving the question open.
 - No container format beyond the shapes `crate::ewf` reads: EWF version 1
   (`.E01`) and version 2 (`.Ex01`), one segment or a set, with zlib/deflate and
   stored chunks, and AccessData AD encryption with a password. bzip2 chunks,

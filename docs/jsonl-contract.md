@@ -126,8 +126,10 @@ When the volume has no journal, `path_source` is `mft` on every record and the
 scan prints `$UsnJrnl : none on this volume`.
 
 `info --json` also carries a `pro` object next to `journal`, saying whether the
-change-journal reader and the carver ran in this build and, when they did not,
-why: `{"journal": {"available": false, "reason": "..."}, "carve": {...}}`. A
+change-journal reader, the carver and the shadow copy reader ran in this build
+and, when they did not, why: `{"journal": {"available": false, "reason": "..."},
+"carve": {...}, "vss": {...}}`. All three are part of the paid edition and none
+of them is in this repository. A
 build without the paid component says "not in this build"; a paid build without
 a licence says which check failed. Read it before concluding that a volume has
 no journal or no carved files. A journal read is capped at 64 MiB (67,108,864 bytes)

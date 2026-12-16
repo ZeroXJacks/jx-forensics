@@ -661,6 +661,9 @@ fn print_pro(pro: &ProStatus, journal: Option<&jx_forensics_core::report::Journa
     if !pro.carve.available {
         say("carve", &pro.carve);
     }
+    if !pro.vss.available {
+        say("VSS", &pro.vss);
+    }
     println!();
 }
 

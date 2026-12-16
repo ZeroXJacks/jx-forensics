@@ -261,6 +261,10 @@ impl Capability {
 pub struct ProStatus {
     pub journal: Capability,
     pub carve: Capability,
+    /// Reading a shadow copy as a volume. Named here even in the free build:
+    /// a consumer that finds no shadow-copy section has to be able to tell
+    /// "this build cannot read one" from "this volume has none".
+    pub vss: Capability,
 }
 
 impl ProStatus {
@@ -270,6 +274,9 @@ impl ProStatus {
         Self {
             journal: Capability::no(reason),
             carve: Capability::no(reason),
+            vss: Capability::no(
+                "not in this build: the shadow copy reader is part of the paid edition",
+            ),
         }
     }
 
@@ -278,7 +285,8 @@ impl ProStatus {
         let reason = reason.into();
         Self {
             journal: Capability::no(reason.clone()),
-            carve: Capability::no(reason),
+            carve: Capability::no(reason.clone()),
+            vss: Capability::no(reason),
         }
     }
 
@@ -286,6 +294,7 @@ impl ProStatus {
         Self {
             journal: Capability::yes(),
             carve: Capability::yes(),
+            vss: Capability::yes(),
         }
     }
 }
