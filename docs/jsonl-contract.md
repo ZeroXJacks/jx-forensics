@@ -36,6 +36,13 @@ two are checked against each other on the same image.
 | `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT12, FAT16 or FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
+The scan header also says where the volume came from: `partition_offset` (bytes
+from the start of the image, 0 for a volume image), `partition_index` (1-based
+position in the image's table, 0 when there is no table) and `partition_scheme`
+(`mbr` or `gpt`, absent for a volume image). A whole-disk image therefore reports
+the volume's own geometry, not the disk's, and says which slice of the disk that
+was.
+
 ## Verdict phrases
 
 Fixed strings, so a script can match on them:
@@ -119,13 +126,44 @@ When the volume has no journal, `path_source` is `mft` on every record and the
 scan prints `$UsnJrnl : none on this volume`.
 
 `info --json` also carries a `pro` object next to `journal`, saying whether the
-change-journal reader and the carver ran in this build and, when they did not,
-why: `{"journal": {"available": false, "reason": "..."}, "carve": {...}}`. A
+change-journal reader, the carver and the shadow copy reader ran in this build
+and, when they did not, why: `{"journal": {"available": false, "reason": "..."},
+"carve": {...}, "vss": {...}}`. All three are part of the paid edition and none
+of them is in this repository; `vss` also reports `not requested (--shadow)` when
+the licence covers it and the scan did not ask for a copy. A
 build without the paid component says "not in this build"; a paid build without
 a licence says which check failed. Read it before concluding that a volume has
 no journal or no carved files. A journal read is capped at 64 MiB (67,108,864 bytes)
 by default (`--no-journal` turns it off, `journal_max_bytes` in `ScanOptions`
 raises the cap); the header reports `capped` when the cap cut it short.
+
+`info --json` on a whole-disk image also carries a `partitions` array, present
+only when the image has a table: `index` (1-based), `scheme`, `offset`, `length`,
+`type_id` (an MBR type byte as `0x07`, or a GPT type GUID), `type_name`,
+`bootable` and `label` (the GPT entry's name, empty for MBR).
+
+## When the bytes came from a shadow copy
+
+`--shadow` reads a copy of the volume instead of the volume as it is now. That is
+a different volume with the same geometry, so a report has to say which one it
+read or a reader will take yesterday's state for today's. `info --json` carries
+`volume_source` in its header, absent when the image itself was read, and the
+scan prints the same facts above its table. The JSONL stream is records only and
+has no header line, so a consumer that needs the volume a record came from reads
+`info --json` first:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | what supplied the bytes: `shadow_copy` today |
+| `index` | integer or null | 1-based position in the catalogue the volume keeps |
+| `identifier` | string or null | the copy's identifier, as the volume states it |
+| `created` | string or null | when it was taken, UTC |
+| `notes` | array | what could not be applied, in the same shape as a record's notes |
+
+The records below it are the state of the volume at that moment. A file deleted
+after the copy was taken is still an in-use record there, so it is not in the
+deleted-record list: this stream reports what the volume it read holds, and
+`volume_source` is what tells a consumer which volume that was.
 
 ## Carved files are a separate stream
 

@@ -5,12 +5,12 @@ use std::collections::{BTreeMap, HashMap};
 use crate::error::{Error, Result};
 use crate::ntfs::{self, BootSector, MftRecord};
 use crate::report::DataRun;
-use crate::Image;
+use crate::Volume;
 
 /// Reads MFT records through `$MFT`'s own runlist, so a fragmented `$MFT` is
 /// handled the same way as a contiguous one.
 pub struct MftReader<'a> {
-    img: &'a mut Image,
+    img: &'a mut dyn Volume,
     pub boot: BootSector,
     pub mft_runs: Vec<DataRun>,
     pub mft_bytes: u64,
@@ -35,7 +35,7 @@ pub struct MftReader<'a> {
 const BLOCK_RECORDS: u32 = 64;
 
 impl<'a> MftReader<'a> {
-    pub fn open(img: &'a mut Image) -> Result<Self> {
+    pub fn open(img: &'a mut dyn Volume) -> Result<Self> {
         let boot_raw = img.read_at(0, 512)?;
         let boot = BootSector::parse(&boot_raw)?;
 
@@ -71,7 +71,7 @@ impl<'a> MftReader<'a> {
         })
     }
 
-    pub fn image(&mut self) -> &mut Image {
+    pub fn image(&mut self) -> &mut dyn Volume {
         self.img
     }
 
@@ -130,7 +130,7 @@ impl<'a> MftReader<'a> {
         } else {
             let Self { img, mft_runs, .. } = self;
             read_stream(
-                img,
+                &mut **img,
                 mft_runs,
                 self.boot.cluster_size as u64,
                 block_off,
@@ -223,7 +223,7 @@ impl ClusterBitmap {
 /// image. Free of `self` so a caller can hold the runlist by reference while the
 /// image is borrowed mutably.
 fn read_stream(
-    img: &mut Image,
+    img: &mut dyn Volume,
     runs: &[DataRun],
     cluster_size: u64,
     offset: u64,

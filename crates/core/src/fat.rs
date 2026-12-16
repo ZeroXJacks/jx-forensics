@@ -31,7 +31,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
 use crate::report::{Notes, RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
-use crate::scan::{ScanOptions, ScanReport};
+use crate::scan::{Location, ScanOptions, ScanReport};
 use crate::Image;
 
 const ATTR_VOLUME_ID: u8 = 0x08;
@@ -434,8 +434,8 @@ struct Reader {
 }
 
 impl Reader {
-    fn open(path: &Path, password: Option<&str>) -> Result<Self> {
-        let mut image = Image::open_with_password(path, password)?;
+    fn open(path: &Path, at: &Location, password: Option<&str>) -> Result<Self> {
+        let mut image = Image::open_window_with_password(path, at.offset, at.length, password)?;
         let raw = image.read_at(0, 512)?;
         let boot = Boot::probe(&raw).ok_or_else(|| {
             Error::Malformed(
@@ -694,8 +694,8 @@ pub fn is_fat32(path: &Path) -> Result<bool> {
 }
 
 /// Scan a FAT volume for deleted directory entries.
-pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
-    let mut reader = Reader::open(path, opts.ewf_password.as_deref())?;
+pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport> {
+    let mut reader = Reader::open(path, at, opts.ewf_password.as_deref())?;
     let boot = reader.boot.clone();
     let kind = boot.kind;
     let prefix = kind.code_prefix();
@@ -718,6 +718,9 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         volume_serial: boot.serial as u64,
         clusters_allocated: Some(live.len() as u64),
         filesystem: kind.name().to_string(),
+        partition_offset: at.offset,
+        partition_index: at.partition_index,
+        partition_scheme: at.partition_scheme.to_string(),
     };
 
     let mut records: Vec<RecoveredRecord> = Vec::new();
@@ -937,6 +940,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         pro: carve_status_off_fat(opts, kind),
         logreplay: None,
         logfile: None,
+        volume_source: None,
     })
 }
 

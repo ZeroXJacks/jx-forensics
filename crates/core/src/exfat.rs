@@ -41,7 +41,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
 use crate::report::{Notes, RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
-use crate::scan::{ScanOptions, ScanReport};
+use crate::scan::{Location, ScanOptions, ScanReport};
 use crate::Image;
 
 const ENTRY_SIZE: usize = 32;
@@ -193,8 +193,8 @@ struct Reader {
 }
 
 impl Reader {
-    fn open(path: &Path, password: Option<&str>) -> Result<Self> {
-        let mut image = Image::open_with_password(path, password)?;
+    fn open(path: &Path, at: &Location, password: Option<&str>) -> Result<Self> {
+        let mut image = Image::open_window_with_password(path, at.offset, at.length, password)?;
         let raw = image.read_at(0, 512)?;
         let boot =
             Boot::probe(&raw).ok_or_else(|| Error::Malformed("not an exFAT volume".to_string()))?;
@@ -495,8 +495,8 @@ pub fn is_exfat_with(path: &Path, password: Option<&str>) -> Result<bool> {
     Ok(Boot::probe(&raw).is_some())
 }
 
-pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
-    let mut reader = Reader::open(path, opts.ewf_password.as_deref())?;
+pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport> {
+    let mut reader = Reader::open(path, at, opts.ewf_password.as_deref())?;
     let boot = reader.boot.clone();
     let cluster_bytes = boot.cluster_bytes();
     let image_size = reader.image.len();
@@ -518,6 +518,9 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 .count() as u64,
         ),
         filesystem: "exfat".to_string(),
+        partition_offset: at.offset,
+        partition_index: at.partition_index,
+        partition_scheme: at.partition_scheme.to_string(),
     };
 
     // The root directory has no entry set of its own: the boot sector names its
@@ -816,6 +819,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         pro: carve_status_off_ntfs(opts),
         logreplay: None,
         logfile: None,
+        volume_source: None,
     })
 }
 

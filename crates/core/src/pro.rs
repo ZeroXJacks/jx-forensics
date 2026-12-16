@@ -22,6 +22,7 @@ use crate::error::Result;
 use crate::mft::{ClusterBitmap, MftReader};
 use crate::report::{JournalEvidence, JournalSummary};
 use crate::scan::ScanReport;
+use crate::Volume;
 
 /// What the caller asked the paid stage to do, taken from the command line.
 #[derive(Debug, Clone, Default)]
@@ -34,6 +35,11 @@ pub struct ProRequest {
     pub carve: bool,
     /// Cap on how much free space the carve pass reads, in bytes.
     pub carve_max_bytes: u64,
+    /// Read a shadow copy instead of the volume as it is now.
+    pub shadow: bool,
+    /// Which copy, 1-based as the catalogue lists them. `Some(0)` and `None`
+    /// both mean the newest, which is the only one that can be read on its own.
+    pub shadow_index: Option<u32>,
 }
 
 /// Why a paid stage could not be built. The message is shown to the user as is.
@@ -200,10 +206,51 @@ pub trait ProFactory: Send + Sync {
     }
 }
 
+/// A volume the paid stage supplied in place of the image, for the report.
+///
+/// The scan does not know what the layer above it is; this is what the stage
+/// says about it, so a report can name the snapshot it read instead of leaving
+/// a reader to assume it read the volume as it is now.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct SubstitutedVolume {
+    /// What supplied the bytes. `shadow_copy` today.
+    pub kind: String,
+    /// 1-based position in the set the layer holds, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+    /// The identifier the volume states for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identifier: Option<String>,
+    /// When it was taken, as the volume states it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
+    /// What could not be applied, in the same shape a record's notes take.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
 /// One paid stage, alive for the length of one scan.
 pub trait ProStage: Send + Sync {
     /// What this stage will actually do, for the report.
     fn status(&self) -> ProStatus;
+
+    /// A volume to read instead of the image, when the request asked for one.
+    ///
+    /// `at` says where the volume sits in the image, because a shadow copy is a
+    /// copy of a volume and not of a disk. The default is `None`: the scan reads
+    /// the image.
+    fn substitute_volume(
+        &self,
+        _path: &Path,
+        _at: &crate::scan::Location,
+    ) -> Result<Option<Box<dyn Volume>>> {
+        Ok(None)
+    }
+
+    /// What that volume was, for the report. Read after the scan.
+    fn substituted_volume(&self) -> Option<SubstitutedVolume> {
+        None
+    }
     /// Read whatever volume-wide data the journal needs, once, before the loop.
     fn open_journal(&self, reader: &mut MftReader) -> Result<Option<Box<dyn JournalResolver>>>;
     /// Run after the records are collected: carve free space, fill the report.
@@ -261,6 +308,10 @@ impl Capability {
 pub struct ProStatus {
     pub journal: Capability,
     pub carve: Capability,
+    /// Reading a shadow copy as a volume. Named here even in the free build:
+    /// a consumer that finds no shadow-copy section has to be able to tell
+    /// "this build cannot read one" from "this volume has none".
+    pub vss: Capability,
 }
 
 impl ProStatus {
@@ -270,6 +321,9 @@ impl ProStatus {
         Self {
             journal: Capability::no(reason),
             carve: Capability::no(reason),
+            vss: Capability::no(
+                "not in this build: the shadow copy reader is part of the paid edition",
+            ),
         }
     }
 
@@ -278,7 +332,8 @@ impl ProStatus {
         let reason = reason.into();
         Self {
             journal: Capability::no(reason.clone()),
-            carve: Capability::no(reason),
+            carve: Capability::no(reason.clone()),
+            vss: Capability::no(reason),
         }
     }
 
@@ -286,6 +341,7 @@ impl ProStatus {
         Self {
             journal: Capability::yes(),
             carve: Capability::yes(),
+            vss: Capability::yes(),
         }
     }
 }

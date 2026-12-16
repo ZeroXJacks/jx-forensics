@@ -415,9 +415,6 @@ public sealed class SourceViewModel : ObservableObject
         foreach (var (name, symbol, description, feature) in new[]
                  {
                      (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
-                     // VSS is named in licences but not implemented, so it is
-                     // not available whatever the licence says.
-                     (_loc.MVss, "Volume Shadow Copy", _loc.SrcMVssD, ""),
                      (_loc.MCarve, "Carving", _loc.SrcMCarveD, CarveFeature),
                  })
         {
@@ -433,7 +430,7 @@ public sealed class SourceViewModel : ObservableObject
         }
     }
 
-    /// <summary>The two features this component implements, as the engine names them.</summary>
+    /// <summary>The features the engine can run, as it names them.</summary>
     public const string JournalFeature = "scan.usnjrnl";
 
     public const string CarveFeature = "scan.carve";
