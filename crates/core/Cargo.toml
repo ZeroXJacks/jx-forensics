@@ -9,10 +9,12 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+aes = "0.8"
 flate2 = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+sha1 = "0.10"
 sha2 = { workspace = true }
 hex = { workspace = true }
 undelete-license = { path = "../../vendor/undelete-license" }
@@ -22,6 +24,8 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storag
 
 [dev-dependencies]
 flate2 = "1"
+hex = { workspace = true }
+sha2 = { workspace = true }
 
 [features]
 default = []

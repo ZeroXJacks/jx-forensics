@@ -45,6 +45,9 @@ pub struct ScanOptions {
     pub pro: Option<Arc<dyn ProStage>>,
     /// What to report about the paid stage, with the reason when it is absent.
     pub pro_status: ProStatus,
+    /// The password an AD-encrypted EWF container needs. `None` for everything
+    /// else, including plain E01 and Ex01 sets.
+    pub ewf_password: Option<String>,
 }
 
 impl std::fmt::Debug for ScanOptions {
@@ -55,6 +58,7 @@ impl std::fmt::Debug for ScanOptions {
             .field("min_confidence", &self.min_confidence)
             .field("skip_dirs", &self.skip_dirs)
             .field("stream_records", &self.stream_records)
+            .field("ewf_password", &self.ewf_password.as_ref().map(|_| "<set>"))
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
             .finish()
@@ -121,8 +125,8 @@ impl ScanReport {
 /// NTFS boot sector is excluded by its own OEM id before this runs, and FAT32
 /// and exFAT have already been asked, so a stray 0x55AA in a random file does
 /// not become a disk.
-fn whole_disk_note(path: &Path) -> Result<Option<String>> {
-    let mut img = Image::open(path)?;
+fn whole_disk_note(path: &Path, password: Option<&str>) -> Result<Option<String>> {
+    let mut img = Image::open_with_password(path, password)?;
     if img.len() < 1024 {
         return Ok(None);
     }
@@ -181,19 +185,20 @@ fn whole_disk_note(path: &Path) -> Result<Option<String>> {
 pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     // Which decoder runs is decided by the volume's own boot sector, so a
     // caller hands over an image and does not have to know what is on it.
-    if crate::fat32::is_fat32(path)? {
+    let password = opts.ewf_password.as_deref();
+    if crate::fat32::is_fat32_with(path, password)? {
         return crate::fat32::scan(path, opts);
     }
-    if crate::exfat::is_exfat(path)? {
+    if crate::exfat::is_exfat_with(path, password)? {
         return crate::exfat::scan(path, opts);
     }
     // A whole-disk image is the ordinary shape of a real acquisition: sector 0
     // is a partition table, not a volume. Saying "not an NTFS volume" about it
     // blames the file system for a question the user can answer in one step.
-    if let Some(note) = whole_disk_note(path)? {
+    if let Some(note) = whole_disk_note(path, password)? {
         return Err(Error::WholeDisk(note));
     }
-    let mut img = Image::open(path)?;
+    let mut img = Image::open_with_password(path, password)?;
     let mut reader = MftReader::open(&mut img)?;
     let bitmap = reader.load_bitmap()?;
 
