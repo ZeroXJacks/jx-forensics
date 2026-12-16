@@ -95,8 +95,8 @@ pub enum Command {
         #[arg(long)]
         carve_jsonl: Option<String>,
         /// Private key of an EFS certificate, to decrypt encrypted files with.
-        /// A PKCS#8 or PKCS#1 key, PEM or DER. A Windows .pfx converts with
-        /// `openssl pkcs12 -in <key>.pfx -nodes -passin file:<pw> -out key.pem`.
+        /// A PKCS#8 or PKCS#1 key, PEM or DER, or a Windows .pfx (PKCS#12),
+        /// which needs `--efs-password-file`.
         #[arg(long, value_name = "FILE")]
         efs_key: Option<PathBuf>,
         /// File holding the EFS key file's passphrase, when it has one. A

@@ -20,6 +20,7 @@ so.
 | `jx-forensics-journal.img.gz` | no: its tests live with the paid journal reader |
 | `jx-forensics-carve.img.gz` | no: its tests live with the paid carver |
 | `jx-forensics-frag.img.gz` | yes, `crates/core/tests/frag_fixture.rs` (the fixture's own geometry; the stitching test is the carver's) |
+| `efs-test-key.pfx` | yes, `crates/core/tests/efs_scan.rs` and the `efs::pfx` unit tests |
 
 ## What is on the volume
 
@@ -338,14 +339,24 @@ Two keys are committed beside it: `efs-test-key.pem` is the private key that
 opens the file, and `efs-other-key.pem` is one that does not. They are test keys
 for this fixture and nothing else.
 
+`efs-test-key.pfx` is that same key exported the way Windows hands it over: a
+PKCS#12 file written by `openssl pkcs12 -export` with a SHA-256 MAC, PBES2
+inside, and the export password in `efs-test-key.pfx.password` (`secret`). It is
+also the independent check on the `.pfx` reader's key derivation: RFC 7292 states
+the construction but publishes no worked example, so matching a MAC that openssl
+computed is the evidence, and a vector of our own would only show that the code
+agrees with itself.
+
 What the tests read from it: without a key, the record is refused and the refusal
 names that certificate, that user and the `certutil -exportPFX` command, and
 nothing is written; with `efs-test-key.pem`, the file decrypts and the bytes
 written equal the plaintext that was encrypted, trimmed to the file's own size,
-with the digest in the record matching; with `efs-other-key.pem`, the unwrap
-fails, the refusal names the key file and the certificates the stream lists, and
-nothing is written; a record whose `$EFS` attribute has been retyped away says
-the key went with the attribute.
+with the digest in the record matching; the same holds for `efs-test-key.pfx`
+with its password, byte for byte; a `.pfx` given a wrong password is refused at
+the integrity check before anything is decrypted; with `efs-other-key.pem`, the
+unwrap fails, the refusal names the key file and the certificates the stream
+lists, and nothing is written; a record whose `$EFS` attribute has been retyped
+away says the key went with the attribute.
 
 The builder also round-trips the first sector through `openssl enc` with the same
 key and IV, so the cipher is checked against a second implementation rather than

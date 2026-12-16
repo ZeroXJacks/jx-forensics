@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 
 pub mod key;
+pub mod pfx;
 
 /// `$LOGGED_UTILITY_STREAM`, the attribute type the `$EFS` stream lives in.
 pub const AT_LOGGED_UTILITY_STREAM: u32 = 0x100;
@@ -165,10 +166,11 @@ impl EfsStream {
             ));
             if key_accepted {
                 out.push_str(
-                    ", convert it with: openssl pkcs12 -in efs-key.pfx -nodes -passin \
-                     file:<password-file> -out efs-key.pem, then pass that with --efs-key \
-                     efs-key.pem. This build decrypts EFS when it is given that key, and not \
-                     otherwise.",
+                    ", then either pass that .pfx with --efs-key efs-key.pfx and its \
+                     password with --efs-password-file <password-file>, or convert it with: \
+                     openssl pkcs12 -in efs-key.pfx -nodes -passin file:<password-file> -out \
+                     efs-key.pem and pass that with --efs-key efs-key.pem. This build \
+                     decrypts EFS when it is given that key, and not otherwise.",
                 );
             } else {
                 out.push_str(". This build cannot decrypt EFS, so the bytes are not written.");
@@ -478,6 +480,10 @@ mod tests {
         assert!(
             with_key.contains("--efs-key efs-key.pem"),
             "a build with a decryptor says how to use it: {with_key}"
+        );
+        assert!(
+            with_key.contains("--efs-password-file"),
+            "and names the way to open a .pfx with it: {with_key}"
         );
         assert!(
             !with_key.contains("cannot decrypt"),

@@ -13,7 +13,12 @@ aes = "0.8"
 cbc = "0.1"
 des = "0.8"
 flate2 = "1"
-pkcs8 = { version = "0.10", features = ["pem"] }
+cms = "0.3.0-rc.2"
+der = "0.8"
+hmac = "0.12"
+pkcs12 = { version = "0.2.0-rc.0", features = ["kdf"] }
+pkcs5 = { version = "0.8", features = ["alloc", "pbes2", "3des"] }
+pkcs8 = { version = "0.10", features = ["pem", "encryption"] }
 rsa = { version = "0.9", features = ["sha2"] }
 sha1 = "0.10"
 serde = { workspace = true }
