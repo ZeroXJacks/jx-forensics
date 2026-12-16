@@ -206,18 +206,12 @@ NEW = {
     "src.err.unreadable.d": ("{0}", "{0}"),
     # 1.0.2: the extraction button names what it will do, and asks before a second run.
     "ext.run.again": ("استخرج تاني", "Extract again"),
-    "ext.run.confirm": (
-        "ده هيشغّل الاستخراج كله تاني ويكتب كل الملفات في الوجهة من جديد.",
-        "This runs the whole extraction again and rewrites every file in the destination."),
+    "ext.run.confirm": ("هيتشغّل الاستخراج تاني، وممكن يستبدل الملفات اللي اتكتبت قبل كده في نفس المسارات.", "Extraction will run again and may replace previous output at the same paths."),
     "ext.run.confirm.yes": ("أيوه، استخرج تاني", "Yes, extract again"),
     "ext.run.confirm.no": ("إلغاء", "Cancel"),
     # 1.0.2: a volume that was read and holds nothing deleted is a result, and says so.
-    "r2.empty": ("مفيش سجلات محذوفة على الوحدة دي", "No deleted records on this volume"),
-    "r2.empty.d": (
-        "المسح قرأ الوحدة وملقاش حاجة تُستخرج. دي نتيجة مش خطأ: يمكن الوحدة ماكانش فيها محذوفات، "
-        "أو سجلاتها اتعاد استخدامها بعد الحذف.",
-        "The scan read the volume and found nothing to recover. That is a result, not a failure: the "
-        "volume may have had no deletions, or its records were reused after deletion."),
+    "r2.empty": ("مفيش سجلات محذوفة ظهرت في الفحص", "No deleted records found"),
+    "r2.empty.d": ("الفحص قرأ القسم ده ومطلعش سجلات محذوفة. ده ممكن يحصل لو مفيش ملفات اتحذفت، أو لو مُدخلاتها اتشالت أو اتستخدمت تاني.", "The scan read this volume and found no deleted records. There may have been no deletions, or their entries may be gone or reused."),
     "lic.edition.commercial": ("النسخة: تجاري", "Edition: Commercial"),
     "lic.terms.personal": ("شخصي: لشخص واحد على حاسبين كحد أقصى، من دون استخدام تجاري.", "Personal: one person on up to two computers, for non-commercial use."),
     "lic.terms.commercial": ("تجاري: لمنظمة واحدة على حاسبين كحد أقصى.", "Commercial: one organisation on up to two computers."),
