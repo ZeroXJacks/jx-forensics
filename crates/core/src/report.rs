@@ -246,6 +246,25 @@ pub struct RecoveredRecord {
     /// of the bytes written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub efs_decrypted: Option<crate::efs::EfsDecryption>,
+    /// What the `$LogFile` replay did to this record, when it did anything.
+    ///
+    /// Present only for a record whose bytes came from the log rather than from
+    /// the volume. It names the direction the log was applied and the LSN of
+    /// the change, so a reader of the report can go back to the log and check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<ReplayEvidence>,
+}
+
+/// The log record that put a recovered record's bytes in front of this scan.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReplayEvidence {
+    /// `redo` (the state the log says the volume should be in) or `undo` (the
+    /// state before the logged change).
+    pub mode: String,
+    /// LSN of the log record that was applied.
+    pub lsn: u64,
+    /// The operation, by the name the format gives it.
+    pub operation: String,
 }
 
 /// One name a file had while the change journal remembered it.

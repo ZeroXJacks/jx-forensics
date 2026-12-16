@@ -68,6 +68,174 @@ public sealed class CliScanEngine : IScanEngine
         }
     }
 
+    /// <summary>
+    /// Ask the engine what this file is, and when it is not a volume, say what it
+    /// is instead. The engine's own message is kept in <see cref="SourceProbe.Detail"/>
+    /// so the screen can show it; the classification is the part the message
+    /// leaves out, because "not an NTFS volume" is true of a whole disk and of a
+    /// text file alike and the two need different advice.
+    /// </summary>
+    public async Task<SourceProbe> ProbeAsync(string imagePath, CancellationToken cancellationToken)
+    {
+        var result = await RunAsync(new[] { "info", imagePath, "--json" }, null, cancellationToken)
+            .ConfigureAwait(false);
+        if (result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.StdOut))
+        {
+            try
+            {
+                var volume = JsonSerializer.Deserialize(result.StdOut, AppJson.Default.VolumeInfo);
+                if (volume is not null)
+                {
+                    return SourceProbe.Ok(volume);
+                }
+            }
+            catch (JsonException)
+            {
+                // fall through to the classification below
+            }
+        }
+
+        var detail = string.IsNullOrWhiteSpace(result.StdErr) ? string.Empty : result.StdErr.Trim();
+        return Classify(imagePath, detail);
+    }
+
+    /// <summary>
+    /// What a file is, from its first sector. This runs only after the engine has
+    /// refused it, so it never contradicts a volume the engine read.
+    /// </summary>
+    public static SourceProbe Classify(string imagePath, string detail)
+    {
+        var length = 0L;
+        try
+        {
+            length = new FileInfo(imagePath).Length;
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+
+        var head = ReadHead(imagePath, 512);
+
+        // An E01 is a container, not a boot sector: its first bytes say so, and a
+        // refusal there is a broken or unsupported container, not a wrong sector.
+        if (head.Length == 0 || IsE01(head))
+        {
+            return new SourceProbe(null, SourceProblemKind.Unreadable, length, detail);
+        }
+
+        if (head.Length < 512)
+        {
+            return new SourceProbe(null, SourceProblemKind.TooSmall, length, detail);
+        }
+
+        // A filesystem that is there but unreadable is a corrupt volume, not a
+        // wrong file: naming the wrong problem would send the user to the wrong
+        // fix.
+        if (LooksLikeVolume(head))
+        {
+            return new SourceProbe(null, SourceProblemKind.Unreadable, length, detail);
+        }
+
+        if (FirstPartition(head) is { } table)
+        {
+            return new SourceProbe(
+                null, SourceProblemKind.WholeDisk, length, detail, table.Offset, table.Sectors);
+        }
+
+        return new SourceProbe(null, SourceProblemKind.NotAVolume, length, detail);
+    }
+
+    private static byte[] ReadHead(string path, int count)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            var buffer = new byte[count];
+            var read = 0;
+            while (read < count)
+            {
+                var got = stream.Read(buffer, read, count - read);
+                if (got <= 0)
+                {
+                    break;
+                }
+
+                read += got;
+            }
+
+            return read == count ? buffer : buffer[..read];
+        }
+        catch (IOException)
+        {
+            return Array.Empty<byte>();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Array.Empty<byte>();
+        }
+    }
+
+    /// <summary>An EnCase E01 container: EVF at the front of the file.</summary>
+    private static bool IsE01(byte[] head) =>
+        head.Length >= 3 && head[0] == 0x45 && head[1] == 0x56 && head[2] == 0x46;
+
+    /// <summary>The boot-sector signatures of the filesystems this build reads.</summary>
+    private static bool LooksLikeVolume(byte[] head)
+    {
+        static bool At(byte[] bytes, int offset, string text)
+        {
+            if (bytes.Length < offset + text.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (bytes[offset + i] != (byte)text[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return At(head, 3, "NTFS    ")
+            || At(head, 3, "EXFAT   ")
+            || At(head, 54, "FAT32   ")
+            || At(head, 82, "FAT32   ")
+            || At(head, 54, "FAT16   ");
+    }
+
+    /// <summary>
+    /// The first partition of an MBR or protective-MBR disk, as (offset in bytes,
+    /// length in sectors). Null when the sector is not a partition table.
+    /// </summary>
+    private static (ulong Offset, ulong Sectors)? FirstPartition(byte[] head)
+    {
+        if (head.Length < 512 || head[510] != 0x55 || head[511] != 0xAA)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = 446 + (16 * i);
+            var type = head[entry + 4];
+            var start = BitConverter.ToUInt32(head, entry + 8);
+            var count = BitConverter.ToUInt32(head, entry + 12);
+            if (type != 0 && count != 0)
+            {
+                return ((ulong)start * 512, count);
+            }
+        }
+
+        return null;
+    }
+
     public async Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken)
     {
         var jsonl = Path.Combine(Path.GetTempPath(), $"jx-scan-{Guid.NewGuid():N}.jsonl");
