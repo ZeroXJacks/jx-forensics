@@ -23,7 +23,9 @@ IMG="$WORK/efs.img"
 
 mkdir -p "$WORK"
 gunzip -c "$HERE/../../tests/fixtures/jx-forensics-fixture.img.gz" > "$IMG"
-python3 "$HERE/mkefs.py" "$IMG" "$IMG.out"
+python3 "$HERE/mkefs.py" "$IMG" "$IMG.out" \
+    --key "$HERE/../../tests/fixtures/efs-test-key.pem" \
+    --thumbprint 00112233445566778899aabbccddeeff00112233
 mv "$IMG.out" "$IMG"
 
 gzip -9 -c "$IMG" > "$OUT"

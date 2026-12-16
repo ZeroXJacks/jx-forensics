@@ -46,6 +46,10 @@ pub struct ScanOptions {
     pub pro: Option<Arc<dyn ProStage>>,
     /// What to report about the paid stage, with the reason when it is absent.
     pub pro_status: ProStatus,
+    /// The private key of an EFS certificate, when the caller has one. Without
+    /// it an encrypted stream is refused with the certificate it needs; with
+    /// it, the stream is decrypted and written.
+    pub efs_key: Option<Arc<crate::efs::key::EfsKey>>,
     /// The password an AD-encrypted EWF container needs. `None` for everything
     /// else, including plain E01 and Ex01 sets.
     pub ewf_password: Option<String>,
@@ -491,7 +495,7 @@ fn build_record(
     // the refusal can name that certificate instead of saying "encrypted".
     let efs_raw = if encrypted {
         match crate::efs::stream_of(&rec).cloned() {
-            Some(attr) => extract_attr(reader, &attr)?,
+            Some(attr) => read_attribute_bytes(reader, &attr)?,
             None => None,
         }
     } else {
@@ -504,7 +508,7 @@ fn build_record(
     let efs_verdict = if !encrypted {
         None
     } else if let Some(stream) = efs_parsed.as_ref() {
-        Some(stream.refusal(false))
+        Some(stream.refusal(crate::efs::DECRYPTS_WITH_KEY))
     } else {
         Some(
             "EFS-encrypted: the record has no $EFS stream left, so the file's key is gone with it. \
@@ -524,6 +528,7 @@ fn build_record(
         state = RecoveryState::Refused;
         verdict = efs_verdict.clone().unwrap_or_default();
     }
+    let mut efs_decrypted: Option<crate::efs::EfsDecryption> = None;
     let mut extract_refused: Option<String> = None;
     let mut sha256 = None;
     let mut extracted = None;
@@ -540,7 +545,79 @@ fn build_record(
                         .to_string(),
                 );
             } else if encrypted {
-                extract_refused = efs_verdict.clone();
+                match (
+                    opts.efs_key.as_ref(),
+                    efs_parsed.as_ref(),
+                    efs_raw.as_deref(),
+                ) {
+                    (Some(key), Some(stream), Some(raw)) => {
+                        match crate::efs::key::unwrap_file_key(stream, raw, key) {
+                            Ok(file_key) => {
+                                let attr = match rec.data() {
+                                    Some(a) => a.clone(),
+                                    None => return Ok(None),
+                                };
+                                let cipher =
+                                    read_attribute_bytes(reader, &attr)?.unwrap_or_default();
+                                match crate::efs::key::decrypt_stream(&file_key, &cipher) {
+                                    Ok(plain) => {
+                                        // EFS pads the last sector, so the plaintext is longer
+                                        // than the file. The record's own size is the file's.
+                                        let want = fn0.real_size as usize;
+                                        let body = if want > 0 && want <= plain.len() {
+                                            &plain[..want]
+                                        } else {
+                                            &plain[..]
+                                        };
+                                        let out = output_path(dir, &path_str, &fn0.name, index);
+                                        if let Some(parent) = out.parent() {
+                                            std::fs::create_dir_all(parent)?;
+                                        }
+                                        std::fs::write(&out, body)?;
+                                        let digest = crate::efs::key::digest(body);
+                                        efs_decrypted = Some(crate::efs::EfsDecryption {
+                                            certificate: file_key.entry.thumbprint.clone(),
+                                            algorithm: file_key.algorithm_name().to_string(),
+                                            plaintext_sha256: digest.clone(),
+                                            bytes: body.len() as u64,
+                                        });
+                                        state = classify(allocated, total);
+                                        verdict = format!(
+                                            "EFS-encrypted, decrypted with the private key for \
+                                             certificate {} ({}), {} byte(s) written",
+                                            file_key.entry.thumbprint,
+                                            file_key.algorithm_name(),
+                                            body.len()
+                                        );
+                                        notes.coded(
+                                            "ntfs.efs_no_integrity",
+                                            "EFS stores no integrity tag, so the decrypted bytes \
+                                             cannot be checked against the file; they are what the \
+                                             key produced",
+                                        );
+                                        sha256 = Some(digest);
+                                        extracted = Some(out.display().to_string());
+                                    }
+                                    Err(e) => {
+                                        extract_refused = Some(format!(
+                                            "EFS-encrypted: the file's key was unwrapped with \
+                                             certificate {}, but its bytes could not be \
+                                             decrypted: {e}",
+                                            file_key.entry.thumbprint
+                                        ));
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                extract_refused = Some(format!(
+                                    "EFS-encrypted: {e}. The file needs the private key for one of \
+                                     the certificates listed in its $EFS stream."
+                                ));
+                            }
+                        }
+                    }
+                    _ => extract_refused = efs_verdict.clone(),
+                }
             } else {
                 let out = output_path(dir, &path_str, &fn0.name, index);
                 let (digest, note) = extract_to_file(reader, &rec, bitmap, &out)?;
@@ -661,6 +738,7 @@ fn build_record(
         compressed,
         extract_refused,
         efs: efs_parsed,
+        efs_decrypted,
         replay: replay_here.map(|(mode, change)| crate::report::ReplayEvidence {
             mode: mode.as_str().to_string(),
             lsn: change.lsn,
@@ -1075,6 +1153,48 @@ fn write_chunk(
     hasher.update(buf);
     *written += buf.len() as u64;
     Ok(())
+}
+
+/// Read an attribute's bytes as they sit on the volume, flag or no flag.
+///
+/// `extract_attr` refuses a compressed or encrypted attribute, which is right
+/// for extraction and wrong for the two things EFS needs: the `$EFS` stream and
+/// the ciphertext of the file it protects.
+fn read_attribute_bytes(
+    reader: &mut MftReader<'_>,
+    attr: &ntfs::Attribute,
+) -> Result<Option<Vec<u8>>> {
+    if !attr.non_resident {
+        return Ok(Some(attr.value.clone()));
+    }
+    let n = if attr.data_size > 0 {
+        attr.data_size
+    } else {
+        attr.init_size
+    };
+    if n == 0 {
+        return Ok(Some(Vec::new()));
+    }
+    let cluster_bytes = reader.boot.cluster_size as u64;
+    let mut out = Vec::with_capacity(n as usize);
+    let mut written = 0u64;
+    for run in &attr.runs {
+        if written >= n {
+            break;
+        }
+        let want = (run.clusters * cluster_bytes).min(n - written);
+        match run.lcn {
+            None => out.extend(std::iter::repeat(0u8).take(want as usize)),
+            Some(lcn) => {
+                let bytes = reader
+                    .image()
+                    .read_at(lcn as u64 * cluster_bytes, want as usize)?;
+                out.extend_from_slice(&bytes);
+            }
+        }
+        written += want;
+    }
+    Ok(Some(out))
 }
 
 /// Extract one attribute's bytes, with the same cluster rules as the file's own

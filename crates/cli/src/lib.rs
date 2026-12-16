@@ -94,6 +94,16 @@ pub enum Command {
         /// Write the carved items here as their own JSONL stream.
         #[arg(long)]
         carve_jsonl: Option<String>,
+        /// Private key of an EFS certificate, to decrypt encrypted files with.
+        /// A PKCS#8 or PKCS#1 key, PEM or DER. A Windows .pfx converts with
+        /// `openssl pkcs12 -in <key>.pfx -nodes -passin file:<pw> -out key.pem`.
+        #[arg(long, value_name = "FILE")]
+        efs_key: Option<PathBuf>,
+        /// File holding the EFS key file's passphrase, when it has one. A
+        /// password on the command line would land in shell history, so this is
+        /// the only way in.
+        #[arg(long, value_name = "FILE", requires = "efs_key")]
+        efs_password_file: Option<PathBuf>,
         /// Apply the volume's `$LogFile` before the scan, in memory: `redo`
         /// brings records forward to the state the log recorded, `undo` puts
         /// them back the way they were before the logged change. The image is
@@ -181,6 +191,8 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             carve_max_mib,
             carve_jsonl,
             stream,
+            efs_key,
+            efs_password_file,
             replay_logfile,
         } => {
             if let Some(dir) = &extract {
@@ -220,6 +232,33 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 stream_records: false,
                 pro: stage,
                 pro_status: status,
+                efs_key: match efs_key.as_ref() {
+                    Some(path) => {
+                        let password = match efs_password_file.as_ref() {
+                            Some(file) => {
+                                let text = std::fs::read_to_string(file).map_err(|e| {
+                                    jx_forensics_core::Error::Open {
+                                        path: file.display().to_string(),
+                                        source: e,
+                                    }
+                                })?;
+                                Some(text.trim_end_matches(['\r', '\n']).to_string())
+                            }
+                            None => None,
+                        };
+                        match jx_forensics_core::efs::key::EfsKey::from_file(
+                            path,
+                            password.as_deref(),
+                        ) {
+                            Ok(key) => Some(std::sync::Arc::new(key)),
+                            Err(e) => {
+                                eprintln!("error: {e}");
+                                return Ok(ExitCode::from(1));
+                            }
+                        }
+                    }
+                    None => None,
+                },
                 replay: match replay_logfile.as_deref() {
                     Some("redo") => Some(jx_forensics_core::logfile::replay::ReplayMode::Redo),
                     Some("undo") => Some(jx_forensics_core::logfile::replay::ReplayMode::Undo),

@@ -16,13 +16,25 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
+use jx_forensics_core::efs::key::EfsKey;
 use jx_forensics_core::{scan_image, ScanOptions};
+
+/// The fixture's plaintext, rebuilt here rather than trusted from a hash: the
+/// builder writes byte `i` as `(i * 31 + 7) & 0xFF`.
+fn expected_plaintext(size: usize) -> Vec<u8> {
+    (0..size).map(|i| ((i * 31) + 7) as u8).collect()
+}
+
+fn key(name: &str) -> std::sync::Arc<EfsKey> {
+    let path = fixture_dir().join(name);
+    std::sync::Arc::new(EfsKey::from_file(&path, None).expect("the test key loads"))
+}
 
 const FIXTURE: &str = "jx-forensics-efs.img.gz";
 /// The record `mkefs.py` marks.
 const EFS_RECORD: u32 = 73;
 /// What `mkefs.py` writes into the stream.
-const THUMBPRINT: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3";
+const THUMBPRINT: &str = "00112233445566778899aabbccddeeff00112233";
 const USER_NAME: &str = "JX-LAB\\ibrahim";
 
 fn fixture_dir() -> PathBuf {
@@ -121,6 +133,19 @@ fn scan(path: &Path, extract: Option<PathBuf>) -> jx_forensics_core::ScanReport 
     scan_image(path, &opts).expect("scan succeeds")
 }
 
+fn scan_with_key(
+    path: &Path,
+    extract: Option<PathBuf>,
+    key: std::sync::Arc<EfsKey>,
+) -> jx_forensics_core::ScanReport {
+    let opts = ScanOptions {
+        extract_dir: extract,
+        efs_key: Some(key),
+        ..ScanOptions::default()
+    };
+    scan_image(path, &opts).expect("scan succeeds")
+}
+
 #[test]
 fn an_encrypted_record_names_the_certificate_the_file_needs() {
     let scratch = scratch("listing");
@@ -162,11 +187,25 @@ fn an_encrypted_record_names_the_certificate_the_file_needs() {
         record.verdict
     );
     assert!(
-        !record.verdict.contains("--efs-key"),
-        "a build that cannot take a key must not suggest the flag: {}",
+        record.verdict.contains("openssl pkcs12"),
+        "and the one command that turns a .pfx into a key this build reads: {}",
+        record.verdict
+    );
+    assert!(
+        record.verdict.contains("--efs-key efs-key.pem"),
+        "and the flag of this build, which does take a key: {}",
+        record.verdict
+    );
+    assert!(
+        !record.verdict.contains("cannot decrypt"),
+        "a build with a decryptor must not deny it: {}",
         record.verdict
     );
     assert_eq!(record.sha256, None, "no bytes were written");
+    assert!(
+        record.efs_decrypted.is_none(),
+        "nothing was decrypted without a key"
+    );
 }
 
 #[test]
@@ -239,6 +278,83 @@ fn an_encrypted_record_with_no_efs_stream_says_the_key_is_gone() {
             .contains("No certificate brings this file back"),
         "and says a key would not help: {}",
         record.verdict
+    );
+}
+
+#[test]
+fn a_key_file_decrypts_the_file_and_the_bytes_are_the_ones_encrypted() {
+    let scratch = scratch("decrypt");
+    let out = scratch.0.join("out");
+    let path = image_of(&scratch, |_| {});
+    let report = scan_with_key(&path, Some(out.clone()), key("efs-test-key.pem"));
+    let record = report
+        .records
+        .iter()
+        .find(|r| r.mft_record == EFS_RECORD)
+        .expect("the encrypted record is reported");
+
+    let decrypted = record
+        .efs_decrypted
+        .as_ref()
+        .expect("the record says it was decrypted");
+    assert_eq!(decrypted.certificate, THUMBPRINT);
+    assert_eq!(decrypted.algorithm, "AES-256-CBC");
+    assert_eq!(decrypted.bytes, 100_000, "trimmed to the file's own size");
+
+    // The bytes on disk are the ones the builder encrypted, at the file's size.
+    let written = std::fs::read(out.join("Docs").join("victim.bin")).expect("the file is written");
+    assert_eq!(written.len(), 100_000);
+    assert_eq!(
+        written,
+        expected_plaintext(100_000),
+        "the plaintext is the one that went in"
+    );
+    assert_eq!(
+        record.sha256.as_deref(),
+        Some(decrypted.plaintext_sha256.as_str()),
+        "the hash in the record is the hash of what was written"
+    );
+    assert!(
+        record.verdict.contains("decrypted with the private key"),
+        "{}",
+        record.verdict
+    );
+    assert!(
+        record.notes.iter().any(|n| n.contains("no integrity tag")),
+        "the record says the bytes cannot be checked: {:?}",
+        record.notes
+    );
+}
+
+#[test]
+fn a_key_for_another_certificate_is_refused_and_writes_nothing() {
+    let scratch = scratch("wrongkey");
+    let out = scratch.0.join("out");
+    let path = image_of(&scratch, |_| {});
+    let report = scan_with_key(&path, Some(out.clone()), key("efs-other-key.pem"));
+    let record = report
+        .records
+        .iter()
+        .find(|r| r.mft_record == EFS_RECORD)
+        .expect("the encrypted record is reported");
+
+    assert!(record.efs_decrypted.is_none());
+    assert_eq!(record.extracted, None);
+    let refused = record
+        .extract_refused
+        .as_ref()
+        .expect("the refusal is in the record");
+    assert!(
+        refused.contains("none of the 1 wrapped key(s)"),
+        "the refusal says the key did not fit: {refused}"
+    );
+    assert!(
+        refused.contains("efs-other-key.pem"),
+        "and names the key file it tried, never its contents: {refused}"
+    );
+    assert!(
+        !out.join("Docs").join("victim.bin").exists(),
+        "no file was written for a key that does not fit"
     );
 }
 

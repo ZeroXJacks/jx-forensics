@@ -24,10 +24,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 
+pub mod key;
+
 /// `$LOGGED_UTILITY_STREAM`, the attribute type the `$EFS` stream lives in.
 pub const AT_LOGGED_UTILITY_STREAM: u32 = 0x100;
 /// The name of that attribute on an encrypted file.
 pub const EFS_STREAM_NAME: &str = "$EFS";
+/// Whether this build can decrypt EFS when it is given a key.
+///
+/// The refusal is built from this, not from a sentence about what no build can
+/// do: a binary that cannot decrypt must not suggest a flag it does not have,
+/// and one that can must not deny it.
+pub const DECRYPTS_WITH_KEY: bool = true;
 /// `EFS_ATTR_HEADER` is this long: three 16-byte hashes follow the first four
 /// words, then the two array offsets and a reserved word.
 pub const ATTR_HEADER_LEN: usize = 0x4C;
@@ -73,6 +81,23 @@ pub struct EfsEntry {
     pub provider: Option<String>,
     /// Size of the encrypted file encryption key in this entry.
     pub encrypted_key_bytes: u32,
+    /// Where the wrapped key sits in the stream. Not reported: it is a byte
+    /// offset inside one attribute, useful only to the code that unwraps it.
+    #[serde(skip)]
+    pub fek_at: usize,
+}
+
+/// What a file's key turned out to be, once a key file opened it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EfsDecryption {
+    /// The certificate whose private key unwrapped the file's key.
+    pub certificate: String,
+    /// The algorithm the stream named, such as `AES-256-CBC`.
+    pub algorithm: String,
+    /// SHA-256 of the decrypted content, at the file's own size.
+    pub plaintext_sha256: String,
+    /// Bytes written.
+    pub bytes: u64,
 }
 
 /// What the `$EFS` stream holds.
@@ -139,11 +164,14 @@ impl EfsStream {
                 entry.thumbprint
             ));
             if key_accepted {
-                out.push_str(", then pass --efs-key efs-key.pfx --efs-password-file <file>.");
-            } else {
                 out.push_str(
-                    ". This build does not decrypt EFS yet, so the bytes are not written.",
+                    ", convert it with: openssl pkcs12 -in efs-key.pfx -nodes -passin \
+                     file:<password-file> -out efs-key.pem, then pass that with --efs-key \
+                     efs-key.pem. This build decrypts EFS when it is given that key, and not \
+                     otherwise.",
                 );
+            } else {
+                out.push_str(". This build cannot decrypt EFS, so the bytes are not written.");
             }
         }
         out
@@ -283,6 +311,11 @@ pub fn parse(stream: &[u8]) -> Result<EfsStream> {
                 container: None,
                 provider: None,
                 encrypted_key_bytes: fek_size,
+                fek_at: if fek_off == 0 {
+                    0
+                } else {
+                    field + fek_off as usize
+                },
             };
             if cred_off != 0 && cred + 0x1C <= limit {
                 entry.sid = sid_at(stream, cred, u32le(stream, cred + 4).unwrap_or(0));
@@ -436,6 +469,19 @@ mod tests {
         assert!(
             !text.contains("--efs-key"),
             "a build without key support must not suggest a flag it does not have: {text}"
+        );
+        assert!(
+            text.contains("This build cannot decrypt EFS"),
+            "the sentence is about this build, not about every build: {text}"
+        );
+        let with_key = parsed.refusal(true);
+        assert!(
+            with_key.contains("--efs-key efs-key.pem"),
+            "a build with a decryptor says how to use it: {with_key}"
+        );
+        assert!(
+            !with_key.contains("cannot decrypt"),
+            "and does not deny a capability it has: {with_key}"
         );
     }
 

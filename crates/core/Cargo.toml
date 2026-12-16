@@ -10,11 +10,15 @@ authors.workspace = true
 
 [dependencies]
 aes = "0.8"
+cbc = "0.1"
+des = "0.8"
 flate2 = "1"
+pkcs8 = { version = "0.10", features = ["pem"] }
+rsa = { version = "0.9", features = ["sha2"] }
+sha1 = "0.10"
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-sha1 = "0.10"
 sha2 = { workspace = true }
 hex = { workspace = true }
 undelete-license = { path = "../../vendor/undelete-license" }

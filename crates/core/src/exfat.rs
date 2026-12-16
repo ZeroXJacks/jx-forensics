@@ -570,6 +570,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 replay: None,
                 extract_refused: None,
                 efs: None,
+                efs_decrypted: None,
             });
 
             if set.directory && first >= 2 && taken == 0 {

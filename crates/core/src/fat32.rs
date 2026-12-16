@@ -665,6 +665,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 replay: None,
                 extract_refused: None,
                 efs: None,
+                efs_decrypted: None,
             });
 
             if e.is_directory() && e.deleted() && first >= 2 {
