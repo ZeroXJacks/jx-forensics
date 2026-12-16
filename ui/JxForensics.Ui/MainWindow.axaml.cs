@@ -73,12 +73,12 @@ public partial class MainWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "NTFS image",
+                Title = vm.Loc.SrcDropBig,
                 AllowMultiple = false,
                 FileTypeFilter = new[]
                 {
-                    new FilePickerFileType("Disk images") { Patterns = new[] { "*.dd", "*.img", "*.raw", "*.bin", "*.e01", "*.E01" } },
-                    new FilePickerFileType("All files") { Patterns = new[] { "*" } },
+                    new FilePickerFileType(vm.Loc.SrcPickerImages) { Patterns = new[] { "*.dd", "*.img", "*.raw", "*.bin", "*.e01", "*.E01", "*.ex01", "*.Ex01", "*.EX01" } },
+                    new FilePickerFileType(vm.Loc.CommonPickerAll) { Patterns = new[] { "*" } },
                 },
             });
             return files.Count > 0 ? files[0].TryGetLocalPath() : null;
@@ -98,12 +98,12 @@ public partial class MainWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Licence file",
+                Title = vm.Loc.LicImport,
                 AllowMultiple = false,
                 FileTypeFilter = new[]
                 {
-                    new FilePickerFileType("Licence") { Patterns = new[] { "*.license", "*.txt" } },
-                    new FilePickerFileType("All files") { Patterns = new[] { "*" } },
+                    new FilePickerFileType(vm.Loc.LicTitle) { Patterns = new[] { "*.license", "*.txt" } },
+                    new FilePickerFileType(vm.Loc.CommonPickerAll) { Patterns = new[] { "*" } },
                 },
             });
             return files.Count > 0 ? files[0].TryGetLocalPath() : null;

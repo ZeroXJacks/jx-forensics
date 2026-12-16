@@ -31,8 +31,8 @@ two are checked against each other on the same image.
 | `extracted` | string or null | path the bytes were written to |
 | `state` | string | the verdict as a machine value: `intact`, `partial`, `overwritten`, `resident`, `refused`, `no_data`, `directory` |
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
-| `compressed` | boolean | true when the file's own stream is NTFS-compressed, so its bytes are not written |
-| `extract_refused` | string or null | why content was not extracted when it was not: `compressed: ...` or `encrypted: ...` |
+| `compressed` | boolean | true when the file's own stream is NTFS-compressed; the flag alone does not indicate a refusal |
+| `extract_refused` | string or null | why extraction refused the stream, when applicable; for example malformed LZNT1 or a missing EFS key |
 | `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT12, FAT16 or FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
 
@@ -71,8 +71,9 @@ Content is written only when the bytes can be stated honestly:
   is written; a unit that does not decode, or that sits on a cluster another
   file now owns, refuses the whole record with the reason in `extract_refused`
   and removes anything already written for it;
-- an encrypted stream is refused with the reason in `extract_refused`, because
-  EFS is not decrypted in this build.
+- an EFS-encrypted stream is decrypted when the CLI has the matching key and
+  the necessary metadata; otherwise it is refused with the reason in
+  `extract_refused`. A successful decryption does not authenticate the data.
 
 ## The efs section
 

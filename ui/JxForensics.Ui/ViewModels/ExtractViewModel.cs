@@ -369,7 +369,7 @@ public sealed class ExtractViewModel : ObservableObject
         // An overwritten record is skipped, not failed: the engine refused to write
         // another file's bytes, which is the correct outcome, not an error.
         var overwritten = record.Recovery == RecoveryState.Overwritten;
-        // A compressed or encrypted stream is refused on purpose. It is a skip with
+        // A stream the engine could not decode or decrypt is a skip with
         // a reason, and the reason is the engine's own sentence.
         var refused = record.Recovery == RecoveryState.Refused;
         // "Verified" is a claim about bytes, so it is checked: the file just written

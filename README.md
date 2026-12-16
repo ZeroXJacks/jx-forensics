@@ -6,7 +6,7 @@ Rust engine, command line, Avalonia desktop app.
 
 The free desktop and command-line downloads are on the
 [GitHub releases page](https://github.com/ZeroXJacks/jx-forensics/releases).
-The capabilities below are in v1.0.3. The engine reads images, not live disks,
+The capabilities below are in v1.0.4. The engine reads images, not live disks,
 and never writes back to the source.
 
 ## What it does not do
@@ -19,7 +19,7 @@ and never writes back to the source.
 - Nothing is promised on an SSD with TRIM enabled. The drive may erase the data
   before an image is ever taken.
 
-## What's in v1.0.3
+## What's in v1.0.4
 
 | Part | State |
 |---|---|
@@ -32,7 +32,7 @@ and never writes back to the source.
 | E01 and Ex01 | Opens single- and multi-segment E01 and Ex01 sets starting at the first segment; use CLI `--password-file` for a supported AD-encrypted set. Logical evidence files (`.L01`, `.Lx01`), bzip2 chunks, EnCase's unpublished EWF v2 encryption and certificate-sealed AD sets are refused. EnCase- and FTK-written containers have not been tested; see [the fixture notes](tests/fixtures/README.md). |
 | MBR and GPT | Scans the only readable partition automatically, including MBR logical partitions. The CLI lists candidates when several are readable; choose one with `--partition <n>`. GPT header and table CRCs are checked. |
 | CLI | Scans, extracts and writes JSONL. Use it for EFS keys and passwords, AD passwords, explicit partition selection and `$LogFile` replay. |
-| Avalonia desktop | Runs the bundled CLI, shows deleted records and verifies extracted files by hashing them on disk. The desktop does not expose the advanced CLI flags above. |
+| Avalonia desktop | Runs the bundled CLI, shows deleted records and verifies extracted files by hashing them on disk. The desktop opens raw images and unencrypted E01/Ex01 sets, starting at the first segment. It does not expose AD passwords, EFS keys, explicit partition selection or `$LogFile` replay. |
 | Paid capabilities | `$UsnJrnl` reconstruction, free-space carving and shadow-copy recovery are not in these downloads. |
 
 ## Quickstart

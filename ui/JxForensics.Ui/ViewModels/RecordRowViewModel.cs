@@ -49,7 +49,7 @@ public sealed class RecordRowViewModel
         : PathFromJournal ? _loc.MUsn
         : _loc.MMft;
 
-    /// <summary>A FAT32 entry, so the panel says "entry" and not "MFT record".</summary>
+    /// <summary>A FAT entry, so the panel says "entry" and not "MFT record".</summary>
     public bool PathFromFat =>
         string.Equals(_record.PathSource, "fat", StringComparison.OrdinalIgnoreCase);
 
@@ -60,7 +60,7 @@ public sealed class RecordRowViewModel
     /// <summary>Either directory-entry filesystem.</summary>
     public bool PathFromEntrySet => PathFromFat || PathFromExfat;
 
-    /// <summary>The contiguous-extent sentence, for a FAT32 record only.</summary>
+    /// <summary>The contiguous-extent sentence, for a FAT record only.</summary>
     public string ChainNote => PathFromFat ? _loc.RecFatChain : string.Empty;
 
     public bool PathFromJournal => _record.Journal is { PathComplete: true };

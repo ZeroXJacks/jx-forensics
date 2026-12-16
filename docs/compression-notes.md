@@ -152,8 +152,9 @@ accepts that file and refuses the one that was never compressed.
   assumed.
 - A record whose compression unit field is outside 1..=16 is refused rather than
   guessed at.
-- EFS encryption is still detected and refused: it is not decoded, and nothing
-  is written for it.
+- EFS encryption is separate from LZNT1 compression. To decrypt EFS, use the CLI
+  with `--efs-key` and the matching private key. Without the matching key or
+  the necessary EFS metadata, nothing is written for that stream.
 
 ## What is still unproven
 

@@ -10,7 +10,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <RootNamespace>JxForensics.Ui</RootNamespace>
     <AssemblyName>JxForensics.Ui</AssemblyName>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <Product>JX Forensics</Product>
     <AssemblyTitle>JX Forensics</AssemblyTitle>
     <Company>Ibrahim Zein</Company>

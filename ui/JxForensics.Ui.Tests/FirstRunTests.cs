@@ -81,6 +81,71 @@ public class FirstRunTests
         Assert.Contains("run list", probe.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("fat12")]
+    [InlineData("fat16")]
+    [InlineData("fat32")]
+    public async Task All_fat_widths_are_directory_entries_and_not_mft_records(string fs)
+    {
+        Localization.Set(Lang.English);
+        var volume = new VolumeInfo { Filesystem = fs };
+        var vm = new SourceViewModel(new ProbeEngine(SourceProbe.Ok(volume)), new Loc());
+        await vm.LoadAsync("/evidence/fat.img");
+        vm.BuildMethods();
+        Assert.True(volume.IsFat);
+        Assert.True(volume.IsEntrySet);
+        Assert.Equal("FAT", vm.Methods[0].Name);
+        Assert.Contains("FAT12, FAT16 and FAT32", vm.Methods[0].Description, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("455646090D0AFF00")]
+    [InlineData("455646320D0A8100")]
+    [InlineData("4C5646090D0AFF00")]
+    [InlineData("4C4546320D0A8100")]
+    [InlineData("4144435259505400")]
+    public void Ewf_container_refusals_keep_the_engine_reason(string signature)
+    {
+        var path = Scratch("container", Convert.FromHexString(signature));
+        var probe = CliScanEngine.Classify(path, "container refused by the engine");
+        Assert.Equal(SourceProblemKind.Unreadable, probe.Kind);
+        Assert.Equal("container refused by the engine", probe.Detail);
+    }
+
+    [Fact]
+    public void The_current_capability_copy_is_present_in_all_eight_languages()
+    {
+        try
+        {
+            foreach (var lang in Localization.All)
+            {
+                Localization.Set(lang);
+                var loc = new Loc();
+                Assert.Contains("E01", loc.SrcDropUnsupported);
+                Assert.Contains("Ex01", loc.SrcDropUnsupported);
+                Assert.Contains("AFF4", loc.SrcDropUnsupported);
+                Assert.Contains("FAT12", loc.SrcErrNotavolumeD);
+                Assert.Contains("FAT16", loc.SrcErrNotavolumeD);
+                Assert.Contains("MBR", loc.SrcErrNotavolumeD);
+                Assert.Contains("GPT", loc.SrcErrNotavolumeD);
+                Assert.Contains("--partition", loc.SrcErrWholediskFix);
+                Assert.Contains("$LogFile", loc.SrcCliOptions);
+                Assert.Contains("EFS", loc.SrcCliOptions);
+                Assert.Contains("Apache-2.0", loc.ALicenceV);
+                Assert.DoesNotContain("macOS", loc.APlatformV);
+                if (lang != Lang.English)
+                {
+                    Assert.NotEqual(StringTable.All["src.drop.unsupported"].En, loc.SrcDropUnsupported);
+                    Assert.NotEqual(StringTable.All["src.cli.options"].En, loc.SrcCliOptions);
+                }
+            }
+        }
+        finally
+        {
+            Localization.Set(Lang.English);
+        }
+    }
+
     [Fact]
     public async Task The_scan_button_is_live_only_for_a_volume()
     {

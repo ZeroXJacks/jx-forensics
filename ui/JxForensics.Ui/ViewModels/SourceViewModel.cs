@@ -139,7 +139,7 @@ public sealed class SourceViewModel : ObservableObject
         { Kind: SourceProblemKind.WholeDisk } p => string.Format(
             CultureInfo.InvariantCulture,
             _loc.SrcErrWholediskD,
-            CliScanEngine.FormatBytes(p.PartitionOffset)),
+            string.IsNullOrEmpty(p.Detail) ? _loc.CommonNa : p.Detail),
         { Kind: SourceProblemKind.NotAVolume } => _loc.SrcErrNotavolumeD,
         { Kind: SourceProblemKind.Unreadable } p => string.Format(
             CultureInfo.InvariantCulture,
@@ -152,17 +152,11 @@ public sealed class SourceViewModel : ObservableObject
     public bool HasProblemFix => _probe?.Kind is SourceProblemKind.WholeDisk or SourceProblemKind.NotAVolume;
 
     /// <summary>
-    /// What to do about it. The whole-disk case carries the real numbers, because
-    /// "extract the partition first" without the offset is a puzzle, not a fix.
+    /// What to do about it. Let the CLI list and select readable partitions.
     /// </summary>
     public string ProblemFix => _probe switch
     {
-        { Kind: SourceProblemKind.WholeDisk } p => string.Format(
-            CultureInfo.InvariantCulture,
-            _loc.SrcErrWholediskFix,
-            _imagePath ?? string.Empty,
-            p.PartitionStartSector.ToString(CultureInfo.InvariantCulture),
-            p.PartitionSectors.ToString(CultureInfo.InvariantCulture)),
+        { Kind: SourceProblemKind.WholeDisk } => _loc.SrcErrWholediskFix,
         { Kind: SourceProblemKind.NotAVolume } => _loc.SrcErrNotavolumeFix,
         _ => string.Empty,
     };
@@ -389,7 +383,7 @@ public sealed class SourceViewModel : ObservableObject
     {
         Methods.Clear();
         // Which method is available depends on the filesystem that was actually
-        // read: an MFT row on a FAT32 volume would be a claim about a table that
+        // read: an MFT row on a FAT volume would be a claim about a table that
         // does not exist there.
         var fat = Volume?.IsFat ?? false;
         var exfat = Volume?.IsExfat ?? false;
@@ -414,7 +408,7 @@ public sealed class SourceViewModel : ObservableObject
         }
         foreach (var (name, symbol, description, feature) in new[]
                  {
-                     (_loc.MTrinity, "$LogFile · $UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
+                     (_loc.MTrinity, "$UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
                      (_loc.MCarve, "Carving", _loc.SrcMCarveD, CarveFeature),
                  })
         {

@@ -3,15 +3,15 @@
 ## Shape
 
 ```
-Avalonia UI (.NET 9)      one screen today: pick image, scan, list, extract
+Avalonia UI (.NET 9)      source, results, extraction, licence and about
         |  IScanEngine
         |  (today: subprocess -> `jx-forensics scan --jsonl -`)
-Rust core                 $MFT, $Bitmap, runlists, path rebuild, extraction
+Rust core                 NTFS, FAT12/16/32, exFAT, containers and partitions
         |  JSONL
 any script                the same stream the UI reads
 ```
 
-The UI does not parse NTFS and does not open the image. It asks `IScanEngine`,
+The UI does not decode the filesystem; it asks `IScanEngine`,
 and the only implementation shells out to the CLI and reads JSONL. That is a
 deliberate placeholder: when the FFI layer exists (`cdylib` + `csbindgen`), it
 becomes a second implementation of the same interface and the UI does not
@@ -26,8 +26,7 @@ change. One engine, one place where recovery logic lives.
    is used. The chosen volume becomes a window of the image (`Image::open_window`),
    so every offset above this stage is a volume offset, which is what NTFS and
    FAT record. One readable volume is scanned and named; more
-   than one is refused with the list, because picking one quietly would be a claim
-   the image does not support.
+   than one requires explicit selection with `--partition <n>`.
 1. **Boot sector** (`ntfs::BootSector::parse`). Bytes per sector, sectors per
    cluster, `$MFT` LCN, record size (signed: negative means "2^n bytes"),
    volume serial. Anything implausible is an error, not a guess.
@@ -50,9 +49,16 @@ change. One engine, one place where recovery logic lives.
 the runlist of each, hashes with SHA-256 and writes under the record's own
 folder path inside the destination. A sparse run is written as zeros. A
 compressed stream is decoded unit by unit (`lznt1::decompress`) and written
-only if every unit decodes; an encrypted stream is refused with its reason,
-because EFS is not decrypted in this build. Extraction never targets the image
-path.
+only if every unit decodes. An EFS stream can be decrypted when the CLI is
+given the matching key; without it or the necessary metadata, extraction
+refuses the stream. EFS does not authenticate the output. Extraction never
+targets the image path.
+
+Outside NTFS, FAT12, FAT16 and FAT32 read directory entries, with an explicitly
+assumed contiguous extent if deletion cleared the chain. exFAT follows a
+fragmented directory's FAT chain when it survives and reports truncation when
+it does not. The desktop uses the same engine, but provides no input for AD
+passwords or EFS keys, no `--partition` selector, and no `$LogFile` replay control.
 
 ## Confidence
 
@@ -97,9 +103,10 @@ MFT record cannot be overwritten without the record itself being reused.
   place of the image (`ProStage::substitute_volume`), and `scan_volume` is the
   entry point that scans any `Volume`. A layer that derives a volume's bytes
   needs nothing else from here.
-- No E01 beyond the one shape `crate::ewf` reads: a single segment, EWF version
-  1, zlib chunks. A split set, version 2 (`LVF`), LZ4 chunks or an encrypted
-  segment is refused with the reason, not partially read.
+- `crate::ewf` reads E01 (EWF v1) and Ex01 (EWF v2) in single- or multi-segment
+  sets, and password-protected AD wrappers via the CLI. Logical evidence files,
+  bzip2 chunks, unpublished EnCase EWF v2 encryption, and AD sets sealed to a
+  certificate or raw key are not supported. AFF4 is not supported.
 - No repair. When it exists it will be deterministic container repair
   (headers, `moov`, zip), never generated content passed off as evidence.
 - No licensing code. This is the free edition; the paid features and their

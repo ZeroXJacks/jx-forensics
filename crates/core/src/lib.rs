@@ -40,7 +40,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-/// A read-only disk image, raw or inside an E01 container.
+/// A read-only raw disk image or E01/Ex01 container, including split sets.
 ///
 /// There is no write path in this type at all. That is the image-first rule
 /// expressed as an API: the recovery engine cannot modify the source even by
