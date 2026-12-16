@@ -300,7 +300,14 @@ public sealed class MainWindowViewModel : ObservableObject
         Results.Load(outcome, Source.ImageName);
         Extract.SetImage(Source.ImagePath);
         Extract.SetPlan(outcome.Records);
-        Step = Step.Results;
+        // A register with no rows is only an answer when the volume was read. A
+        // scan that could not read the source stays on the source screen with the
+        // reason on it, instead of showing an empty register that reads as
+        // "nothing was found".
+        if (outcome.Records.Count > 0 || Source.IsUsable)
+        {
+            Step = Step.Results;
+        }
     }
 }
 

@@ -24,8 +24,9 @@ use jx_forensics_core::{scan_image, RecoveredRecord, ScanOptions};
 #[command(
     name = "jx-forensics",
     version,
-    about = "Recover deleted files from an NTFS, FAT32 or exFAT image, raw or single-segment E01. \
-             Read-only, image-first."
+    about = "Recover deleted files from an NTFS, FAT32 or exFAT image, raw or inside an E01 or \
+             Ex01 container (one segment or a set, AD-encrypted with --password). Read-only, \
+             image-first."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -45,8 +46,17 @@ pub struct Cli {
 pub enum Command {
     /// Scan an image for deleted MFT records.
     Scan {
-        /// Disk image: raw (.dd/.img/.raw) or a single-segment .E01. Never written to.
+        /// Disk image: raw (.dd/.img/.raw), an .E01 or .Ex01 container, or the
+        /// first segment of a set. Never written to.
         image: PathBuf,
+        /// Password for an AD-encrypted container (FTK Imager's AD encryption).
+        /// Appears in this machine's process list while the scan runs; prefer
+        /// --password-file.
+        #[arg(long)]
+        password: Option<String>,
+        /// File holding the password for an AD-encrypted container, one line.
+        #[arg(long, conflicts_with = "password")]
+        password_file: Option<PathBuf>,
         /// Write the JSONL result stream here, or `-` for stdout.
         #[arg(long)]
         jsonl: Option<String>,
@@ -119,8 +129,15 @@ pub enum Command {
     },
     /// Print what the image is, without scanning records.
     Info {
-        /// Disk image: raw (.dd/.img/.raw) or a single-segment .E01. Never written to.
+        /// Disk image: raw (.dd/.img/.raw), an .E01 or .Ex01 container, or the
+        /// first segment of a set. Never written to.
         image: PathBuf,
+        /// Password for an AD-encrypted container.
+        #[arg(long)]
+        password: Option<String>,
+        /// File holding the password for an AD-encrypted container, one line.
+        #[arg(long, conflicts_with = "password")]
+        password_file: Option<PathBuf>,
         /// Print the volume facts as one JSON object instead of a table.
         #[arg(long)]
         json: bool,
@@ -151,6 +168,8 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
     match cli.command {
         Command::Scan {
             image,
+            password,
+            password_file,
             jsonl,
             extract,
             min_confidence,
@@ -167,6 +186,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
             }
+            let container_password = read_password(password, password_file.as_deref())?;
             let request = ProRequest {
                 journal: !no_journal,
                 journal_max_bytes: 64 * 1024 * 1024,
@@ -190,6 +210,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 );
                 return Ok(ExitCode::from(2));
             }
+            let extracting = extract.is_some();
             let mut opts = ScanOptions {
                 include_metadata: all,
                 extract_dir: extract,
@@ -204,6 +225,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                     Some("undo") => Some(jx_forensics_core::logfile::replay::ReplayMode::Undo),
                     _ => None,
                 },
+                ewf_password: container_password.clone(),
             };
             // In stream mode each record is written as it is produced, so the
             // sink owns the destination and nothing is held between records.
@@ -264,7 +286,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                     jsonl.as_deref().unwrap_or("-")
                 );
             } else {
-                print_table(&report.records);
+                print_table(&report.records, extracting);
             }
             print_carved(&report);
             if let Some(target) = carve_jsonl {
@@ -359,7 +381,13 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             print_license_report(&report, None, json)?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Info { image, json } => {
+        Command::Info {
+            image,
+            password,
+            password_file,
+            json,
+        } => {
+            let container_password = read_password(password, password_file.as_deref())?;
             let request = ProRequest {
                 journal: true,
                 journal_max_bytes: 64 * 1024 * 1024,
@@ -374,6 +402,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 min_confidence: Some(2.0), // report volume facts only
                 pro: stage,
                 pro_status: status,
+                ewf_password: container_password,
                 ..Default::default()
             };
             let report = scan_image(&image, &opts)?;
@@ -674,12 +703,25 @@ fn print_carved(report: &jx_forensics_core::ScanReport) {
     }
 }
 
-fn print_table(records: &[RecoveredRecord]) {
+fn short_state(s: jx_forensics_core::RecoveryState) -> &'static str {
+    use jx_forensics_core::RecoveryState::*;
+    match s {
+        Intact => "free",
+        Partial => "partial",
+        Overwritten => "overwritten",
+        Resident => "resident",
+        Refused => "refused",
+        NoData => "no data",
+        Directory => "dir",
+    }
+}
+
+fn print_table(records: &[RecoveredRecord], extracting: bool) {
     println!(
-        "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5}  path",
-        "MFT", "seq", "ty", "name", "size", "runs", "conf"
+        "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5} {:<11}  path",
+        "MFT", "seq", "ty", "name", "size", "runs", "conf", "state"
     );
-    println!("{}", "-".repeat(83));
+    println!("{}", "-".repeat(96));
     for r in records {
         let runs = if r.data_runs.is_empty() {
             "-".to_string()
@@ -699,7 +741,7 @@ fn print_table(records: &[RecoveredRecord]) {
             r.name.clone()
         };
         println!(
-            "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5.2}  {}",
+            "{:>5} {:>4} {:<3} {:<26} {:>10} {:<18} {:>5.2} {:<11}  {}",
             r.mft_record,
             r.sequence,
             r.kind.to_string(),
@@ -707,6 +749,7 @@ fn print_table(records: &[RecoveredRecord]) {
             r.size,
             runs,
             r.confidence,
+            short_state(r.state),
             r.path
         );
     }
@@ -722,9 +765,52 @@ fn print_table(records: &[RecoveredRecord]) {
         dirs,
         if dirs == 1 { "y" } else { "ies" }
     );
+    println!(
+        "conf scores the rebuilt path, not the data; the state column says whether the bytes are still there"
+    );
+    if extracting {
+        // What was asked for and what happened are two different things, and the
+        // table alone never said which files were left behind or why.
+        let written = records.iter().filter(|r| r.extracted.is_some()).count();
+        let skipped: Vec<&RecoveredRecord> = records
+            .iter()
+            .filter(|r| r.kind == jx_forensics_core::RecordKind::File && r.extracted.is_none())
+            .collect();
+        for r in &skipped {
+            println!("not written  {}  {}", r.path, r.verdict);
+        }
+        println!(
+            "extraction: {written} file(s) written, {} not written",
+            skipped.len()
+        );
+    }
 }
 
 /// Extraction must never land on the volume being recovered.
+/// The password an AD-encrypted container needs, from the flag or from the file
+/// the flag names. A password file is read as text and its first line is the
+/// password, so a trailing newline from an editor is not part of it.
+fn read_password(
+    value: Option<String>,
+    file: Option<&Path>,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    if let Some(path) = file {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("cannot read the password file {}: {e}", path.display()))?;
+        let line = text.lines().next().unwrap_or("").to_string();
+        if line.is_empty() {
+            return Err(format!(
+                "the password file {} is empty: an AD-encrypted container needs the password it \
+                 was encrypted with",
+                path.display()
+            )
+            .into());
+        }
+        return Ok(Some(line));
+    }
+    Ok(value)
+}
+
 fn refuse_source_volume(image: &Path, out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let canon_img = image.canonicalize().unwrap_or_else(|_| image.to_path_buf());
     let canon_out = out.canonicalize().unwrap_or_else(|_| out.to_path_buf());

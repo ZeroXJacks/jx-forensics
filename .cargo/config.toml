@@ -1,0 +1,7 @@
+# The Windows CLI ships as one .exe with no installer, so it must not depend on
+# a redistributable. With the default dynamic CRT the binary imports
+# VCRUNTIME140.dll, which a clean Windows install does not have, and the app -
+# which runs the CLI - fails with it. Linking the CRT statically removes the
+# import; the C runtime then lives inside the executable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

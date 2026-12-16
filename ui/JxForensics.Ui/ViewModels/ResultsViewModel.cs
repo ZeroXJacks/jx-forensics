@@ -247,6 +247,16 @@ public sealed class ResultsViewModel : ObservableObject
 
     public bool HasRecords => _all.Count > 0;
 
+    /// <summary>
+    /// A volume the engine read with nothing deleted on it. That is a result, and
+    /// it needs a sentence: an empty register with no message reads as a failure.
+    /// </summary>
+    public bool IsEmpty => _all.Count == 0;
+
+    public string EmptyTitle => _loc.R2Empty;
+
+    public string EmptyDetail => _loc.R2EmptyD;
+
     public string ScopeText => _scope;
 
     public string TotalText => _all.Count.ToString("N0", CultureInfo.InvariantCulture);
@@ -453,6 +463,9 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(PartialFraction));
         Raise(nameof(ClaimFraction));
         Raise(nameof(HasRecords));
+        Raise(nameof(IsEmpty));
+        Raise(nameof(EmptyTitle));
+        Raise(nameof(EmptyDetail));
         Raise(nameof(ImageExtentText));
         ApplyFilter();
         // Open on the first record that actually has clusters, so the panel shows a

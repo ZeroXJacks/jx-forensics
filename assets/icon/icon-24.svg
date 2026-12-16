@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <title>JX Forensics</title>
+  <rect x="0" y="0" width="24" height="24" fill="#111B27"/>
+  <rect x="1" y="10" width="4" height="4" rx="1" ry="1" fill="#36B6A0"/>
+  <rect x="5" y="11" width="2" height="2" fill="#F2F0E9"/>
+  <rect x="7" y="10" width="4" height="4" rx="1" ry="1" fill="#36B6A0"/>
+  <rect x="11" y="11" width="2" height="2" fill="#F2F0E9"/>
+  <rect x="13" y="10" width="4" height="4" rx="1" ry="1" fill="#36B6A0"/>
+  <rect x="19.5" y="10.5" width="3" height="3" rx="0.5" ry="0.5" fill="none" stroke="#E6A34B" stroke-width="1"/>
+</svg>
