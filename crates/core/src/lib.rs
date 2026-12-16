@@ -49,6 +49,38 @@ pub struct Image {
     path: PathBuf,
 }
 
+/// A read-only byte stream the decoders read a volume through.
+///
+/// `Image` is one: the volume's own bytes, raw or unwrapped from an E01. The
+/// trait exists so that a layer which *derives* a volume's bytes can sit in the
+/// same place, and everything above this trait (`$MFT`, `$Bitmap`, the path
+/// walk, extraction) reads it without knowing which it has. There is no write
+/// method, and there will not be one: the source is never modified, whichever
+/// layer is asked.
+pub trait Volume {
+    fn path(&self) -> &Path;
+    fn len(&self) -> u64;
+    fn read_at(&mut self, offset: u64, len: usize) -> Result<Vec<u8>>;
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl Volume for Image {
+    fn path(&self) -> &Path {
+        Image::path(self)
+    }
+
+    fn len(&self) -> u64 {
+        Image::len(self)
+    }
+
+    fn read_at(&mut self, offset: u64, len: usize) -> Result<Vec<u8>> {
+        Image::read_at(self, offset, len)
+    }
+}
+
 enum Source {
     Raw(File),
     Ewf(Box<ewf::Ewf>),
