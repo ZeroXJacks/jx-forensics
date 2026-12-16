@@ -28,6 +28,8 @@ windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Storag
 
 [dev-dependencies]
 flate2 = "1"
+hex = { workspace = true }
+sha2 = { workspace = true }
 
 [features]
 default = []

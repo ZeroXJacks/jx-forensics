@@ -32,8 +32,10 @@
           <TextBlock Grid.Column="0" Text="0" Classes="micro" />
           <TextBlock Grid.Column="2" Text="{Binding TotalText}" Classes="micro" />
         </Grid>
+        <TextBlock Text="{Binding Loc.R2Bandnote}" Classes="small" TextWrapping="Wrap" Margin="0,4,0,0"
+                   Foreground="{DynamicResource Ink3Brush}" />
 
-        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="30" Margin="0,14,0,0">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="30" Margin="0,14,0,0">
           <StackPanel Grid.Column="0" Spacing="2">
             <TextBlock Text="{Binding FreeText}" Classes="num" />
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,3,0,0">
@@ -55,7 +57,14 @@
               <TextBlock Text="{Binding Loc.R2Claim}" Classes="label" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
-          <TextBlock Grid.Column="4" Text="{Binding Loc.R2Note}" Classes="small" TextWrapping="Wrap"
+          <StackPanel Grid.Column="3" Spacing="2">
+            <TextBlock Text="{Binding OtherText}" Classes="num" />
+            <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,3,0,0">
+              <controls:BandSwatch Shape="Dashed" Ink="{DynamicResource Ink3Brush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Loc.R2Other}" Classes="label" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Grid.Column="5" Text="{Binding Loc.R2Note}" Classes="small" TextWrapping="Wrap"
                      MaxWidth="280" TextAlignment="Right" HorizontalAlignment="Right"
                      Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Bottom" />
         </Grid>
@@ -183,6 +192,7 @@
 
         <Grid Grid.Row="2" RowDefinitions="*,Auto">
           <ListBox Grid.Row="0" Classes="reg" ItemsSource="{Binding Rows}"
+                 IsVisible="{Binding HasRecords}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                    SelectedItem="{Binding Selected, Mode=TwoWay}">
             <ListBox.ItemTemplate>
@@ -241,6 +251,16 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+
+          <!-- A volume that was read and holds nothing deleted: a result, said out
+               loud, so an empty register cannot read as a failed scan. -->
+          <Border Grid.Row="0" IsVisible="{Binding IsEmpty}" Padding="24,28" VerticalAlignment="Top">
+            <StackPanel Spacing="6" MaxWidth="520" HorizontalAlignment="Left">
+              <TextBlock Text="{Binding EmptyTitle}" Classes="h2" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding EmptyDetail}" FontSize="12" TextWrapping="Wrap"
+                         Foreground="{DynamicResource Ink2Brush}" />
+            </StackPanel>
+          </Border>
 
           <!-- Carved items: their own section, their own list, their own
                selection. They are not records, so they are never mixed into the

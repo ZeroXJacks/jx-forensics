@@ -68,6 +68,9 @@
           <TextBlock Text="{Binding Loc.LicFreebuildHeading}" FontSize="15" LineHeight="24"
                      FontWeight="SemiBold" IsVisible="{Binding FreeBuild}"
                      Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Loc.LicNotOnSale}" FontSize="13" LineHeight="22"
+                     IsVisible="{Binding FreeBuild}"
+                     Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowLicenceSteps}">
             <TextBlock Grid.Column="0" Text="1." Classes="mono" FontSize="13" LineHeight="22"
                        FlowDirection="LeftToRight" Foreground="{DynamicResource Ink2Brush}" />

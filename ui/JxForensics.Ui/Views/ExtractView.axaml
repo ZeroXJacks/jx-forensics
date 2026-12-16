@@ -91,31 +91,9 @@
                 <StackPanel Grid.Column="0" Spacing="2">
                   <TextBlock Text="{Binding Loc.ExtOptKeep}" FontSize="12" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptKeepD}" Classes="small" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Loc.ExtOptKeepAlways}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
-                           VerticalAlignment="Center" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
-                <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding Loc.ExtOptReadonly}" FontSize="12" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptReadonlyD}" Classes="small" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
-                           VerticalAlignment="Center" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" Margin="0,8" ColumnSpacing="12">
-                <StackPanel Grid.Column="0" Spacing="2">
-                  <TextBlock Text="{Binding Loc.ExtOptManifest}" FontSize="12" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                  <TextBlock Text="{Binding Loc.ExtOptManifestD}" Classes="small" TextWrapping="Wrap"
-                             Foreground="{DynamicResource Ink3Brush}" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Loc.SrcMUnavailable}" Classes="label"
-                           VerticalAlignment="Center" />
               </Grid>
             </StackPanel>
           </StackPanel>
@@ -140,7 +118,7 @@
     </Border>
 
     <!-- progress and the live log -->
-    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
       <Border Grid.Row="0" Height="44" Padding="20,0" BorderBrush="{DynamicResource LineBrush}"
               BorderThickness="0,0,0,1">
         <Grid ColumnDefinitions="Auto,Auto,*,Auto">
@@ -148,11 +126,28 @@
           <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="label" Margin="12,0,0,0"
                      VerticalAlignment="Center" />
           <Button Grid.Column="3" Classes="secondary small" Height="30" Padding="12,0"
-                  Command="{Binding RunCommand}" Content="{Binding Loc.ExtRunStart}" VerticalAlignment="Center" />
+                  Command="{Binding RunCommand}" Content="{Binding RunLabel}" VerticalAlignment="Center" />
         </Grid>
       </Border>
 
-      <Grid Grid.Row="1" RowDefinitions="Auto,*">
+      <!-- Asking before a second run: the button used to re-run the whole
+           extraction on one click, with nothing to show for it but a reset log. -->
+      <Border Grid.Row="1" Margin="16,12,16,0" Padding="14,10" IsVisible="{Binding IsConfirmVisible}"
+              Background="{DynamicResource CalloutBgBrush}"
+              BorderBrush="{DynamicResource CalloutBorderBrush}" BorderThickness="1" CornerRadius="3">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+          <TextBlock Grid.Column="0" Text="{Binding Loc.ExtRunConfirm}" FontSize="12" TextWrapping="Wrap"
+                     VerticalAlignment="Center" Foreground="{DynamicResource Ink2Brush}" />
+          <Button Grid.Column="1" Classes="secondary small" Height="28" Padding="12,0"
+                  Command="{Binding ConfirmRunCommand}" Content="{Binding Loc.ExtRunConfirmYes}"
+                  VerticalAlignment="Center" />
+          <Button Grid.Column="2" Classes="ghost small" Height="28" Padding="12,0"
+                  Command="{Binding CancelConfirmCommand}" Content="{Binding Loc.ExtRunConfirmNo}"
+                  VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="2" RowDefinitions="Auto,*">
         <Border Margin="16,16,16,0" Classes="card">
           <StackPanel Margin="16,14,16,16" Spacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto">
