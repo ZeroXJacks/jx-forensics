@@ -6,18 +6,18 @@
    The download targets sit at the top, all explicit:
      REPO_URL  — the public repository, shown as the source row.
      REPO_LIVE — true points the free-download button at the repository.
-     WIN_SPLIT_URLS / WIN_CLI_URL / LINUX_URL / LINUX_CLI_URL — the v1.0.0
+     WIN_SPLIT_URLS / WIN_CLI_URL / LINUX_URL / LINUX_CLI_URL — the latest release
                  release assets; the page's buttons carry these directly.
      FREE_ZIP_URL — the site's own archive, kept only as a last fallback. */
 
 var REPO_URL = "https://github.com/ZeroXJacks/jx-forensics";
 var REPO_LIVE = false;
 var WIN_SPLIT_URLS = [
-  "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-windows.zip"
+  "https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-windows.zip"
 ];
-var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-cli-windows.zip";
-var LINUX_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-linux-x64.tar.gz";
-var LINUX_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-cli-linux-x64.tar.gz";
+var WIN_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-cli-windows.zip";
+var LINUX_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-linux-x64.tar.gz";
+var LINUX_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-cli-linux-x64.tar.gz";
 var FREE_ZIP_URL = ""; /* the site is hosted, so the archive fallback is gone */
 
 var STR = {
@@ -33,26 +33,26 @@ var STR = {
     "hero.kicker": "استرداد من صور الأقراص",
     "hero.h1": "يستعيد الملفات المحذوفة من صورة قرص، ويقول قبل الاستخراج إن كانت بيانات الملف قد كُتب عليها.",
     "hero.p": "تُفتح الصورة للقراءة فقط، ويحمل كل سجل موضعه في الصورة، ويُعلن ما فُقد قبل أن يُطلب منك الاختيار.",
-    "hero.formats": "يقرأ صور NTFS و FAT32 و exFAT.",
+    "hero.formats": "يقرأ صور NTFS وFAT12 وFAT16 وFAT32 وexFAT.",
     "hero.cta.free": "تحميل الإصدار المجاني",
     "hero.cta.free.win": "تحميل الإصدار المجاني (Windows)",
     "hero.cta.paid": "الإصدار المدفوع",
     "hero.note": "النسخة المجانية تعمل بلا حساب وبلا مفتاح؛ المدفوعة وحدها تُفتح بملف ترخيص. العربية والإنجليزية في كل شاشة، وثلاثة ثيمات: فاتح، داكن، تباين عالٍ.",
     "hero.cap": "شاشة النتائج من التطبيق. البيانات داخل الصور توضيحية (حالة\u00A02026\u20110412).",
     "nav.things": "لماذا",
-    "x.fmt.t": "ثلاثة أنظمة ملفات",
-    "x.fmt.d": "يقرأ صور NTFS و FAT32 و exFAT. FAT16 غير مدعوم.",
-    "x.spd.t": "أربعون ألف سجل في نحو نصف ثانية",
-    "x.spd.d": "الفحص يقرأ جدول الملفات مرة واحدة، ويحسب لكل سجل حكمه من خريطة القطاعات، فيصل الحكم إلى الشاشة قبل أن تبدأ التمرير.",
+    "x.fmt.t": "أنظمة الملفات المدعومة",
+    "x.fmt.d": "يقرأ صور NTFS وFAT12 وFAT16 وFAT32 وexFAT.",
+    "x.spd.t": "فحص سجلات الملفات",
+    "x.spd.d": "الفحص يقرأ جدول الملفات مرة واحدة، ويحسب لكل سجل حكمه من خريطة العناقيد، فيصل الحكم إلى الشاشة قبل أن تبدأ التمرير.",
     "x.dec.t": "يقول ما لم يستعده",
     "x.dec.d": "كل سجل يحمل حكمه قبل أن يُطلب منك الاختيار، والنقص يُعلن في ملف الاستخراج بدلًا من أن يُعرض ملف ناقص كأنه سليم.",
 
     "f.ver.k": "الإصدار", "f.plat.k": "المنصات", "f.eng.k": "المحرك", "f.ui.k": "الواجهة",
-    "f.ui.v": "تجارية",
+    "f.ui.v": "Apache-2.0",
 
     "v.label": "الحكم قبل الاختيار",
     "v.h2": "الملف المحذوف ليس سجلًا واحدًا",
-    "v.p1": "بيانات الملف موزّعة على قطاعات في الصورة. إن أخذ ملف آخر بعضها فالملف ناقص، وإن أخذها كلها فهو مكتوب عليه. الحكم يُحسب من خريطة القطاعات نفسها، ويُعرض قبل الاختيار: شريط فوق القائمة، ولوحة السجل تعرض القطاعات المأخوذة ووقت الكتابة.",
+    "v.p1": "بيانات الملف موزّعة على قطاعات في الصورة. إن أخذ ملف آخر بعضها فالملف ناقص، وإن أخذها كلها فهو مكتوب عليه. الحكم يُحسب من خريطة العناقيد نفسها، ويُعرض قبل الاختيار: شريط فوق القائمة، ولوحة السجل تعرض القطاعات المأخوذة ووقت الكتابة.",
     "v.band.aria": "توزيع 12,480 سجلًا: 11,204 بياناتها حرة، 1,062 قطاعاتها مجزّأة، 214 مكتوب عليها",
     "v.free.t": "بياناتها حرة", "v.free.d": "لم يلمسها ملف آخر",
     "v.part.t": "قطاعاتها مجزّأة", "v.part.d": "بعض القطاعات أُخذت",
@@ -68,11 +68,11 @@ var STR = {
     "l.1.t": "لا يستعيد ما كُتبت عليه بياناته",
     "l.1.d": "القطاعات التي أخذها ملف آخر لا تعود. تظهر مأخوذة في لوحة السجل، ويُعلن النقص في ملف الاستخراج.",
     "l.2.t": "لا يعمل على قرص حي",
-    "l.2.d": "الإصدار الأول يفتح صور أقراص فقط. القرص الذي يعمل عليه النظام لا يُلمس، والمصدر لا يكون وجهة في أي خطوة.",
+    "l.2.d": "يفتح صور أقراص فقط. القرص الذي يعمل عليه النظام لا يُلمس، والمصدر لا يكون وجهة في أي خطوة.",
     "l.3.t": "لا يَعِد بشيء على قرص SSD مع TRIM مفعّل",
     "l.3.d": "مع TRIM قد تُمسح القطاعات في القرص قبل أن تُقرأ، فلا يبقى ما يُسترد. لا ادّعاء بغير ذلك.",
-    "l.4.t": "على FAT32 المدى افتراض، وعلى exFAT السجل يقول إن كان متتاليًا",
-    "l.4.d": "FAT يمسح سلسلة العناقيد عند الحذف، فيُقرأ الملف متتاليًا من أول عنقود. ملف كان متقطعًا قبل الحذف قد يرجع ناقصًا، وكل سجل يقول ذلك في ملاحظاته. في exFAT يحتفظ السجل بما إذا كان الملف متتاليًا: إن كان كذلك فالمدى من السجل، وإن كان متقطعًا فالمدى افتراض مذكور في السجل. FAT16 غير مدعوم.",
+    "l.4.t": "على FAT قد تضيع سلسلة العناقيد، وعلى exFAT قد تبقى",
+    "l.4.d": "على FAT12 وFAT16 وFAT32 تُقرأ العناقيد بالتتابع عند فقد السلسلة. على exFAT يتبع الفحص سلسلة المجلد المجزأ إذا بقيت؛ وإذا ضاعت يعرض ما أمكن قراءته دون تخمين.",
 
     "s.label": "الشاشات",
     "s.h2": "ثلاث شاشات، من المصدر إلى الاستخراج",
@@ -111,30 +111,58 @@ var STR = {
 
     "e.label": "الإصدارات",
     "e.h2": "إصداران، محرك واحد",
-    "e.cmp.feat": "الميزة",
-    "e.cmp.cap": "ما يشمله كل إصدار: ✓ متاح، — غير متاح، «قيد البناء» لم يُنجز بعد.",
-    "e.free.t": "المجاني", "e.free.price": "بلا مقابل",
-    "e.free.li1": "فحص MFT",
-    "e.free.li2": "استرداد ملف واحد",
-    "e.free.li3": "سطر الأوامر (CLI)",
-    "e.free.li4": "العربية والإنجليزية في كل شاشة",
-    "e.free.li5": "ثلاثة ثيمات: فاتح، داكن، تباين عالٍ",
-    "e.btn.free": "تحميل",
-    "e.paid.t": "المدفوع", "e.paid.ph": "السعر لم يُحدَّد",
-    "e.paid.li1": "إعادة بناء المسارات من سجل التغييرات (journal)",
-    "e.paid.li2": "استرداد من Volume Shadow Copy",
-    "e.paid.li3": "النحت بالتوقيع",
-    "e.paid.li4": "الاسترداد بالدفعات",
-    "e.paid.li5": "تقرير سجل التدقيق",
-    "e.tag.build": "قيد البناء",
-    "e.paid.note": "أربع من هذه الخمس قيد البناء الآن؛ تقرير سجل التدقيق جاهز.",
-    "e.btn.paid": "شراء",
-    "e.note.paid": "الزر معطّل: لا سعر معلن ولا صفحة شراء بعد.",
+    "e.lead": "الفحص والحكم والاستخراج في الإصدارين. المدفوع يضيف قدرتين تحتاجان ملف ترخيص: إعادة بناء المسار من سجل التغييرات، والنحت في المساحة الحرة. وكلتاهما تعملان على NTFS وحده، لأن سجل التغييرات ملف ميتاداتا من ملفات NTFS، والنحت يحتاج خريطة تخصيص NTFS. وعلى صورة FAT32 أو exFAT يستعيد الإصدار المدفوع ما يستعيده المجاني، لا أكثر.",
+
+    "e.tbl.cap": "ما يشمله كل إصدار",
+    "e.tbl.feat": "الميزة",
+    "e.tbl.free": "المجاني",
+    "e.tbl.paid": "المدفوع",
+    "e.r1": "فحص جدول الملفات وخريطة العناقيد، وحكم على كل سجل لملف محذوف قبل الاستخراج، واحد من سبع حالات ثابتة",
+    "e.r2": "صور NTFS وFAT32 وexFAT وحاويات E01",
+    "e.r3": "استرداد ملف واحد، واستخراج كل ما يمكن استرداده في تشغيل واحد",
+    "e.r4": "سطر JSONL لكل سجل: الحكم، وsha256 لما خرج، وملاحظات عمّا نقص",
+    "e.r5": "سطر الأوامر في الإصدارين (jx-forensics، وjx-forensics-pro في المدفوع)، والواجهة بثماني لغات، العربية والإنجليزية كاملتان، وشاشة الترخيص بالعربية والإنجليزية، وثلاثة ثيمات",
+    "e.r6": "(NTFS وحده) إعادة بناء المسار وسجل الأسماء من سجل التغييرات ⁦$UsnJrnl⁩",
+    "e.r7": "(NTFS وحده) النحت في المساحة الحرة، ومنه وصل الملف الذي انقسم بين مقطعين حرّين",
+    "e.tbl.note": "✓ متاح في الإصدار، — غير موجود فيه. القدرتان المدفوعتان تكتبان في التقرير نفسه وفي ملف JSONL نفسه، وكل ما عداهما مشترك. وكلتاهما على NTFS وحده، ففي صورة FAT32 أو exFAT لا يزيد المدفوع على المجاني.",
+    "e.tbl.vol": "النسخة المجانية 1.0.3 تقرأ صور الأقراص الكاملة بتقسيمات MBR أو GPT. استخدم --partition في سطر الأوامر لاختيار القسم إذا أمكن قراءة أكثر من قسم.",
+    "e.tbl.e01": "النسخة المجانية 1.0.3 تفتح مجموعات E01 متعددة المقاطع وEx01 وحاويات AD المشفّرة بكلمة مرور. استخدم سطر الأوامر لإدخال كلمة المرور أو مفتاح EFS أو لإعادة تشغيل $LogFile.",
+    "e.tbl.conf": "الحكم يُحسب من خريطة العناقيد، ودرجة الثقة في كل سجل إرشادية تُحسب من عوامل مرئية في الصورة، وليست احتمالًا.",
+
+    "e.j.t": "المسار من سجل التغييرات",
+    "e.j.d": "سجل التغييرات ($UsnJrnl) يكتب تغييرات الملفات، وقد يبقى بعد أن يُعاد استخدام سجل الملف. المدفوع يقرأه ويبني منه المسار الأصلي وتاريخ الأسماء. وللقراءة حدود: 64 MiB (67,108,864 بايت) كحد أقصى، والبحث عن $UsnJrnl في أول 1024 سجلًا من جدول الملفات فقط، وإن دار السجل وفقد أقدم مدخلاته ذكر التقرير نطاق USN الذي بقي فيه. وسجل التغييرات ملف ميتاداتا من ملفات NTFS، فليس في صورة FAT32 أو exFAT ما يُقرأ هنا.",
+    "e.j.w": "لماذا يهم: المسار يُبنى من سجلات جدول الملفات، فإن أُعيد استخدام سجل الأب ضاع المسار. ما يبقى في الفحص المجاني هو اسم الملف وحده.",
+
+    "e.c.t": "النحت في المساحة الحرة",
+    "e.c.d": "حين لا يبقى سجل للملف أصلًا، يبحث النحت عن الملفات بتوقيعها في المساحة الحرة. والمساحة الحرة تُقرأ كسيل واحد بترتيب القرص، فالملف الذي وقع توقيعه في مقطع حر ووقعت نهايته في مقطع آخر يُعاد وصله، ويُعلن في التقرير أنه وُصل عبر فجوة وبعدد بايتاتها. ويحتاج النحت خريطة تخصيص NTFS، فلا يعمل على صورة FAT32 أو exFAT.",
+    "e.c.w": "لماذا يهم: الملف الذي أُعيد استخدام سجله لا يظهر في فحص جدول الملفات، وبياناته قد تكون ما زالت في المساحة الحرة. والملف الموصول لا يُعدّ سليمًا، والمساحة الحرة لا تُثبت أن عنقودًا في وسطه لم يذهب إلى ملف آخر.",
+
+    "e.lic.h": "الترخيص",
+    "e.lic.m.k": "الأجهزة", "e.lic.m.v": "الشخصي لشخص واحد على حاسبين. والتجاري لمنظمة واحدة على حاسبين كحد أقصى.",
+    "e.lic.ch.k": "تغيير الجهاز", "e.lic.ch.v": "تغيير واحد كل 90 يومًا، بالبريد: تُرسل رمز الجهاز، ويأتيك ملف ترخيص جديد.",
+    "e.lic.u.k": "الاستخدام", "e.lic.u.v": "شخصي: لشخص واحد على أجهزته، وليس في عمل تجاري. تجاري: لمنظمة واحدة، يستخدمه العاملون فيها في عملها، بما في ذلك العمل الذي تؤديه لعملائها. القدرتان نفسهما في الاثنين، والفرق في حق الاستخدام.",
+    "e.lic.t.k": "المدة", "e.lic.t.v": "لا ينتهي: يعمل على كل إصدارات 1.x. إصدار 2.0 يحتاج ترخيصًا جديدًا.",
+    "e.lic.v.k": "التحقق", "e.lic.v.v": "يُفحص الملف على الجهاز نفسه، بلا حساب وبلا اتصال بالشبكة.",
+    "e.lic.c.k": "التواصل", "e.lic.c.v": "zeroxjacks@gmail.com",
+    "e.lic.note": "النسخة المجانية لا تحتاج ترخيصًا ولا حسابًا. النسخة المدفوعة ليست معروضة للبيع بعد. لم يُعلَن عن سعر أو صفحة شراء.",
+
+    "e.shot.j.cap": "فحص سجل التغييرات يعيد بناء المسارات الكاملة لملفات لم يبقَ لها سجل في جدول الملفات.",
+    "e.shot.j.alt": "JX Forensics Pro: فحص سجل التغييرات يعرض سجلات محذوفة بمساراتها الكاملة المعاد بناؤها.",
+    "e.shot.c.cap": "النحت يصل ملفًا بين مقطعين حرّين ويعلّمه «stitched» لا مكتملًا.",
+    "e.shot.c.alt": "JX Forensics Pro: نحت في المساحة الحرة يعرض ملفًا وُصل عبر فجوة وعُلّم stitched.",
+    "e.shot.j.open": "افتح صورة فحص سجل التغييرات بالحجم الكامل.",
+    "e.shot.c.open": "افتح صورة النحت بالحجم الكامل.",
+
+    "d.win.how": "فك الضغط، ثم شغّل JX-Forensics.exe",
+    "d.linux.how": "فك الضغط، ثم شغّل ./install.sh",
+    "d.cli.how": "فك الضغط، ثم شغّل برنامج سطر الأوامر.",
+    "d.sample": "لا توجد صورة قرص للتجربة؟ في المستودع صورة اختبار صغيرة، فك ضغطها أولًا:",
+    "d.sample.dd.pre": "أو خذ صورة من قرص بنفسك:",
 
     "li.label": "الرخصة والمنصات",
     "li.h2": "ما يعمل عليه، وبأي رخصة",
     "li.r1.k": "الإصدار", "li.r2.k": "تاريخ البناء",
-    "li.r3.k": "الرخصة", "li.r3.v": "المحرك Apache-2.0 · الواجهة الكاملة تجارية",
+    "li.r3.k": "الرخصة", "li.r3.v": "المحرك والواجهة تحت Apache-2.0 · الميزات المدفوعة تجارية",
     "li.r4.k": "المنصات", "li.r5.k": "اللغة", "li.r5.v": "العربية · English",
     "li.terms": "الشروط والأحكام",
     "li.r6.k": "المصدر",
@@ -145,7 +173,7 @@ var STR = {
     "dev.fb": "فيسبوك", "dev.gh": "GitHub",
     "dev.note": "مقابس، لا روابط.",
     "foot.copy": "© 2026 إبراهيم زين",
-    "foot.lic": "المحرك Apache-2.0 · الواجهة الكاملة تجارية"
+    "foot.lic": "المحرك والواجهة تحت Apache-2.0 · الميزات المدفوعة تجارية"
   },
 
   en: {
@@ -160,22 +188,22 @@ var STR = {
     "hero.kicker": "Recovery from disk images",
     "hero.h1": "It recovers deleted files from a disk image, and says before extraction whether that file's data has already been overwritten.",
     "hero.p": "The image opens read-only. Every record carries its own position in the image, and what was lost is declared before you are asked to choose.",
-    "hero.formats": "It reads NTFS, FAT32 and exFAT disk images.",
+    "hero.formats": "It reads NTFS, FAT12, FAT16, FAT32 and exFAT disk images.",
     "hero.cta.free": "Download the free edition",
     "hero.cta.free.win": "Download the free edition for Windows",
     "hero.cta.paid": "Paid edition",
     "hero.note": "The free edition runs with no account and no key; the paid edition is the only one that opens with a licence file. Arabic and English on every screen, with three themes: light, dark, high contrast.",
     "hero.cap": "The results screen from the application. The data in the images is illustrative (case 2026-0412).",
     "nav.things": "Why",
-    "x.fmt.t": "Three file systems",
-    "x.fmt.d": "Reads NTFS, FAT32 and exFAT disk images. FAT16 is not supported.",
-    "x.spd.t": "40,000 records in about half a second",
+    "x.fmt.t": "Supported file systems",
+    "x.fmt.d": "Reads NTFS, FAT12, FAT16, FAT32 and exFAT disk images.",
+    "x.spd.t": "Scans the file records",
     "x.spd.d": "The scan reads the file table once and works out each record's verdict from the cluster map, so the verdict is on screen before you start scrolling.",
     "x.dec.t": "It says what it could not recover",
     "x.dec.d": "Every record carries its verdict before you are asked to choose, and the shortfall is declared in the extraction manifest instead of a partial file passed off as whole.",
 
     "f.ver.k": "Version", "f.plat.k": "Platforms", "f.eng.k": "Engine", "f.ui.k": "Interface",
-    "f.ui.v": "Commercial",
+    "f.ui.v": "Apache-2.0",
 
     "v.label": "The verdict comes first",
     "v.h2": "A deleted file is not one record",
@@ -195,11 +223,11 @@ var STR = {
     "l.1.t": "It does not recover data that has been overwritten",
     "l.1.d": "Sectors taken by another file do not come back. They are marked as taken in the record panel, and the shortfall is declared in the extraction manifest.",
     "l.2.t": "It does not work on a live disk",
-    "l.2.d": "The first release opens disk images only. The disk the system runs from is never touched, and the source is never a destination at any step.",
+    "l.2.d": "It opens disk images only. The disk the system runs from is never touched, and the source is never a destination at any step.",
     "l.3.t": "It promises nothing on an SSD with TRIM enabled",
     "l.3.d": "With TRIM on, the drive may erase those sectors before they are ever read, and nothing is left to recover. No claim beyond that.",
-    "l.4.t": "On FAT32 the extent is an assumption; on exFAT the record says whether it is contiguous",
-    "l.4.d": "FAT clears the cluster chain on delete, so a deleted file is read as contiguous from its first cluster. A file that was fragmented before deletion can come back short, and every record says so in its notes. On exFAT the stream extension records whether the file was one contiguous extent: when it was, the extent comes from the record; when it was fragmented, the extent is an assumption, and that record says so. FAT16 is not supported.",
+    "l.4.t": "FAT can lose the cluster chain; exFAT may retain it",
+    "l.4.d": "On FAT12, FAT16 and FAT32, a deleted file is read as contiguous when its chain is lost. On exFAT the scan follows a fragmented directory’s chain if it survives and reports truncation if it does not.",
 
     "s.label": "Screens",
     "s.h2": "Three screens, from source to extraction",
@@ -238,30 +266,58 @@ var STR = {
 
     "e.label": "Editions",
     "e.h2": "Two editions, one engine",
-    "e.cmp.feat": "Feature",
-    "e.cmp.cap": "What each edition includes: ✓ included, — not included, \"in build\" means not finished yet.",
-    "e.free.t": "Free", "e.free.price": "No charge",
-    "e.free.li1": "MFT scan",
-    "e.free.li2": "Single-file recovery",
-    "e.free.li3": "The command line (CLI)",
-    "e.free.li4": "Arabic and English on every screen",
-    "e.free.li5": "Three themes: light, dark, high contrast",
-    "e.btn.free": "Download",
-    "e.paid.t": "Paid", "e.paid.ph": "Price not set",
-    "e.paid.li1": "Path reconstruction from the change journal",
-    "e.paid.li2": "Volume Shadow Copy recovery",
-    "e.paid.li3": "Signature carving",
-    "e.paid.li4": "Batch recovery",
-    "e.paid.li5": "Audit-log report",
-    "e.tag.build": "In build",
-    "e.paid.note": "Four of these five are still being built; the audit-log report is ready.",
-    "e.btn.paid": "Buy",
-    "e.note.paid": "The button is disabled: no announced price and no purchase page yet.",
+    "e.lead": "The scan, the verdict and the extraction are in both editions. The paid edition adds the two capabilities that need a licence file: rebuilding paths from the change journal, and carving free space. Both run on NTFS only, because the change journal is an NTFS metadata file and the carve pass needs the NTFS allocation bitmap. On a FAT32 or exFAT image the paid edition recovers exactly what the free edition recovers, and no more.",
+
+    "e.tbl.cap": "What each edition includes",
+    "e.tbl.feat": "Feature",
+    "e.tbl.free": "Free",
+    "e.tbl.paid": "Paid",
+    "e.r1": "File-table scan and cluster map, with a verdict on every deleted-file record before extraction, one of seven fixed states",
+    "e.r2": "NTFS, FAT32 and exFAT images, and E01 containers",
+    "e.r3": "Single-file recovery, and extracting everything recoverable in one run",
+    "e.r4": "One JSONL line per record: the verdict, the sha256 of what came out, and notes on what was lost",
+    "e.r5": "Command line in both editions (jx-forensics, plus jx-forensics-pro in the paid one), the interface in eight languages with Arabic and English complete, the licence screen in Arabic and English, and three themes",
+    "e.r6": "(NTFS only) Path and name history rebuilt from the change journal ($UsnJrnl)",
+    "e.r7": "(NTFS only) Carving free space, including a file whose parts sit in two free runs",
+    "e.tbl.note": "✓ included, — not in that edition. The two paid capabilities land in the same report and the same JSONL contract as everything else. Both are NTFS only: on a FAT32 or exFAT image the paid column is the free column.",
+    "e.tbl.vol": "Free v1.0.3 reads MBR and GPT whole-disk images. Use --partition in the CLI when more than one partition is readable.",
+    "e.tbl.e01": "Free v1.0.3 opens multi-segment E01 sets, Ex01, and password-protected AD containers. Use the CLI for AD passwords, EFS keys and $LogFile replay.",
+    "e.tbl.conf": "The verdict comes from the cluster bitmap, and the confidence score on each record is a heuristic built from what is visible in the image, not a probability.",
+
+    "e.j.t": "The path from the change journal",
+    "e.j.d": "The change journal ($UsnJrnl) records changes to files, and can outlive the file record. The paid edition reads it and rebuilds the original path and the history of names. The read has limits: 64 MiB (67,108,864 bytes) at most, $UsnJrnl is looked up only in the first 1024 MFT records, and when the journal has wrapped and lost its oldest entries the report gives the USN range it still holds. The change journal is an NTFS metadata file, so on a FAT32 or exFAT image there is nothing here to read.",
+    "e.j.w": "Why it matters: the path comes from the MFT records, so once the parent record is reused the path is gone. The free scan is left with the file name alone.",
+
+    "e.c.t": "Carving free space",
+    "e.c.d": "When no record is left at all, the carve pass looks for files by their signature in free space. Free space is read as one stream in disk order, so a file whose signature sits in one free run and whose end marker sits in another is put back together, and the report says it was joined across a gap, with the byte count. The carve pass needs the NTFS allocation bitmap, so it does not run on a FAT32 or exFAT image.",
+    "e.c.w": "Why it matters: a file whose record was reused does not appear in the MFT scan, and its data may still be in free space. A joined file is not called whole, and free space cannot prove that no cluster in its middle went to another file.",
+
+    "e.lic.h": "The licence",
+    "e.lic.m.k": "Machines", "e.lic.m.v": "Personal is one person on two computers. Commercial is one organisation on up to two computers.",
+    "e.lic.ch.k": "Machine change", "e.lic.ch.v": "One change every 90 days, by email: send the machine code and a new licence file comes back.",
+    "e.lic.u.k": "Use", "e.lic.u.v": "Personal: one person, on their own machines, not in the course of business. Commercial: one organisation, used by its people for its work, including client work. Same two capabilities in both; the difference is the right to use it commercially.",
+    "e.lic.t.k": "Term", "e.lic.t.v": "No expiry: it runs on every 1.x release. A 2.0 release needs a new licence.",
+    "e.lic.v.k": "Checking", "e.lic.v.v": "The file is checked on the machine itself, with no account and no network.",
+    "e.lic.c.k": "Contact", "e.lic.c.v": "zeroxjacks@gmail.com",
+    "e.lic.note": "The free edition needs no licence and no account. The paid edition is not on sale yet. No price or purchase page has been announced.",
+
+    "e.shot.j.cap": "The journal scan rebuilding full paths for files whose file-table record is gone.",
+    "e.shot.j.alt": "JX Forensics Pro: a journal scan listing deleted records with the full paths rebuilt for them.",
+    "e.shot.c.cap": "The carver joining a file across a gap and marking it stitched, not complete.",
+    "e.shot.c.alt": "JX Forensics Pro: a carve pass listing one file joined across a gap and marked stitched.",
+    "e.shot.j.open": "Open the journal-scan image at full size.",
+    "e.shot.c.open": "Open the carve image at full size.",
+
+    "d.win.how": "Unpack, then run JX-Forensics.exe",
+    "d.linux.how": "Unpack, then ./install.sh",
+    "d.cli.how": "Unpack the archive, then run the command-line program.",
+    "d.sample": "No disk image to try it on? The repository has a small test image, unpack it first:",
+    "d.sample.dd.pre": "Or image a disk yourself:",
 
     "li.label": "Licence and platforms",
     "li.h2": "What it runs on, and under which licence",
     "li.r1.k": "Version", "li.r2.k": "Build date",
-    "li.r3.k": "Licence", "li.r3.v": "Engine Apache-2.0 · full interface commercial",
+    "li.r3.k": "Licence", "li.r3.v": "Engine and interface Apache-2.0 · paid capabilities commercial",
     "li.r4.k": "Platforms", "li.r5.k": "Language", "li.r5.v": "English · العربية",
     "li.terms": "Terms and Conditions",
     "li.r6.k": "Source",
@@ -272,7 +328,7 @@ var STR = {
     "dev.fb": "Facebook", "dev.gh": "GitHub",
     "dev.note": "Handles, not links.",
     "foot.copy": "© 2026 Ibrahim Zein",
-    "foot.lic": "Engine Apache-2.0 · full interface commercial"
+    "foot.lic": "Engine and interface Apache-2.0 · paid capabilities commercial"
   }
 };
 
@@ -304,6 +360,9 @@ function paint() {
   });
   document.querySelectorAll("[data-t-aria]").forEach(function (el) {
     el.setAttribute("aria-label", t(el.dataset.tAria));
+  });
+  document.querySelectorAll("[data-t-title]").forEach(function (el) {
+    el.setAttribute("title", t(el.dataset.tTitle));
   });
   document.querySelectorAll("[data-t-alt]").forEach(function (el) {
     el.setAttribute("alt", t(el.dataset.tAlt));

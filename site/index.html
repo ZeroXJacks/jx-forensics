@@ -18,7 +18,7 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="بطاقة JX Forensics: استرداد الملفات المحذوفة من صور الأقراص، ويقرأ NTFS و FAT32 و exFAT">
+<meta property="og:image:alt" content="بطاقة JX Forensics: استرداد الملفات المحذوفة من صور الأقراص، ويقرأ NTFS وFAT12 وFAT16 وFAT32 وexFAT">
 <meta property="og:locale" content="ar_AR">
 <meta property="og:locale:alternate" content="en_US">
 
@@ -26,7 +26,7 @@
 <meta name="twitter:title" content="JX Forensics | استرداد الملفات المحذوفة من صور الأقراص">
 <meta name="twitter:description" content="أداة سطح مكتب تستعيد الملفات المحذوفة من صورة قرص، وتقول قبل الاستخراج إن كانت بيانات الملف قد كُتب عليها.">
 <meta name="twitter:image" content="https://jx-forensics.pages.dev/assets/og-card.png">
-<meta name="twitter:image:alt" content="بطاقة JX Forensics: استرداد الملفات المحذوفة من صور الأقراص، ويقرأ NTFS و FAT32 و exFAT">
+<meta name="twitter:image:alt" content="بطاقة JX Forensics: استرداد الملفات المحذوفة من صور الأقراص، ويقرأ NTFS وFAT12 وFAT16 وFAT32 وexFAT">
 
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -56,6 +56,7 @@
       <a href="#things" data-t="nav.things"></a>
       <a href="#limits" data-t="nav.limits"></a>
       <a href="#how" data-t="nav.screens"></a>
+      <a href="#editions" data-t="nav.editions"></a>
     </nav>
     <div class="lang" role="group" data-t-aria="lang.group">
       <button type="button" data-lang="ar" aria-pressed="true">العربية</button>
@@ -160,30 +161,120 @@
     </ol>
   </section>
 
+  <section class="editions" id="editions">
+    <div class="sec-head">
+      <p class="kicker" data-t="e.label"></p>
+      <h2 data-t="e.h2"></h2>
+      <p class="lead" data-t="e.lead"></p>
+    </div>
+
+    <div class="ed-wrap">
+      <table class="ed-table">
+        <caption class="sr" data-t="e.tbl.cap"></caption>
+        <thead>
+          <tr>
+            <th scope="col" data-t="e.tbl.feat"></th>
+            <th scope="col" data-t="e.tbl.free"></th>
+            <th scope="col" data-t="e.tbl.paid"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row" data-t="e.r1"></th><td class="yes">&#10003;</td><td class="yes">&#10003;</td></tr>
+          <tr><th scope="row" data-t="e.r2"></th><td class="yes">&#10003;</td><td class="yes">&#10003;</td></tr>
+          <tr><th scope="row" data-t="e.r3"></th><td class="yes">&#10003;</td><td class="yes">&#10003;</td></tr>
+          <tr><th scope="row" data-t="e.r4"></th><td class="yes">&#10003;</td><td class="yes">&#10003;</td></tr>
+          <tr><th scope="row" data-t="e.r5"></th><td class="yes">&#10003;</td><td class="yes">&#10003;</td></tr>
+          <tr><th scope="row" data-t="e.r6"></th><td class="no">&mdash;</td><td class="yes">&#10003;</td></tr>
+          <tr><th scope="row" data-t="e.r7"></th><td class="no">&mdash;</td><td class="yes">&#10003;</td></tr>
+        </tbody>
+      </table>
+      <p class="note ed-note" data-t="e.tbl.note"></p>
+      <p class="note ed-note" data-t="e.tbl.vol"></p>
+      <p class="note ed-note" data-t="e.tbl.e01"></p>
+      <p class="note ed-note" data-t="e.tbl.conf"></p>
+    </div>
+
+    <div class="ed-add">
+      <div class="ed-item">
+        <h3 data-t="e.j.t"></h3>
+        <p data-t="e.j.d"></p>
+        <p class="ed-why" data-t="e.j.w"></p>
+      </div>
+      <div class="ed-item">
+        <h3 data-t="e.c.t"></h3>
+        <p data-t="e.c.d"></p>
+        <p class="ed-why" data-t="e.c.w"></p>
+      </div>
+    </div>
+
+    <div class="ed-shots">
+      <figure class="ed-shot">
+        <div class="frame">
+          <a class="shot-link" href="assets/screens/pro-journal.png" target="_blank" rel="noopener noreferrer"
+             data-t-title="e.shot.j.open" data-t-aria="e.shot.j.open">
+            <img src="assets/screens/pro-journal.png" width="1600" height="900" alt=""
+                 data-t-alt="e.shot.j.alt" loading="lazy" decoding="async">
+          </a>
+        </div>
+        <figcaption data-t="e.shot.j.cap"></figcaption>
+      </figure>
+      <figure class="ed-shot">
+        <div class="frame">
+          <a class="shot-link" href="assets/screens/pro-stitch.png" target="_blank" rel="noopener noreferrer"
+             data-t-title="e.shot.c.open" data-t-aria="e.shot.c.open">
+            <img src="assets/screens/pro-stitch.png" width="1600" height="900" alt=""
+                 data-t-alt="e.shot.c.alt" loading="lazy" decoding="async">
+          </a>
+        </div>
+        <figcaption data-t="e.shot.c.cap"></figcaption>
+      </figure>
+    </div>
+
+    <div class="lic-box">
+      <h3 data-t="e.lic.h"></h3>
+      <dl class="lic-rows">
+        <div class="lic-row"><dt data-t="e.lic.m.k"></dt><dd data-t="e.lic.m.v"></dd></div>
+        <div class="lic-row"><dt data-t="e.lic.ch.k"></dt><dd data-t="e.lic.ch.v"></dd></div>
+        <div class="lic-row"><dt data-t="e.lic.u.k"></dt><dd data-t="e.lic.u.v"></dd></div>
+        <div class="lic-row"><dt data-t="e.lic.t.k"></dt><dd data-t="e.lic.t.v"></dd></div>
+        <div class="lic-row"><dt data-t="e.lic.v.k"></dt><dd data-t="e.lic.v.v"></dd></div>
+        <div class="lic-row"><dt data-t="e.lic.c.k"></dt><dd data-t="e.lic.c.v"></dd></div>
+      </dl>
+      <p class="note" data-t="e.lic.note"></p>
+    </div>
+  </section>
+
   <section class="dl" id="download">
     <div class="dl-in">
       <div>
         <p class="kicker" data-t="d.label"></p>
         <h2 data-t="d.h2"></h2>
         <p class="lead" data-t="d.p"></p>
-        <p class="dl-meta"><span class="mono">v1.0.0 · Apache-2.0</span></p>
+        <p class="dl-meta"><span class="mono">v1.0.3 · Apache-2.0</span></p>
       </div>
       <div class="dl-side">
         <div class="dl-btns">
-          <a class="btn dl-btn" href="https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-windows.zip" target="_blank" rel="noopener noreferrer">
-            <span data-t="d.win"></span>
-            <span class="dl-size mono">40.2 MB</span>
-          </a>
-          <a class="btn dl-btn" href="https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-linux-x64.tar.gz" target="_blank" rel="noopener noreferrer">
-            <span data-t="d.linux"></span>
-            <span class="dl-size mono">38.6 MB</span>
-          </a>
+          <div class="dl-item">
+            <a class="btn dl-btn" href="https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-windows.zip" target="_blank" rel="noopener noreferrer">
+              <span data-t="d.win"></span>
+            </a>
+            <span class="dl-how" data-t="d.win.how"></span>
+          </div>
+          <div class="dl-item">
+            <a class="btn dl-btn" href="https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-linux-x64.tar.gz" target="_blank" rel="noopener noreferrer">
+              <span data-t="d.linux"></span>
+            </a>
+            <span class="dl-how" data-t="d.linux.how"></span>
+          </div>
         </div>
         <p class="dl-line" data-t="d.cli"></p>
         <p class="dl-line dl-links">
-          <a href="https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-cli-windows.zip" target="_blank" rel="noopener noreferrer"><span data-t="d.cli.win"></span> <span class="mono">0.54 MB</span></a><span class="dl-cli-sep"><span class="dl-dot" aria-hidden="true">·</span> <a href="https://github.com/ZeroXJacks/jx-forensics/releases/download/v1.0.0/jx-forensics-cli-linux-x64.tar.gz" target="_blank" rel="noopener noreferrer"><span data-t="d.cli.linux"></span> <span class="mono">0.61 MB</span></a></span>
+          <a href="https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-cli-windows.zip" target="_blank" rel="noopener noreferrer"><span data-t="d.cli.win"></span></a><span class="dl-cli-sep"><span class="dl-dot" aria-hidden="true">·</span> <a href="https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-cli-linux-x64.tar.gz" target="_blank" rel="noopener noreferrer"><span data-t="d.cli.linux"></span></a></span>
         </p>
+        <p class="dl-line dl-how" data-t="d.cli.how"></p>
         <p class="note"><span data-t="d.need.pre"></span><span class="mono">.NET</span><span data-t="d.need.post"></span></p>
+        <p class="dl-line dl-sample"><span data-t="d.sample"></span> <a class="mono" href="https://github.com/ZeroXJacks/jx-forensics/blob/main/tests/fixtures/jx-forensics-fixture.img.gz" target="_blank" rel="noopener noreferrer">tests/fixtures/jx-forensics-fixture.img.gz</a></p>
+        <p class="dl-line dl-dd"><span data-t="d.sample.dd.pre"></span> <code class="mono" dir="ltr">dd if=/dev/sdX of=disk.img bs=4M status=progress</code></p>
         <a class="repo mono" href="https://github.com/ZeroXJacks/jx-forensics" target="_blank" rel="noopener noreferrer">github.com/ZeroXJacks/jx-forensics</a>
       </div>
     </div>
