@@ -1,6 +1,6 @@
 //! `$MFT` navigation and the `$Bitmap` cluster-allocation map.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::error::{Error, Result};
 use crate::ntfs::{self, BootSector, MftRecord};
@@ -23,6 +23,12 @@ pub struct MftReader<'a> {
     /// block is the same bytes fetched once: 64 records, 64 KB, and the scan
     /// asks the image 64 times less often for the same data.
     block: Option<(u32, Vec<u8>)>,
+    /// Record bytes a `$LogFile` replay produced, by record number.
+    ///
+    /// A replayed record is served from here instead of the image, so the
+    /// volume itself is never modified: the overlay is the only place the
+    /// replayed bytes exist, and it dies with the scan.
+    overlay: BTreeMap<u32, Vec<u8>>,
 }
 
 /// Records read from the image in one go.
@@ -61,6 +67,7 @@ impl<'a> MftReader<'a> {
             record_count,
             cache: HashMap::new(),
             block: None,
+            overlay: BTreeMap::new(),
         })
     }
 
@@ -74,7 +81,26 @@ impl<'a> MftReader<'a> {
         read_stream(self.img, runs, cs, offset, len)
     }
 
+    /// Serve these record bytes instead of the image's, for every later read.
+    ///
+    /// Called once, by a scan that asked for a log replay. The parsed-record
+    /// cache is cleared so nothing read before the overlay can be handed back
+    /// as if it came after.
+    pub fn set_overlay(&mut self, overlay: BTreeMap<u32, Vec<u8>>) {
+        self.cache.clear();
+        self.block = None;
+        self.overlay = overlay;
+    }
+
+    /// Whether this record's bytes came from a replay rather than the image.
+    pub fn is_overlaid(&self, index: u32) -> bool {
+        self.overlay.contains_key(&index)
+    }
+
     pub fn record_raw(&mut self, index: u32) -> Result<Option<Vec<u8>>> {
+        if let Some(bytes) = self.overlay.get(&index) {
+            return Ok(Some(bytes.clone()));
+        }
         let size = self.boot.mft_record_size as u64;
         let off = index as u64 * size;
         if off + size > self.mft_bytes {

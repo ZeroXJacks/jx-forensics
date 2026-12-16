@@ -1,13 +1,14 @@
 //! The scan: find deleted records, rebuild their paths, judge their clusters,
 //! extract what can be extracted.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
+use crate::logfile::replay::{AppliedChange, ReplayMode, ReplayOutcome, ReplaySummary};
 use crate::mft::{ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::pro::{JournalResolver, ProStage, ProStatus};
@@ -45,6 +46,17 @@ pub struct ScanOptions {
     pub pro: Option<Arc<dyn ProStage>>,
     /// What to report about the paid stage, with the reason when it is absent.
     pub pro_status: ProStatus,
+    /// The private key of an EFS certificate, when the caller has one. Without
+    /// it an encrypted stream is refused with the certificate it needs; with
+    /// it, the stream is decrypted and written.
+    pub efs_key: Option<Arc<crate::efs::key::EfsKey>>,
+    /// The password an AD-encrypted EWF container needs. `None` for everything
+    /// else, including plain E01 and Ex01 sets.
+    pub ewf_password: Option<String>,
+    /// Apply the volume's `$LogFile` before the scan, in memory, in this
+    /// direction. `None` means the log is only reported, not applied, which is
+    /// what every scan did before replay existed.
+    pub replay: Option<ReplayMode>,
 }
 
 impl std::fmt::Debug for ScanOptions {
@@ -55,8 +67,10 @@ impl std::fmt::Debug for ScanOptions {
             .field("min_confidence", &self.min_confidence)
             .field("skip_dirs", &self.skip_dirs)
             .field("stream_records", &self.stream_records)
+            .field("ewf_password", &self.ewf_password.as_ref().map(|_| "<set>"))
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
+            .field("replay", &self.replay)
             .finish()
     }
 }
@@ -75,6 +89,10 @@ pub struct ScanReport {
     pub pro: ProStatus,
     /// What the volume's `$LogFile` held, when it was read.
     pub logfile: Option<crate::logfile::LogFileSummary>,
+    /// What a `$LogFile` replay did, when one was asked for. A refused replay
+    /// never reaches a report: the scan fails instead, because a report that
+    /// looks replayed but is not is worse than no report.
+    pub logreplay: Option<ReplaySummary>,
 }
 
 impl ScanReport {
@@ -112,18 +130,113 @@ impl ScanReport {
     }
 }
 
+/// Describe a whole-disk image when sector 0 is a partition table.
+///
+/// Returns `None` when sector 0 is a volume boot sector (NTFS or not) or when
+/// the table does not hold together, so the caller keeps its own error. The
+/// test is deliberately narrow: a boot flag of 0x00 or 0x80, a type that is
+/// not empty, a start sector inside the image, and the 0x55AA signature. An
+/// NTFS boot sector is excluded by its own OEM id before this runs, and FAT32
+/// and exFAT have already been asked, so a stray 0x55AA in a random file does
+/// not become a disk.
+fn whole_disk_note(path: &Path, password: Option<&str>) -> Result<Option<String>> {
+    let mut img = Image::open_with_password(path, password)?;
+    if img.len() < 1024 {
+        return Ok(None);
+    }
+    let head = img.read_at(0, 512)?;
+    if head.len() < 512 || &head[3..11] == b"NTFS    " {
+        return Ok(None);
+    }
+    if head[510] != 0x55 || head[511] != 0xAA {
+        return Ok(None);
+    }
+    let image_len = img.len();
+    let mut partitions = 0usize;
+    let mut first_start: Option<u64> = None;
+    let mut protective = false;
+    for i in 0..4 {
+        let e = &head[446 + i * 16..446 + (i + 1) * 16];
+        let flag = e[0];
+        let ptype = e[4];
+        if ptype == 0 {
+            continue;
+        }
+        if flag != 0x00 && flag != 0x80 {
+            return Ok(None);
+        }
+        let lba = u32::from_le_bytes([e[8], e[9], e[10], e[11]]) as u64;
+        let sectors = u32::from_le_bytes([e[12], e[13], e[14], e[15]]) as u64;
+        if sectors == 0 || lba == 0 || lba * 512 >= image_len {
+            return Ok(None);
+        }
+        if ptype == 0xEE {
+            protective = true;
+        }
+        partitions += 1;
+        if first_start.is_none() {
+            first_start = Some(lba);
+        }
+    }
+    if partitions == 0 {
+        return Ok(None);
+    }
+    let mut scheme = "MBR";
+    if protective {
+        let lba1 = img.read_at(512, 8)?;
+        if lba1 == b"EFI PART" {
+            scheme = "GPT";
+        }
+    }
+    let start = first_start.unwrap_or(0);
+    Ok(Some(format!(
+        "this is a whole-disk image: sector 0 holds a {scheme} partition table with {partitions} \
+         partition(s), and the first one starts at sector {start}. This build reads one volume at \
+         a time: image or extract the partition you want, then scan that file"
+    )))
+}
+
 pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     // Which decoder runs is decided by the volume's own boot sector, so a
     // caller hands over an image and does not have to know what is on it.
-    if crate::fat::is_fat(path)? {
+    let password = opts.ewf_password.as_deref();
+    if crate::fat::probe_with(path, password)?.is_some() {
         return crate::fat::scan(path, opts);
     }
-    if crate::exfat::is_exfat(path)? {
+    if crate::exfat::is_exfat_with(path, password)? {
         return crate::exfat::scan(path, opts);
     }
-    let mut img = Image::open(path)?;
+    // A whole-disk image is the ordinary shape of a real acquisition: sector 0
+    // is a partition table, not a volume. Saying "not an NTFS volume" about it
+    // blames the file system for a question the user can answer in one step.
+    if let Some(note) = whole_disk_note(path, password)? {
+        return Err(Error::WholeDisk(note));
+    }
+    let mut img = Image::open_with_password(path, password)?;
     let mut reader = MftReader::open(&mut img)?;
     let bitmap = reader.load_bitmap()?;
+
+    // A replay runs before the record loop, so every later read of a record
+    // sees the bytes the log says it should have. A refused replay is an
+    // error: the caller asked for the log to be applied, and a scan that
+    // quietly ran without it would read as a replay that found nothing.
+    let mut replay_summary: Option<ReplaySummary> = None;
+    let mut replay_evidence: Option<(ReplayMode, BTreeMap<u32, AppliedChange>)> = None;
+    if let Some(mode) = opts.replay {
+        match crate::logfile::replay::run(&mut reader, mode, 64 * 1024 * 1024)? {
+            ReplayOutcome::Applied(replay) => {
+                replay_evidence = Some((mode, replay.evidence.clone()));
+                reader.set_overlay(replay.view.clone());
+                replay_summary = Some(replay.summary);
+            }
+            ReplayOutcome::Refused(replay) => {
+                return Err(Error::Other(format!(
+                    "the $LogFile replay refused: {}",
+                    replay.summary.refused.unwrap_or_default()
+                )));
+            }
+        }
+    }
 
     let volume = VolumeInfo {
         path: path.display().to_string(),
@@ -165,6 +278,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 &probe,
                 bitmap.as_ref(),
                 resolver.as_deref(),
+                replay_evidence.as_ref(),
                 index,
             )? {
                 order.push((rec.path.clone(), rec.mft_record));
@@ -180,6 +294,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             opts,
             bitmap.as_ref(),
             resolver.as_deref(),
+            replay_evidence.as_ref(),
             index,
         )?
         else {
@@ -207,6 +322,7 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carve: None,
         pro: opts.pro_status.clone(),
         logfile: None,
+        logreplay: replay_summary,
     };
     // The metadata log is read after the records: it is evidence about changes
     // to records this scan has already reported, not a source of new ones.
@@ -239,6 +355,7 @@ fn build_record(
     opts: &ScanOptions,
     bitmap: Option<&ClusterBitmap>,
     resolver: Option<&dyn JournalResolver>,
+    replay: Option<&(ReplayMode, BTreeMap<u32, AppliedChange>)>,
     index: u32,
 ) -> Result<Option<RecoveredRecord>> {
     if index < FIRST_USER_RECORD && !opts.include_metadata {
@@ -248,7 +365,12 @@ fn build_record(
         Some(r) => r,
         None => return Ok(None),
     };
-    if rec.torn || rec.in_use || rec.filenames.is_empty() {
+    // A record the log changed is reported even when it reads as in use on the
+    // volume: the undo direction puts a deallocated record back the way it was,
+    // and that restored record is exactly what a deletion left behind.
+    let replay_here = replay
+        .and_then(|(mode, evidence)| evidence.get(&index).map(|change| (*mode, change.clone())));
+    if rec.torn || rec.filenames.is_empty() || (rec.in_use && replay_here.is_none()) {
         return Ok(None);
     }
     let fn0 = match rec.primary_name() {
@@ -368,6 +490,33 @@ fn build_record(
 
     let compressed = data.map(|a| a.is_compressed()).unwrap_or(false);
     let encrypted = data.map(|a| a.is_encrypted()).unwrap_or(false);
+    // An encrypted record's $EFS stream is what says which certificate the
+    // file's key was encrypted to. Read it before the refusal is written, so
+    // the refusal can name that certificate instead of saying "encrypted".
+    let efs_raw = if encrypted {
+        match crate::efs::stream_of(&rec).cloned() {
+            Some(attr) => read_attribute_bytes(reader, &attr)?,
+            None => None,
+        }
+    } else {
+        None
+    };
+    let efs_parsed: Option<crate::efs::EfsStream> = match efs_raw.as_deref() {
+        Some(bytes) => Some(crate::efs::parse(bytes)?),
+        None => None,
+    };
+    let efs_verdict = if !encrypted {
+        None
+    } else if let Some(stream) = efs_parsed.as_ref() {
+        Some(stream.refusal(crate::efs::DECRYPTS_WITH_KEY))
+    } else {
+        Some(
+            "EFS-encrypted: the record has no $EFS stream left, so the file's key is gone with it. \
+             No certificate brings this file back; only the bytes of the record's own $EFS \
+             attribute would, and that attribute is not in the table any more"
+                .to_string(),
+        )
+    };
     // An encrypted stream is not a recoverable stream in this build, whatever
     // the bitmap says about its clusters: saying "intact" here would read as
     // "you can have these bytes", and the user cannot. A compressed stream is
@@ -375,8 +524,9 @@ fn build_record(
     // decompression that fails says why instead.
     if encrypted {
         state = RecoveryState::Refused;
-        verdict = "encrypted stream: EFS is not decrypted in this build".to_string();
+        verdict = efs_verdict.clone().unwrap_or_default();
     }
+    let mut efs_decrypted: Option<crate::efs::EfsDecryption> = None;
     let mut extract_refused: Option<String> = None;
     let mut sha256 = None;
     let mut extracted = None;
@@ -385,10 +535,79 @@ fn build_record(
     if let Some(dir) = opts.extract_dir.as_ref() {
         if !rec.is_dir {
             if encrypted {
-                extract_refused = Some(
-                    "encrypted: the stream is EFS-encrypted, so the bytes are not written"
-                        .to_string(),
-                );
+                match (
+                    opts.efs_key.as_ref(),
+                    efs_parsed.as_ref(),
+                    efs_raw.as_deref(),
+                ) {
+                    (Some(key), Some(stream), Some(raw)) => {
+                        match crate::efs::key::unwrap_file_key(stream, raw, key) {
+                            Ok(file_key) => {
+                                let attr = match rec.data() {
+                                    Some(a) => a.clone(),
+                                    None => return Ok(None),
+                                };
+                                let cipher =
+                                    read_attribute_bytes(reader, &attr)?.unwrap_or_default();
+                                match crate::efs::key::decrypt_stream(&file_key, &cipher) {
+                                    Ok(plain) => {
+                                        // EFS pads the last sector, so the plaintext is longer
+                                        // than the file. The record's own size is the file's.
+                                        let want = fn0.real_size as usize;
+                                        let body = if want > 0 && want <= plain.len() {
+                                            &plain[..want]
+                                        } else {
+                                            &plain[..]
+                                        };
+                                        let out = output_path(dir, &path_str, &fn0.name, index);
+                                        if let Some(parent) = out.parent() {
+                                            std::fs::create_dir_all(parent)?;
+                                        }
+                                        std::fs::write(&out, body)?;
+                                        let digest = crate::efs::key::digest(body);
+                                        efs_decrypted = Some(crate::efs::EfsDecryption {
+                                            certificate: file_key.entry.thumbprint.clone(),
+                                            algorithm: file_key.algorithm_name().to_string(),
+                                            plaintext_sha256: digest.clone(),
+                                            bytes: body.len() as u64,
+                                        });
+                                        state = classify(allocated, total);
+                                        verdict = format!(
+                                            "EFS-encrypted, decrypted with the private key for \
+                                             certificate {} ({}), {} byte(s) written",
+                                            file_key.entry.thumbprint,
+                                            file_key.algorithm_name(),
+                                            body.len()
+                                        );
+                                        notes.coded(
+                                            "ntfs.efs_no_integrity",
+                                            "EFS stores no integrity tag, so the decrypted bytes \
+                                             cannot be checked against the file; they are what the \
+                                             key produced",
+                                        );
+                                        sha256 = Some(digest);
+                                        extracted = Some(out.display().to_string());
+                                    }
+                                    Err(e) => {
+                                        extract_refused = Some(format!(
+                                            "EFS-encrypted: the file's key was unwrapped with \
+                                             certificate {}, but its bytes could not be \
+                                             decrypted: {e}",
+                                            file_key.entry.thumbprint
+                                        ));
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                extract_refused = Some(format!(
+                                    "EFS-encrypted: {e}. The file needs the private key for one of \
+                                     the certificates listed in its $EFS stream."
+                                ));
+                            }
+                        }
+                    }
+                    _ => extract_refused = efs_verdict.clone(),
+                }
             } else {
                 let out = output_path(dir, &path_str, &fn0.name, index);
                 let (digest, note) = extract_to_file(reader, &rec, bitmap, &out)?;
@@ -515,6 +734,13 @@ fn build_record(
         streams,
         compressed,
         extract_refused,
+        efs: efs_parsed,
+        efs_decrypted,
+        replay: replay_here.map(|(mode, change)| crate::report::ReplayEvidence {
+            mode: mode.as_str().to_string(),
+            lsn: change.lsn,
+            operation: change.operation,
+        }),
     }))
 }
 /// Rebuild a record's path from parent references.
@@ -1114,6 +1340,48 @@ fn decode_compressed(
         units: unit,
         zero_filled,
     }))
+}
+
+/// Read an attribute's bytes as they sit on the volume, flag or no flag.
+///
+/// `extract_attr` refuses a compressed or encrypted attribute, which is right
+/// for extraction and wrong for the two things EFS needs: the `$EFS` stream and
+/// the ciphertext of the file it protects.
+fn read_attribute_bytes(
+    reader: &mut MftReader<'_>,
+    attr: &ntfs::Attribute,
+) -> Result<Option<Vec<u8>>> {
+    if !attr.non_resident {
+        return Ok(Some(attr.value.clone()));
+    }
+    let n = if attr.data_size > 0 {
+        attr.data_size
+    } else {
+        attr.init_size
+    };
+    if n == 0 {
+        return Ok(Some(Vec::new()));
+    }
+    let cluster_bytes = reader.boot.cluster_size as u64;
+    let mut out = Vec::with_capacity(n as usize);
+    let mut written = 0u64;
+    for run in &attr.runs {
+        if written >= n {
+            break;
+        }
+        let want = (run.clusters * cluster_bytes).min(n - written);
+        match run.lcn {
+            None => out.extend(std::iter::repeat(0u8).take(want as usize)),
+            Some(lcn) => {
+                let bytes = reader
+                    .image()
+                    .read_at(lcn as u64 * cluster_bytes, want as usize)?;
+                out.extend_from_slice(&bytes);
+            }
+        }
+        written += want;
+    }
+    Ok(Some(out))
 }
 
 /// Extract one attribute's bytes, with the same cluster rules as the file's own

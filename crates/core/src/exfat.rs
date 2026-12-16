@@ -193,8 +193,8 @@ struct Reader {
 }
 
 impl Reader {
-    fn open(path: &Path) -> Result<Self> {
-        let mut image = Image::open(path)?;
+    fn open(path: &Path, password: Option<&str>) -> Result<Self> {
+        let mut image = Image::open_with_password(path, password)?;
         let raw = image.read_at(0, 512)?;
         let boot =
             Boot::probe(&raw).ok_or_else(|| Error::Malformed("not an exFAT volume".to_string()))?;
@@ -482,7 +482,12 @@ impl Reader {
 }
 
 pub fn is_exfat(path: &Path) -> Result<bool> {
-    let mut image = Image::open(path)?;
+    is_exfat_with(path, None)
+}
+
+/// [`is_exfat`], with the password an AD-encrypted container needs.
+pub fn is_exfat_with(path: &Path, password: Option<&str>) -> Result<bool> {
+    let mut image = Image::open_with_password(path, password)?;
     if image.len() < 512 {
         return Ok(false);
     }
@@ -491,7 +496,7 @@ pub fn is_exfat(path: &Path) -> Result<bool> {
 }
 
 pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
-    let mut reader = Reader::open(path)?;
+    let mut reader = Reader::open(path, opts.ewf_password.as_deref())?;
     let boot = reader.boot.clone();
     let cluster_bytes = boot.cluster_bytes();
     let image_size = reader.image.len();
@@ -793,7 +798,10 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 journal: None,
                 streams: Vec::new(),
                 compressed: false,
+                replay: None,
                 extract_refused: None,
+                efs: None,
+                efs_decrypted: None,
             });
         }
     }
@@ -806,6 +814,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carved: Vec::new(),
         carve: None,
         pro: carve_status_off_ntfs(opts),
+        logreplay: None,
         logfile: None,
     })
 }

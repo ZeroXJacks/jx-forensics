@@ -232,6 +232,39 @@ pub struct RecoveredRecord {
     /// Why content was not extracted, when it was not. Empty when it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extract_refused: Option<String>,
+    /// What an EFS-encrypted record needs before its bytes mean anything.
+    ///
+    /// Present only when the record's `$DATA` is EFS-encrypted and its `$EFS`
+    /// stream could be read. It names the certificate the file's key was
+    /// encrypted to, which is what a person has to go and find.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efs: Option<crate::efs::EfsStream>,
+    /// What came out when a key file opened that stream.
+    ///
+    /// Present only when the stream was decrypted: it names the certificate
+    /// whose private key unwrapped the file's key, the algorithm, and the hash
+    /// of the bytes written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub efs_decrypted: Option<crate::efs::EfsDecryption>,
+    /// What the `$LogFile` replay did to this record, when it did anything.
+    ///
+    /// Present only for a record whose bytes came from the log rather than from
+    /// the volume. It names the direction the log was applied and the LSN of
+    /// the change, so a reader of the report can go back to the log and check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<ReplayEvidence>,
+}
+
+/// The log record that put a recovered record's bytes in front of this scan.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReplayEvidence {
+    /// `redo` (the state the log says the volume should be in) or `undo` (the
+    /// state before the logged change).
+    pub mode: String,
+    /// LSN of the log record that was applied.
+    pub lsn: u64,
+    /// The operation, by the name the format gives it.
+    pub operation: String,
 }
 
 /// One name a file had while the change journal remembered it.

@@ -75,6 +75,22 @@ public interface IScanEngine
 {
     Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Look at a file before scanning it: the volume facts when it is a volume,
+    /// or what it is instead. <see cref="VolumeAsync"/> answers null for every
+    /// failure, which cannot tell a whole-disk image from a text file, so the
+    /// screen had nothing to say. The default keeps an engine that only knows
+    /// the volume question working: it reports a readable volume, or a file it
+    /// could not read.
+    /// </summary>
+    async Task<SourceProbe> ProbeAsync(string imagePath, CancellationToken cancellationToken)
+    {
+        var volume = await VolumeAsync(imagePath, cancellationToken).ConfigureAwait(false);
+        return volume is null
+            ? SourceProbe.Failed(SourceProblemKind.NotAVolume)
+            : SourceProbe.Ok(volume);
+    }
+
     Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken);
 
     /// <summary>

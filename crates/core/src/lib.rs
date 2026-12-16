@@ -9,6 +9,7 @@
 //! field. That is deliberate: the Python tool and this crate are checked
 //! against each other on the same image.
 
+pub mod efs;
 pub mod error;
 pub mod ewf;
 pub mod exfat;
@@ -54,11 +55,18 @@ enum Source {
 }
 
 impl Image {
+    /// Open a raw image, or a container that needs no password.
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with_password(path, None)
+    }
+
+    /// Open a raw image, or an E01/Ex01 container. `password` is what an
+    /// AD-encrypted container needs; it is ignored for everything else.
+    pub fn open_with_password(path: &Path, password: Option<&str>) -> Result<Self> {
         // An E01 is a container, not a filesystem: unwrap it here so every
         // decoder above this line sees the same flat byte stream.
         if ewf::is_ewf(path)? {
-            let container = ewf::Ewf::open(path)?;
+            let container = ewf::Ewf::open_with_password(path, password)?;
             let len = container.len();
             return Ok(Self {
                 source: Source::Ewf(Box::new(container)),

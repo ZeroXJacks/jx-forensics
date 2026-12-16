@@ -47,7 +47,7 @@ Fixed strings, so a script can match on them:
 - `no data runs`
 - `no $DATA attribute left`
 - `directory record (no data stream)`
-- `encrypted stream: EFS is not decrypted in this build`
+- `EFS-encrypted: the file's key is encrypted to certificate <thumbprint> for <user>. ... certutil -exportPFX ...` (the sentence is built from the record's own `$EFS` stream, so the thumbprint and the user are the file's, not a template)
 
 ## What extraction writes, and what it refuses
 
@@ -66,6 +66,42 @@ Content is written only when the bytes can be stated honestly:
   and removes anything already written for it;
 - an encrypted stream is refused with the reason in `extract_refused`, because
   EFS is not decrypted in this build.
+
+## The efs section
+
+An EFS-encrypted record carries `efs` when its `$EFS` stream could be read:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `efs.version` | number | EFS version the stream declares (2 on every file seen so far) |
+| `efs.crypto_api_version` | number | CryptoAPI version the stream declares |
+| `efs.ddf` | array | one entry per user who may open the file |
+| `efs.drf` | array | one entry per recovery agent |
+| `efs.notes` | array | anything about the stream a reader should know before trusting it |
+
+Each entry has `kind` (`ddf` or `drf`), `thumbprint` (SHA-1 of the certificate the
+file's key was encrypted to, hex), and, when the stream carries them,
+`user_name`, `sid`, `container` and `provider`, plus `encrypted_key_bytes`.
+
+Without a key the section says what the file needs, not that it was decrypted:
+the bytes are not written, `state` is `refused`, and `extract_refused` carries
+the same sentence. A record whose `$EFS` attribute is gone has no `efs` section,
+and its refusal says the key went with the attribute.
+
+When a key file opens the stream, the record carries `efs_decrypted` as well:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `efs_decrypted.certificate` | string | the certificate whose private key unwrapped the file's key |
+| `efs_decrypted.algorithm` | string | `AES-256-CBC` or `3DES-CBC`, as the stream named it |
+| `efs_decrypted.plaintext_sha256` | string | SHA-256 of the bytes written, at the file's own size |
+| `efs_decrypted.bytes` | number | bytes written |
+
+`sha256` carries the same digest. EFS has no integrity tag, so the record also
+gets a `ntfs.efs_no_integrity` note: the bytes are what the key produced, and
+nothing in the format can confirm them against the file. A key that belongs to a
+different certificate unwraps nothing, and the record is refused with the key
+file's name (never its contents) and the certificates the stream lists.
 
 ## The journal fields
 
