@@ -89,8 +89,10 @@ public class CliExtractEndToEndTests
         var engine = new CliScanEngine(cli);
         var scan = await engine.ScanAsync(image, CancellationToken.None);
         Assert.Equal(7, scan.Records.Count);
-        var refused = scan.Records.Single(r => r.Name == "packed.bin");
-        Assert.Equal(RecoveryState.Refused, refused.Recovery);
+        // Scan reports the allocation state. The deliberately malformed
+        // compressed stream is detected when extraction tries to decode it.
+        var packed = scan.Records.Single(r => r.Name == "packed.bin");
+        Assert.Equal(RecoveryState.Intact, packed.Recovery);
 
         var vm = new ExtractViewModel(engine, new Loc());
         vm.SetImage(image);
@@ -98,7 +100,7 @@ public class CliExtractEndToEndTests
         Directory.CreateDirectory(destination);
         vm.ShowDestination(destination);
         vm.SetPlan(scan.Records);
-        Assert.Equal(4, vm.Total);
+        Assert.Equal(5, vm.Total);
 
         await engine.ExtractAsync(image, destination, vm.ApplyRecord, CancellationToken.None);
 
@@ -108,7 +110,7 @@ public class CliExtractEndToEndTests
         Assert.Equal("0", vm.FailedText);
         // Two directories and the refused stream: nothing to write, and said so.
         Assert.Equal("3", vm.SkippedText);
-        Assert.Contains(vm.Log, r => r.IsSkipped && r.Name == "packed.bin");
+        Assert.Contains(vm.Log, r => r.IsSkipped && r.Name == "packed.bin" && r.Note.Contains("LZNT1"));
 
         Assert.Equal(
             "44b8a464f57d74a232fe1d3516687f77648351159824910be21b55395a5d4761",
