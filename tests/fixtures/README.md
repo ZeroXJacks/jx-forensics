@@ -262,36 +262,61 @@ formatted by Windows or macOS has been tested.
 
 ## `jx-forensics-logfile.img.gz`: a transaction log
 
-A 16 MB NTFS volume formatted by `mkntfs`, with a `$LogFile` written into it by
-`tools/fixture/mklogfile.py` in the layout Microsoft documents: a restart page
-naming two clients (`$MFT`, `$LogFile`) and carrying the current LSN, two pages
-of log records, pages that were never written, and the second restart page the
-format keeps in the middle of the log. Record 2's `$DATA` is rewritten to point
-at the clusters the log occupies, `$Bitmap` marks those clusters used, and
-`$MFTMirr` gets the same record 2 so the volume stays consistent. `ntfsfix -n`
-reports the volume as processed successfully.
+The committed NTFS fixture, with a `$LogFile` written into it by
+`tools/fixture/mklogfile.py` in the structures the Linux `ntfs3` driver uses to
+replay logs Windows wrote (`fs/ntfs3/fslog.c`): `RESTART_HDR`, `RESTART_AREA`,
+`CLIENT_REC`, `LFS_RECORD_HDR`, `RECORD_PAGE_HDR`, `LOG_REC_HDR`. Record 2's
+`$DATA` is pointed at the clusters the log occupies, `$Bitmap` marks them used,
+`$MFTMirr` gets the same record 2, and record 2 is marked in use.
 
-What the tests read from it: 5 pages of 4096 B in the stream, 2 pages of records
-walked, 4 records decoded, LSN 0x10000010 .. 0x10000040, both clients named, and
-three `$MFT` records attributed to MFT records 33, 34 and 35 at offsets 0x2A0,
-0x100 and 0x018. One test breaks the update sequence number at the end of a
-sector and asserts the page is counted as rejected rather than decoded. Another
-scans the plain `mkntfs` image, whose log is all zeros, and asserts the reader
-says "no restart page validated" instead of reporting a clean empty log.
+64 pages of 4096 B, 200 KiB of ring, which is the floor libntfs-3g enforces
+(two restart pages plus at least `0x30` log record pages). Every page is
+formatted, because the log is read as a ring and a page with no magic is a hole.
+Two restart pages, at the start and at the middle. Clients `$MFT` and `$LogFile`.
+Three log records, LSN `0x10000010` .. `0x10000030`, next write at
+`0x10000040`, `seq_number_bits` 48 for a 256 KiB log.
 
-### What this image does not prove
+### What it holds
 
-The log was written by this repository's own script, not by Windows. No tool on
-this machine produces a real NTFS transaction log: libntfs-3g does its metadata
-changes without one, and `ntfs-3g` mounts a volume only after the log has been
-replayed or cleared. So a pass here proves the reader against that writer, at the
-offsets Microsoft documents, and nothing more.
+| Record | On the volume | In the log |
+|---|---|---|
+| 69 `Docs/report.txt` | deleted, and its `$FILE_NAME` name blanked, which is the state a record is in when the table has moved on | an `InitializeFileRecordSegment` whose redo data is the record's full image, so replaying forward gives the name back |
+| 68 `Keep/keeper.txt` | in use, a live file | a `DeallocateFileRecordSegment` whose undo data is the record of the file that occupied this record before, so replaying backward recovers that previous occupant |
 
-A log Windows wrote would carry record types and client payloads this image does
-not contain - redo and undo arrays for several clients, the client restart and
-end-of-record entries, and LSNs that wrap - and the reader could still be wrong
-about any of them. The evidence that would settle it is a `$LogFile` taken from a
-Windows volume, which needs the same Windows machine the VSS work is waiting on.
+### What the tests read from it
+
+`crates/core/tests/logfile_scan.rs`, 12 tests: the restart page and both client
+names, 62 pages walked and 3 records decoded with their LSNs in order, the
+target record and both operations per record decoded from `LOG_REC_HDR`, the
+volume's copy of record 69 having lost its name, `redo` restoring `report.txt`
+with its LSN and operation recorded in the JSONL, `undo` recovering record 68 as
+`photo.jpg` when the plain scan does not report that record at all, the image's
+SHA-256 and modification time unchanged across both replays, and three refusals:
+a torn page, an operation outside the implemented set (named in the message),
+and a broken client LSN chain.
+
+### What this image does and does not prove
+
+It proves the reader against a writer built from the same format definition, and
+it proves the replay end to end on bytes that are on disk in the fixture.
+
+The independent check is `ntfsrecover`, ntfs-3g's own replay tool, run by
+`tools/fixture/build-logfile.sh`. On this image it reports the restart page it
+chose, the LSN it syncs from, the latest LSN in the restart area, and the last
+record of the first page as uncommitted - the same LSNs this repository's reader
+reports. That is a second implementation, written by somebody else, reading the
+same bytes and agreeing. The previous version of this fixture could not be
+checked that way at all: `ntfsrecover` refused it, first because record 2 was not
+marked in use, then because a 5-page log is smaller than the format's floor.
+
+What none of that proves is agreement with Microsoft's writer. No log written by
+Windows has been tested: no tool on this machine produces one, and `ntfs-3g`
+mounts a volume only after the log has been replayed or cleared. A log Windows
+wrote would carry record types, client payloads and LSN wrap behaviour this image
+does not contain, and the replay refuses the operations it does not implement
+rather than guessing at them - which is the right failure, but it is a failure,
+not a pass. The evidence that would settle it is a `$LogFile` taken from a
+Windows volume.
 
 ## `jx-forensics-fat32.e01`: the FAT32 volume in an Expert Witness container
 

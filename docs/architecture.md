@@ -62,12 +62,21 @@ MFT record cannot be overwritten without the record itself being reused.
 - No `$UsnJrnl` reader and no carver. Both exist in the paid component, which
   this crate does not depend on; `crate::pro` is the seam they plug into. The
   free build reports those sections as unavailable rather than empty.
-- No `$LogFile` replay. `crate::logfile` reads the restart page and decodes the
-  log records it can validate: page signature, update sequence array, record
-  length, and the client list. An `$MFT` client record is attributed to the MFT
-  record number and byte offset it names. It does not replay the log, and
-  nothing in this crate repairs a volume: replay is what makes a log
-  authoritative for the volume's state, and that is its own project.
+- No repair, and no replay to disk. `crate::logfile` reads the restart page and
+  decodes the log records it can validate, and `crate::logfile::replay` applies
+  them **in memory**: the record bytes it produces live in a map that the
+  `MftReader` serves in place of the image's, and nothing writes to the source.
+  Two directions are implemented, `redo` (the state the log says the volume
+  should be in) and `undo` (the state before the logged change). The replay is
+  all or nothing: a torn page, a broken client LSN chain, a target record that
+  does not hold what the log says, or an operation outside the implemented set
+  refuses the whole replay with the LSN and the operation named. The operations
+  implemented are the ones whose effect on a record is defined byte for byte
+  (`InitializeFileRecordSegment`, `DeallocateFileRecordSegment`,
+  `CreateAttribute`, `DeleteAttribute`, `ZeroEndOfFileRecord`); the rest refuse
+  by name rather than being approximated. Replay is evidence about record
+  content, not a repaired volume: what it recovers is records whose changes are
+  still inside the log's 64 MiB ring.
 - No VSS.
 - No container format beyond the shapes `crate::ewf` reads: EWF version 1
   (`.E01`) and version 2 (`.Ex01`), one segment or a set, with zlib/deflate and

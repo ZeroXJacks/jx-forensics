@@ -50,6 +50,25 @@ Fixed strings, so a script can match on them:
 - `compressed stream: NTFS compression units are not decoded in this build`
 - `encrypted stream: EFS is not decrypted in this build`
 
+## The replay field
+
+When the scan was asked to apply the volume's `$LogFile`
+(`--replay-logfile redo|undo`), a record whose bytes came from the log carries
+`replay`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `replay.mode` | string | `redo` (the state the log says the volume should be in) or `undo` (the state before the logged change) |
+| `replay.lsn` | number | LSN of the log record that was applied to this record |
+| `replay.operation` | string | the operation, by the name the format gives it, such as `InitializeFileRecordSegment` |
+
+The field is absent when nothing was replayed, and its absence means the bytes
+are the volume's own. A record that reads as in use on the volume is still
+reported when the log changed it, because the undo direction restores records
+the volume has already deallocated or reused. If the replay refuses, the scan
+fails instead of producing records: a report that looks replayed but is not
+would be worse than no report.
+
 ## What extraction writes, and what it refuses
 
 A record's `$DATA` attributes are all enumerated. The unnamed one is the file

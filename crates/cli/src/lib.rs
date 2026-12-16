@@ -94,6 +94,12 @@ pub enum Command {
         /// Write the carved items here as their own JSONL stream.
         #[arg(long)]
         carve_jsonl: Option<String>,
+        /// Apply the volume's `$LogFile` before the scan, in memory: `redo`
+        /// brings records forward to the state the log recorded, `undo` puts
+        /// them back the way they were before the logged change. The image is
+        /// never written, and a log that cannot be applied whole is refused.
+        #[arg(long, value_name = "MODE", value_parser = ["redo", "undo"])]
+        replay_logfile: Option<String>,
     },
     /// Print this computer's machine code: the identifier a buyer sends with
     /// their receipt so a licence file can be bound to this machine.
@@ -175,6 +181,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             carve_max_mib,
             carve_jsonl,
             stream,
+            replay_logfile,
         } => {
             if let Some(dir) = &extract {
                 refuse_source_volume(&image, dir)?;
@@ -213,6 +220,11 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 stream_records: false,
                 pro: stage,
                 pro_status: status,
+                replay: match replay_logfile.as_deref() {
+                    Some("redo") => Some(jx_forensics_core::logfile::replay::ReplayMode::Redo),
+                    Some("undo") => Some(jx_forensics_core::logfile::replay::ReplayMode::Undo),
+                    _ => None,
+                },
                 ewf_password: container_password.clone(),
             };
             // In stream mode each record is written as it is produced, so the
@@ -265,6 +277,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             print_pro(&report.pro, report.journal.as_ref());
             print_journal(report.journal.as_ref());
             print_logfile(report.logfile.as_ref());
+            print_replay(report.logreplay.as_ref());
             if stream {
                 // The records went out as they were produced; there is no list
                 // to print a table from, so the count stands in for it.
@@ -414,6 +427,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 print_pro(&report.pro, report.journal.as_ref());
                 print_journal(report.journal.as_ref());
                 print_logfile(report.logfile.as_ref());
+                print_replay(report.logreplay.as_ref());
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -549,6 +563,22 @@ fn print_pro(pro: &ProStatus, journal: Option<&jx_forensics_core::report::Journa
         say("carve", &pro.carve);
     }
     println!();
+}
+
+fn print_replay(r: Option<&jx_forensics_core::logfile::replay::ReplaySummary>) {
+    let Some(r) = r else { return };
+    if let Some(reason) = &r.refused {
+        println!("replay     : refused - {reason}");
+        return;
+    }
+    let mode = r.mode.as_deref().unwrap_or("?");
+    println!(
+        "replay     : {mode}, {} change(s) to {} record(s) in memory, {} $MFT record(s) in the log",
+        r.applied, r.mft_records_touched, r.mft_records
+    );
+    for note in &r.notes {
+        println!("           : {note}");
+    }
 }
 
 fn print_logfile(l: Option<&jx_forensics_core::logfile::LogFileSummary>) {

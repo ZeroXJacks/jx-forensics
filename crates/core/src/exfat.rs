@@ -567,6 +567,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
                 journal: None,
                 streams: Vec::new(),
                 compressed: false,
+                replay: None,
                 extract_refused: None,
             });
 
@@ -584,6 +585,7 @@ pub fn scan(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
         carved: Vec::new(),
         carve: None,
         pro: carve_status_off_ntfs(opts),
+        logreplay: None,
         logfile: None,
     })
 }
