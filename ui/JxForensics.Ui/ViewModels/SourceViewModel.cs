@@ -189,6 +189,13 @@ public sealed class SourceViewModel : ObservableObject
 
     public VolumeInfo? Volume => _volume;
 
+    /// <summary>
+    /// True only when the file that is open was read as a volume. A file that is
+    /// open but could not be read as one has no filesystem and no size to show,
+    /// so the bar leaves those two out rather than showing a dash.
+    /// </summary>
+    public bool HasVolume => _volume is not null;
+
     public string SizeText => _volume is null ? _loc.CommonNone : CliScanEngine.FormatBytes(_volume.ImageSize);
 
     public string FsText => _volume is null ? _loc.CommonNone : "NTFS";
@@ -450,6 +457,7 @@ public sealed class SourceViewModel : ObservableObject
     private void RaiseVolume()
     {
         Raise(nameof(Volume));
+        Raise(nameof(HasVolume));
         Raise(nameof(SizeText));
         Raise(nameof(FsText));
         Raise(nameof(SectorText));
