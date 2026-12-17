@@ -214,7 +214,7 @@ NEW = {
     "r2.empty.d": ("الفحص قرأ القسم ده ومطلعش سجلات محذوفة. ده ممكن يحصل لو مفيش ملفات اتحذفت، أو لو مُدخلاتها اتشالت أو اتستخدمت تاني.", "The scan read this volume and found no deleted records. There may have been no deletions, or their entries may be gone or reused."),
     "lic.edition.commercial": ("النسخة: تجاري", "Edition: Commercial"),
     "lic.terms.personal": ("شخصي: لشخص واحد على حاسبين كحد أقصى، من دون استخدام تجاري.", "Personal: one person on up to two computers, for non-commercial use."),
-    "lic.terms.commercial": ("تجاري: لمنظمة واحدة على حاسبين كحد أقصى.", "Commercial: one organisation on up to two computers."),
+    "lic.terms.commercial": ("تجاري: لمنظمة واحدة على 10 حاسبات كحد أقصى.", "Commercial: one organisation on up to 10 computers."),
     "lic.thisLicensed": ("هذا الجهاز: مرخّص", "This computer: licensed"),
     "lic.activated": ("اتفعّل في: {0}", "Activated: {0}"),
     "lic.validFor": ("صالح لكل إصدارات 1.x", "Valid for: every 1.x release"),

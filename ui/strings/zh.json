@@ -170,7 +170,7 @@
  "lic.stateA": "这台电脑需要一个许可文件。",
  "lic.step1": "把上面的机器码连同 Gumroad 收据发送到 zeroxjacks@gmail.com",
  "lic.step2": "你会收到一个许可文件。在这里导入它。",
- "lic.terms.commercial": "商业许可：限一个组织，最多两台计算机。",
+ "lic.terms.commercial": "商业许可：限一个组织，最多 10 台计算机。",
  "lic.terms.personal": "个人许可：限一人，最多两台计算机，仅供非商业使用。",
  "lic.thisLicensed": "这台电脑：已授权",
  "lic.thisLicensedValue": "已授权",
