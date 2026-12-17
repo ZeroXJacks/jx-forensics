@@ -138,7 +138,7 @@ var STR = {
     "e.c.w": "لماذا يهم: الملف الذي أُعيد استخدام سجله لا يظهر في فحص جدول الملفات، وبياناته قد تكون ما زالت في المساحة الحرة. والملف الموصول لا يُعدّ سليمًا، والمساحة الحرة لا تُثبت أن عنقودًا في وسطه لم يذهب إلى ملف آخر.",
 
     "e.lic.h": "الترخيص",
-    "e.lic.m.k": "الأجهزة", "e.lic.m.v": "الشخصي لشخص واحد على حاسبين. والتجاري لمنظمة واحدة على حاسبين كحد أقصى.",
+    "e.lic.m.k": "الأجهزة", "e.lic.m.v": "الشخصي لشخص واحد على حاسبين. والتجاري لمنظمة واحدة على 10 حاسبات كحد أقصى.",
     "e.lic.ch.k": "تغيير الجهاز", "e.lic.ch.v": "تغيير واحد كل 90 يومًا، بالبريد: تُرسل رمز الجهاز، ويأتيك ملف ترخيص جديد.",
     "e.lic.u.k": "الاستخدام", "e.lic.u.v": "شخصي: لشخص واحد على أجهزته، وليس في عمل تجاري. تجاري: لمنظمة واحدة، يستخدمه العاملون فيها في عملها، بما في ذلك العمل الذي تؤديه لعملائها. القدرتان نفسهما في الاثنين، والفرق في حق الاستخدام.",
     "e.lic.t.k": "المدة", "e.lic.t.v": "لا ينتهي: يعمل على كل إصدارات 1.x. إصدار 2.0 يحتاج ترخيصًا جديدًا.",
@@ -293,7 +293,7 @@ var STR = {
     "e.c.w": "Why it matters: a file whose record was reused does not appear in the MFT scan, and its data may still be in free space. A joined file is not called whole, and free space cannot prove that no cluster in its middle went to another file.",
 
     "e.lic.h": "The licence",
-    "e.lic.m.k": "Machines", "e.lic.m.v": "Personal is one person on two computers. Commercial is one organisation on up to two computers.",
+    "e.lic.m.k": "Machines", "e.lic.m.v": "Personal is one person on two computers. Commercial is one organisation on up to 10 computers.",
     "e.lic.ch.k": "Machine change", "e.lic.ch.v": "One change every 90 days, by email: send the machine code and a new licence file comes back.",
     "e.lic.u.k": "Use", "e.lic.u.v": "Personal: one person, on their own machines, not in the course of business. Commercial: one organisation, used by its people for its work, including client work. Same two capabilities in both; the difference is the right to use it commercially.",
     "e.lic.t.k": "Term", "e.lic.t.v": "No expiry: it runs on every 1.x release. A 2.0 release needs a new licence.",
