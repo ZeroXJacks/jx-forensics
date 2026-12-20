@@ -556,3 +556,7 @@ footer .lockup{margin-inline-end:0}
 @media (min-width:860px){
   .ed-shots{grid-template-columns:1fr 1fr;column-gap:24px;margin-block-start:30px}
 }
+
+/* The paid buy button and its price line stay out of the layout until the
+   switch at the top of site.js turns them on. */
+[hidden] { display: none !important; }

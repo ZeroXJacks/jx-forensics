@@ -20,6 +20,16 @@ var LINUX_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/latest/down
 var LINUX_CLI_URL = "https://github.com/ZeroXJacks/jx-forensics/releases/latest/download/jx-forensics-cli-linux-x64.tar.gz";
 var FREE_ZIP_URL = ""; /* the site is hosted, so the archive fallback is gone */
 
+/* The paid edition's purchase link. THIS IS THE SWITCH.
+   Paste the live Gumroad product URL here and the paid section shows the price
+   and a buy button; leave it empty and the page keeps saying the edition is not
+   on sale. Nothing else has to change. */
+var BUY_URL = "";
+var BUY_PRICE = "$12";   /* personal */
+var BUY_COMMERCIAL = "$49";
+var BUY_LAUNCH = "$7";   /* first 20 buyers */
+var BUY_CODE = "FIRST20";
+
 var STR = {
   ar: {
     "meta.title": "JX Forensics — استرداد الملفات المحذوفة من صور الأقراص",
@@ -111,7 +121,7 @@ var STR = {
 
     "e.label": "الإصدارات",
     "e.h2": "إصداران، محرك واحد",
-    "e.lead": "الفحص والحكم والاستخراج في الإصدار المجاني. يضيف الإصدار المدفوع إعادة بناء المسار من سجل التغييرات والنحت في المساحة الحرة على NTFS. هذه الميزات ليست في التنزيلات المجانية.",
+    "e.lead": "الفحص والحكم والاستخراج في الإصدار المجاني. يضيف الإصدار المدفوع ثلاث قدرات على NTFS: إعادة بناء المسار من سجل التغييرات، والنحت في المساحة الحرة، وقراءة أحدث نسخة ظل (VSS). هذه الميزات ليست في التنزيلات المجانية.",
 
     "e.tbl.cap": "ما يشمله كل إصدار",
     "e.tbl.feat": "الميزة",
@@ -123,7 +133,8 @@ var STR = {
     "e.r5": "سطر الأوامر، والواجهة بثماني لغات، وثلاثة ثيمات",
     "e.r6": "(NTFS وحده) إعادة بناء المسار وسجل الأسماء من سجل التغييرات ⁦$UsnJrnl⁩",
     "e.r7": "(NTFS وحده) النحت في المساحة الحرة، ومنه وصل الملف الذي انقسم بين مقطعين حرّين",
-    "e.tbl.note": "علامة ✓ تعني أن الميزة متاحة في الإصدار. الميزتان المدفوعتان في الجدول تعملان على NTFS فقط.",
+    "e.r8": "(NTFS وحده) قراءة أحدث نسخة ظل (VSS) من الصورة بدل الحالة الحالية للقسم",
+    "e.tbl.note": "علامة ✓ تعني أن الميزة متاحة في الإصدار. القدرات المدفوعة في الجدول تعمل على NTFS فقط.",
     "e.tbl.vol": "يقرأ الإصدار المجاني NTFS وFAT12 وFAT16 وFAT32 وexFAT، بما فيها الأقسام داخل صور MBR وGPT. إذا أمكن قراءة أكثر من قسم، اختره في سطر الأوامر باستخدام --partition.",
     "e.tbl.e01": "لفتح E01 أو Ex01، اختر المقطع الأول واترك بقية المقاطع في نفس المجلد. استخدم سطر الأوامر لإدخال كلمة مرور AD. لا يدعم AFF4.",
     "e.tbl.ntfs": "يفك الاستخراج ضغط NTFS LZNT1. استخدم سطر الأوامر لتقديم مفتاح EFS مطابق أو لإعادة تشغيل $LogFile في الذاكرة. السجل لا يستعيد إلا التغييرات التي ما زالت فيه.",
@@ -145,6 +156,8 @@ var STR = {
     "e.lic.v.k": "التحقق", "e.lic.v.v": "يُفحص الملف على الجهاز نفسه، بلا حساب وبلا اتصال بالشبكة.",
     "e.lic.c.k": "التواصل", "e.lic.c.v": "zeroxjacks@gmail.com",
     "e.lic.note": "النسخة المجانية لا تحتاج ترخيصًا ولا حسابًا. النسخة المدفوعة ليست معروضة للبيع بعد. لم يُعلَن عن سعر أو صفحة شراء.",
+    "e.buy.note": "12 دولارًا للشخصي، و49 دولارًا للتجاري. وأول 20 مشتريًا: 7 دولارات بكود FIRST20. والاسترجاع خلال 14 يومًا.",
+    "e.buy.cta": "اشترِ النسخة المدفوعة",
 
     "e.shot.j.cap": "فحص سجل التغييرات يعيد بناء المسارات الكاملة لملفات لم يبقَ لها سجل في جدول الملفات.",
     "e.shot.j.alt": "JX Forensics Pro: فحص سجل التغييرات يعرض سجلات محذوفة بمساراتها الكاملة المعاد بناؤها.",
@@ -266,7 +279,7 @@ var STR = {
 
     "e.label": "Editions",
     "e.h2": "Two editions, one engine",
-    "e.lead": "Scan, verdict and extraction are in the free edition. The paid edition adds change-journal path reconstruction and free-space carving on NTFS. The free downloads do not include those paid capabilities.",
+    "e.lead": "Scan, verdict and extraction are in the free edition. The paid edition adds three capabilities on NTFS: change-journal path reconstruction, free-space carving, and reading the newest shadow copy (VSS). The free downloads do not include those paid capabilities.",
 
     "e.tbl.cap": "What each edition includes",
     "e.tbl.feat": "Feature",
@@ -278,7 +291,8 @@ var STR = {
     "e.r5": "Command line, a desktop interface in eight languages, and three themes",
     "e.r6": "(NTFS only) Path and name history rebuilt from the change journal ($UsnJrnl)",
     "e.r7": "(NTFS only) Carving free space, including a file whose parts sit in two free runs",
-    "e.tbl.note": "A check mark means the edition includes the feature. The two paid capabilities shown here are NTFS-only.",
+    "e.r8": "(NTFS only) Reading the newest shadow copy (VSS) instead of the volume as it is now",
+    "e.tbl.note": "A check mark means the edition includes the feature. The paid capabilities shown here are NTFS-only.",
     "e.tbl.vol": "The free release reads NTFS, FAT12, FAT16, FAT32 and exFAT, including partitions inside MBR or GPT whole-disk images. If several partitions are readable, select one with --partition in the CLI.",
     "e.tbl.e01": "Open the first E01 or Ex01 segment and keep the rest in the same folder. Use the CLI for password-protected AD containers. AFF4 is not supported.",
     "e.tbl.ntfs": "Extraction decodes NTFS LZNT1 compression. Use the CLI to supply the matching EFS key or replay $LogFile in memory. Replay can only use changes still present in the log.",
@@ -300,6 +314,8 @@ var STR = {
     "e.lic.v.k": "Checking", "e.lic.v.v": "The file is checked on the machine itself, with no account and no network.",
     "e.lic.c.k": "Contact", "e.lic.c.v": "zeroxjacks@gmail.com",
     "e.lic.note": "The free edition needs no licence and no account. The paid edition is not on sale yet. No price or purchase page has been announced.",
+    "e.buy.note": "$12 personal, $49 commercial. First 20 buyers: $7 with the code FIRST20. Refunds within 14 days.",
+    "e.buy.cta": "Buy the paid edition",
 
     "e.shot.j.cap": "The journal scan rebuilding full paths for files whose file-table record is gone.",
     "e.shot.j.alt": "JX Forensics Pro: a journal scan listing deleted records with the full paths rebuilt for them.",
@@ -376,6 +392,29 @@ function paint() {
   });
 
   paintLinks();
+  paintBuy();
+}
+
+/* The paid section has one switch, BUY_URL. Empty: the "not on sale yet" note
+   stands and nothing invites a purchase. Set: the note is replaced by the price
+   line and a buy button pointing at that URL. */
+function paintBuy() {
+  var note = document.getElementById("buy-note");
+  var btn = document.getElementById("buy-btn");
+  if (!note || !btn) {
+    return;
+  }
+  var on = typeof BUY_URL === "string" && BUY_URL.length > 0;
+  note.hidden = !on;
+  btn.hidden = !on;
+  document.querySelectorAll('[data-t="e.lic.note"]').forEach(function (el) {
+    el.hidden = on;
+  });
+  if (on) {
+    btn.setAttribute("href", BUY_URL);
+    btn.setAttribute("target", "_blank");
+    btn.setAttribute("rel", "noopener noreferrer");
+  }
 }
 
 function paintLinks() {
