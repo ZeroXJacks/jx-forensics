@@ -402,6 +402,14 @@ public sealed class SourceViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<string> LicenceFeatures { get; set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// True when the engine beside the app carries a licence verifier, which is
+    /// what tells a paid build from a free one. The paid rows need it: without a
+    /// licence the paid build can do the work but has not been unlocked, and
+    /// saying "not in this build" to someone who just bought it is wrong.
+    /// </summary>
+    public bool PaidBuild { get; set; }
+
     private bool Licensed(string feature) => LicenceFeatures.Any(f => f == feature);
 
     public void BuildMethods()
@@ -435,6 +443,7 @@ public sealed class SourceViewModel : ObservableObject
                  {
                      (_loc.MTrinity, "$UsnJrnl", _loc.SrcMTrinityD, JournalFeature),
                      (_loc.MCarve, "Carving", _loc.SrcMCarveD, CarveFeature),
+                     (_loc.MShadow, "VSS", _loc.SrcMShadowD, ShadowFeature),
                  })
         {
             var available = feature.Length > 0 && Licensed(feature);
@@ -444,7 +453,11 @@ public sealed class SourceViewModel : ObservableObject
                 Symbol = symbol,
                 Description = description,
                 IsAvailable = available,
-                StatusText = available ? _loc.SrcMReady : _loc.SrcMUnavailable,
+                // Three states, said plainly: unlocked, locked in a build that
+                // can unlock it, or absent from a build that cannot.
+                StatusText = available
+                    ? _loc.SrcMReady
+                    : PaidBuild ? _loc.SrcMLicence : _loc.SrcMFreebuild,
             });
         }
     }
@@ -453,6 +466,8 @@ public sealed class SourceViewModel : ObservableObject
     public const string JournalFeature = "scan.usnjrnl";
 
     public const string CarveFeature = "scan.carve";
+
+    public const string ShadowFeature = "scan.vss";
 
     private void RaiseVolume()
     {

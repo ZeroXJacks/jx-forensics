@@ -13,6 +13,18 @@ TABLE = 'ui/JxForensics.Ui/Strings/StringTable.g.cs'
 LOC = 'ui/JxForensics.Ui/Strings/Loc.g.cs'
 
 NEW = {
+    # Usability pass, Dec 20 2026: a first-run path in plain words on the opening
+    # screen, and the paid capabilities stated where they appear, each one line,
+    # instead of the old "not in this build" that was false in the paid edition.
+    "flow.steps": (
+        "١ اختر الصورة · ٢ افحصها · ٣ راجع كل ملف · ٤ استرجع اللي تختاره",
+        "1 Choose the image · 2 Scan it · 3 Check each file · 4 Recover what you pick"),
+    "src.m.licence": ("محتاج ملف ترخيص", "needs a licence file"),
+    "src.m.freebuild": ("في النسخة المدفوعة فقط", "paid edition only"),
+    "m.shadow": ("نسخة الظل", "Shadow copy"),
+    "src.m.shadow.d": (
+        "يقرأ أحدث نسخة ظل (VSS) بدل حالة القسم الحالية، فيرى الملفات زي ما كانت وقت النسخة.",
+        "Reads the newest shadow copy (VSS) instead of the volume as it is now, so it sees the files as they were then."),
     # 1.0.1, from the first-run review.
     "ext.opt.keep.always": (
         "دائمًا مفعّل: يُعاد بناء المسار الأصلي داخل الوجهة.",

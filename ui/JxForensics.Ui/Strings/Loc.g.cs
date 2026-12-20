@@ -134,6 +134,7 @@ public sealed class Loc
     public string FTypeDoc => Localization.T("f.type.doc");
     public string FTypeImg => Localization.T("f.type.img");
     public string FTypeOther => Localization.T("f.type.other");
+    public string FlowSteps => Localization.T("flow.steps");
     public string KConf => Localization.T("k.conf");
     public string KCreated => Localization.T("k.created");
     public string KDeleted => Localization.T("k.deleted");
@@ -191,6 +192,7 @@ public sealed class Loc
     public string MExfat => Localization.T("m.exfat");
     public string MFat => Localization.T("m.fat");
     public string MMft => Localization.T("m.mft");
+    public string MShadow => Localization.T("m.shadow");
     public string MTrinity => Localization.T("m.trinity");
     public string MUsn => Localization.T("m.usn");
     public string NavMenu => Localization.T("nav.menu");
@@ -375,8 +377,11 @@ public sealed class Loc
     public string SrcMCarveD => Localization.T("src.m.carve.d");
     public string SrcMExfatD => Localization.T("src.m.exfat.d");
     public string SrcMFatD => Localization.T("src.m.fat.d");
+    public string SrcMFreebuild => Localization.T("src.m.freebuild");
+    public string SrcMLicence => Localization.T("src.m.licence");
     public string SrcMMftD => Localization.T("src.m.mft.d");
     public string SrcMReady => Localization.T("src.m.ready");
+    public string SrcMShadowD => Localization.T("src.m.shadow.d");
     public string SrcMTrinityD => Localization.T("src.m.trinity.d");
     public string SrcMUnavailable => Localization.T("src.m.unavailable");
     public string SrcPickerImages => Localization.T("src.picker.images");

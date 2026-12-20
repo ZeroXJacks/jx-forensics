@@ -66,6 +66,7 @@ public sealed class MainWindowViewModel : ObservableObject
         Licence.Changed = () =>
         {
             Source.LicenceFeatures = Licence.Features;
+            Source.PaidBuild = Licence.HasVerifier;
             Source.BuildMethods();
         };
         _ = Licence.LoadAsync();

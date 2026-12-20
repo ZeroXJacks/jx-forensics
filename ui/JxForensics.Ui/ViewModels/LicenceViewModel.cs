@@ -82,6 +82,13 @@ public sealed class LicenceViewModel : ObservableObject
     public bool FreeBuild => !_info.Verifier && !_info.IsUnknown;
 
     /// <summary>
+    /// True when this build carries a licence verifier. The source screen uses it
+    /// to say "needs a licence file" instead of "paid edition only", so a buyer of
+    /// the paid build is never told the capability is missing from their build.
+    /// </summary>
+    public bool HasVerifier => _info.Verifier;
+
+    /// <summary>
     /// Import is offered whenever the build can verify a licence, not only when
     /// one is already loaded. Gating it on "a licence is active" is what left a
     /// paid buyer on a dead screen saying "free edition".
@@ -232,6 +239,7 @@ public sealed class LicenceViewModel : ObservableObject
         Raise(nameof(CodeFailed));
         Raise(nameof(WeakCode));
         Raise(nameof(FreeBuild));
+        Raise(nameof(HasVerifier));
         Raise(nameof(NeedsLicenceHeading));
         Raise(nameof(ShowLicenceSteps));
         Raise(nameof(Features));
