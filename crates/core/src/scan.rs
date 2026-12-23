@@ -1670,9 +1670,26 @@ fn extract_to_file(
     }
 
     if unjudged > 0 {
-        // Nothing is written and no hash is offered: a file built from clusters
-        // whose owner is unknown is not this file's content.
+        // Nothing is left behind and no hash is offered: a file built from
+        // clusters whose owner is unknown is not this file's content, and a
+        // refusal that leaves half a file on disk is not a refusal.
         let _ = kept;
+        let _ = std::fs::remove_file(path);
+        // Directories created to hold it go too: an empty tree left behind is
+        // the same half-result as a partial file. Only names this tool had to
+        // make up (they start with '_') are pruned, so a real folder the user
+        // chose is never removed.
+        let mut dir = path.parent();
+        while let Some(d) = dir {
+            let invented = d
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with('_'));
+            if !invented || std::fs::remove_dir(d).is_err() {
+                break;
+            }
+            dir = d.parent();
+        }
         return Ok((
             None,
             Some(ExtractNote {

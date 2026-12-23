@@ -196,6 +196,16 @@ impl Volume {
         }
     }
 
+    /// Shrink $Bitmap to `bytes` bytes, so the clusters past it are unknown.
+    fn shrink_bitmap(&mut self, bytes: u64) {
+        let rec = record(
+            1,
+            0x0001,
+            &[non_resident(&[0x11, 0x01, 0x14, 0x00], bytes, bytes, bytes)],
+        );
+        self.put_record(6, &rec);
+    }
+
     fn zero_bitmap(&mut self) {
         let base = 20 * CLUSTER;
         for b in &mut self.bytes[base..base + 8] {
@@ -501,4 +511,33 @@ fn debug_record_zero_parses() {
         }
         Err(e) => eprintln!("err: {e}"),
     }
+}
+
+// ---- 3. a refusal must not leave half a file on disk -----------------------
+
+#[test]
+fn a_refusal_leaves_nothing_on_disk() {
+    let mut v = Volume::new();
+    // The bitmap covers 8 clusters; this file starts at cluster 7, so its second
+    // cluster is outside what the map can speak for.
+    v.shrink_bitmap(1);
+    v.deleted_file("straddle.bin", 7, 2, 8192, 8192);
+
+    let s = scratch("refusal-leaves-nothing");
+    let records = scan(&v, &s, true);
+    let rec = find(&records, "straddle.bin");
+
+    assert_ne!(rec.state, RecoveryState::Intact, "half the file is unjudged");
+    assert!(rec.extracted.is_none(), "no file is reported: {:?}", rec.extracted);
+    let out = s.0.join("out");
+    let left: Vec<_> = std::fs::read_dir(&out)
+        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    if !left.is_empty() {
+        for p in &left {
+            println!("LEFT {:?} len={:?}", p, std::fs::metadata(p).map(|m| m.len()));
+        }
+        println!("REC name={} state={:?} extracted={:?} notes={:?}", rec.name, rec.state, rec.extracted, rec.notes);
+    }
+    assert!(left.is_empty(), "a refusal left these behind: {left:?}");
 }
