@@ -13,6 +13,12 @@ public enum RecoveryState
     Resident,
     Refused,
     NoData,
+    /// <summary>
+    /// The engine could not judge: `$Bitmap` does not cover the record's
+    /// clusters, or the record's own attribute list is incomplete. This is not a
+    /// weaker kind of intact and must never be drawn as one.
+    /// </summary>
+    Unknown,
     Directory,
 }
 
@@ -25,6 +31,7 @@ public static class RecoveryStateMap
         "overwritten" => RecoveryState.Overwritten,
         "resident" => RecoveryState.Resident,
         "refused" => RecoveryState.Refused,
+        "unknown" => RecoveryState.Unknown,
         "directory" => RecoveryState.Directory,
         _ => RecoveryState.NoData,
     };

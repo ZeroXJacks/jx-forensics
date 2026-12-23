@@ -1,0 +1,42 @@
+[package]
+name = "jx-forensics-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.jx-forensics-core]
+path = "../crates/core"
+
+# One target per parser that reads attacker-controlled bytes. They are the same
+# entry points `crates/core/tests/parser_robustness.rs` drives with a
+# deterministic mutator, so the rules are exercised in CI and searched harder
+# here when someone runs `cargo +nightly fuzz run <target>`.
+[[bin]]
+name = "attribute_parse"
+path = "fuzz_targets/attribute_parse.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "runlist_decode"
+path = "fuzz_targets/runlist_decode.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "mft_record"
+path = "fuzz_targets/mft_record.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fs_metadata"
+path = "fuzz_targets/fs_metadata.rs"
+test = false
+doc = false

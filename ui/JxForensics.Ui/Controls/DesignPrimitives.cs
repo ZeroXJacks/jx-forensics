@@ -81,6 +81,22 @@ public sealed class VerdictRule : Control
                 }
 
                 break;
+            case RecoveryState.Unknown:
+                // A dotted frame: nothing is claimed in either direction. It is
+                // not the solid frame of Refused (the content is there and this
+                // build will not hand it over) and not the dashed middle of
+                // Overwritten (the clusters are someone else's).
+                var dotted = new Pen(muted, Math.Max(1, w / 3), new DashStyle(new double[] { 1.0, 1.0 }, 0));
+                var dottedInset = dotted.Thickness / 2;
+                context.DrawRectangle(
+                    null,
+                    dotted,
+                    new Rect(
+                        dottedInset,
+                        dottedInset,
+                        Math.Max(0, w - dotted.Thickness),
+                        Math.Max(0, h - dotted.Thickness)));
+                break;
             case RecoveryState.Resident:
                 using (context.PushOpacity(0.45))
                 {

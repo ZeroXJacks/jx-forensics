@@ -29,12 +29,20 @@ two are checked against each other on the same image.
 | `created`, `modified`, `mft_changed` | string or null | UTC `YYYY-MM-DD HH:MM:SS` from `$STANDARD_INFORMATION` |
 | `sha256` | string or null | hash of the extracted bytes, when extraction ran |
 | `extracted` | string or null | path the bytes were written to |
-| `state` | string | the verdict as a machine value: `intact`, `partial`, `overwritten`, `resident`, `refused`, `no_data`, `directory` |
+| `state` | string | the verdict as a machine value: `intact`, `partial`, `overwritten`, `unknown`, `resident`, `refused`, `no_data`, `directory` |
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
 | `compressed` | boolean | true when the file's own stream is NTFS-compressed; the flag alone does not indicate a refusal |
 | `extract_refused` | string or null | why extraction refused the stream, when applicable; for example malformed LZNT1 or a missing EFS key |
 | `path_source` | string or null | `mft` (parent references in the table), `usn` (the change journal, which also survives a reused record), `usn-partial` (the journal knew only part of the chain), `fat` (a FAT12, FAT16 or FAT32 directory entry) or `exfat` (an exFAT entry set) |
 | `journal` | object or null | the change journal's account of this file: `record`, `sequence`, `usn`, `deleted_at`, `reasons` (words), `names` (every distinct name it had, oldest first, each with `parent_frn` and `timestamp`), `path_complete` |
+
+The scan header also says how far its allocation judgement reaches:
+`bitmap_clusters` (clusters the volume's `$Bitmap` can speak for; absent when it
+could not be read at all), `bitmap_complete` (true only when it covers every
+cluster of the volume) and `bitmap_state` (`complete`, `truncated`, `missing`,
+or `fat_table` / `exfat_bitmap` for the filesystems whose allocation table is
+their own structure). A `truncated` or `missing` bitmap means every state in the
+record list is `unknown` or `partial` at best for the clusters it does not cover.
 
 The scan header also says where the volume came from: `partition_offset` (bytes
 from the start of the image, 0 for a volume image), `partition_index` (1-based
@@ -50,6 +58,17 @@ Fixed strings, so a script can match on them:
 - `clusters still free (content likely intact)`
 - `clusters reallocated (content overwritten)`
 - `<n>/<m> clusters reallocated (partial)`
+- `<n>/<m> clusters reallocated, <k> unverifiable (partial)`
+- `allocation state unknown: $Bitmap does not cover these <n> cluster(s), so nothing says whether the content survived`
+- `allocation state unknown: <n>/<m> clusters are outside $Bitmap, <f> are free`
+- `allocation state unknown: the record's attribute list is incomplete (<reason>)`
+- `allocation state unknown: <n>/<m> clusters of the assumed chain are past the end of the FAT table` (FAT)
+- `allocation state unknown: <n>/<m> clusters are past the end of the allocation bitmap` (exFAT)
+
+`unknown` is not a weaker kind of `intact`. It means the scan could not judge:
+`$Bitmap` (or the FAT or the exFAT bitmap) does not cover the record's clusters,
+or the record's own attribute walk stopped early. A consumer must never draw it
+as recoverable without saying so.
 - `resident in MFT record (content survived in the record)`
 - `no data runs`
 - `no $DATA attribute left`
@@ -66,6 +85,16 @@ on Windows.
 Content is written only when the bytes can be stated honestly:
 
 - a cluster `$Bitmap` marks as another file's is never read into the output;
+- a cluster `$Bitmap` does not cover is not read either, unless the caller asked
+  with `--extract-unknown`: the bytes may belong to another file. A record that
+  needed such a cluster is refused with `ntfs.refused.unknown_allocation`;
+- an existing destination file is never replaced. `--on-conflict` chooses
+  `rename` (default: `<stem> (mft-<record>-seq-<sequence>)<ext>`, deterministic
+  from the record's own identity), `skip` (the record is reported and nothing is
+  written) or `cancel` (the run stops). Every write uses create-new semantics;
+- a record's own name cannot choose where the file lands: `.`, `..`,
+  separators, reserved device names and trailing dots or spaces are neutralised,
+  and a symlink anywhere under the destination is refused rather than followed;
 - a sparse run is written as zeros, which is what the stream says it is;
 - a compressed stream is decoded from its compression units and the plaintext
   is written; a unit that does not decode, or that sits on a cluster another

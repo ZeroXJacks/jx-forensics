@@ -245,6 +245,7 @@ public sealed class RecordRowViewModel
         RecoveryState.Overwritten => _loc.R2Claim,
         RecoveryState.Resident => _loc.RecVerdictResident,
         RecoveryState.Refused => _loc.R2Refused,
+        RecoveryState.Unknown => _loc.CommonUnknown,
         RecoveryState.Directory => _loc.RecVerdictDir,
         _ => _loc.RecVerdictNodata,
     };
@@ -258,6 +259,7 @@ public sealed class RecordRowViewModel
         RecoveryState.Overwritten => _loc.RowStateClaim,
         RecoveryState.Resident => _loc.RowStateResident,
         RecoveryState.Refused => _loc.RowStateRefused,
+        RecoveryState.Unknown => _loc.CommonUnknown,
         RecoveryState.Directory => _loc.RowStateDir,
         _ => _loc.RowStateNodata,
     };
@@ -277,6 +279,11 @@ public sealed class RecordRowViewModel
             _loc.RecVerdictTaken),
         RecoveryState.Resident => _loc.RecVerdictResident,
         RecoveryState.Refused => _record.ExtractRefused ?? _loc.RecVerdictRefused,
+        // The engine's own sentence says which metadata was missing; there is no
+        // localized paraphrase that would be truer than it.
+        RecoveryState.Unknown => string.IsNullOrWhiteSpace(_record.Verdict)
+            ? _loc.CommonUnknown
+            : _record.Verdict,
         RecoveryState.Directory => _loc.RecVerdictDir,
         _ => _loc.RecVerdictNodata,
     };
@@ -294,6 +301,13 @@ public sealed class RecordRowViewModel
 
     public bool IsOverwritten => State == RecoveryState.Overwritten;
 
+    /// <summary>
+    /// The engine could not judge this record. Nothing may extract it by
+    /// default: a file built from clusters whose owner is unknown is not this
+    /// file's content.
+    /// </summary>
+    public bool IsUnknown => State == RecoveryState.Unknown;
+
     public bool HasRuns => RunCount > 0;
 
     public string ActionText => State switch
@@ -303,6 +317,7 @@ public sealed class RecordRowViewModel
             "rec.action.partial",
             Sectors.ToString("N0", CultureInfo.InvariantCulture)),
         RecoveryState.Resident => _loc.RecActionExtract,
+        RecoveryState.Unknown => _loc.RecActionNone,
         _ => _loc.RecActionNone,
     };
 
