@@ -253,6 +253,7 @@ public sealed class Loc
     public string R2AuditPath => Localization.T("r2.audit.path");
     public string R2AuditVerdict => Localization.T("r2.audit.verdict");
     public string R2Bandnote => Localization.T("r2.bandnote");
+    public string R2Bitmaplimit => Localization.T("r2.bitmaplimit");
     public string R2Claim => Localization.T("r2.claim");
     public string R2Contig => Localization.T("r2.contig");
     public string R2Empty => Localization.T("r2.empty");
@@ -283,6 +284,7 @@ public sealed class Loc
     public string R2Sectors => Localization.T("r2.sectors");
     public string R2SectorsU => Localization.T("r2.sectors.u");
     public string R2Sort => Localization.T("r2.sort");
+    public string R2Unknown => Localization.T("r2.unknown");
     public string R2VOut => Localization.T("r2.v.out");
     public string R2VOutV => Localization.T("r2.v.out.v");
     public string R2VPart => Localization.T("r2.v.part");
@@ -305,6 +307,10 @@ public sealed class Loc
     public string RecActionNone => Localization.T("rec.action.none");
     public string RecActionPartial => Localization.T("rec.action.partial");
     public string RecEntry => Localization.T("rec.entry");
+    public string RecExplainIntact => Localization.T("rec.explain.intact");
+    public string RecExplainOverwritten => Localization.T("rec.explain.overwritten");
+    public string RecExplainPartial => Localization.T("rec.explain.partial");
+    public string RecExplainUnknown => Localization.T("rec.explain.unknown");
     public string RecFatChain => Localization.T("rec.fat.chain");
     public string RecJournalDeleted => Localization.T("rec.journal.deleted");
     public string RecJournalNone => Localization.T("rec.journal.none");

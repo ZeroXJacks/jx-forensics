@@ -266,14 +266,17 @@ public sealed class RecordRowViewModel
 
     public string VerdictDetail => State switch
     {
-        RecoveryState.Intact => _loc.RecVerdictFree,
+        // The panel says what was checked, not what it hopes: "intact" is a
+        // statement about cluster allocation and the sentence has to say so.
+        RecoveryState.Intact => _loc.RecExplainIntact,
         RecoveryState.Partial => _loc.Format(
             "r2.v.part",
             _record.ClustersReallocated.ToString("N0", CultureInfo.InvariantCulture),
             _record.ClustersTotal.ToString("N0", CultureInfo.InvariantCulture)),
         RecoveryState.Overwritten => string.Format(
             CultureInfo.InvariantCulture,
-            "{0} / {1} {2}",
+            "{0}\n{1} / {2} {3}",
+            _loc.RecExplainOverwritten,
             _record.ClustersReallocated.ToString("N0", CultureInfo.InvariantCulture),
             _record.ClustersTotal.ToString("N0", CultureInfo.InvariantCulture),
             _loc.RecVerdictTaken),
@@ -281,9 +284,11 @@ public sealed class RecordRowViewModel
         RecoveryState.Refused => _record.ExtractRefused ?? _loc.RecVerdictRefused,
         // The engine's own sentence says which metadata was missing; there is no
         // localized paraphrase that would be truer than it.
+        // The sentence says what is missing; the engine's own words follow it,
+        // because they name the metadata that did not cover this record.
         RecoveryState.Unknown => string.IsNullOrWhiteSpace(_record.Verdict)
-            ? _loc.CommonUnknown
-            : _record.Verdict,
+            ? _loc.RecExplainUnknown
+            : _loc.RecExplainUnknown + "\n" + _record.Verdict,
         RecoveryState.Directory => _loc.RecVerdictDir,
         _ => _loc.RecVerdictNodata,
     };

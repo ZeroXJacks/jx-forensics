@@ -26,10 +26,12 @@ public sealed class ResultsViewModel : ObservableObject
     private bool _showFree = true;
     private bool _showPartial = true;
     private bool _showOverwritten = true;
+    private bool _showUnknown = true;
     private string _search = string.Empty;
     private int _intact;
     private int _partial;
     private int _overwritten;
+    private int _unknown;
     private int _other;
     private string _scope = string.Empty;
 
@@ -39,6 +41,7 @@ public sealed class ResultsViewModel : ObservableObject
         ToggleFreeCommand = new RelayCommand(() => { _showFree = !_showFree; ApplyFilter(); });
         TogglePartialCommand = new RelayCommand(() => { _showPartial = !_showPartial; ApplyFilter(); });
         ToggleOverwrittenCommand = new RelayCommand(() => { _showOverwritten = !_showOverwritten; ApplyFilter(); });
+        ToggleUnknownCommand = new RelayCommand(() => { _showUnknown = !_showUnknown; ApplyFilter(); });
         ExtractCarvedCommand = new RelayCommand(() =>
         {
             if (_selectedCarved?.CanExtract == true)
@@ -51,7 +54,7 @@ public sealed class ResultsViewModel : ObservableObject
         ShowAuditTabCommand = new RelayCommand(() => SelectPanel("audit"));
         ClearFiltersCommand = new RelayCommand(() =>
         {
-            _showFree = _showPartial = _showOverwritten = true;
+            _showFree = _showPartial = _showOverwritten = _showUnknown = true;
             _search = string.Empty;
             Raise(nameof(Search));
             ApplyFilter();
@@ -94,6 +97,9 @@ public sealed class ResultsViewModel : ObservableObject
 
     public ICommand ToggleOverwrittenCommand { get; }
 
+    /// <summary>Whether records the engine could not judge are shown.</summary>
+    public ICommand ToggleUnknownCommand { get; }
+
     public ICommand ClearFiltersCommand { get; }
 
     /// <summary>
@@ -127,6 +133,9 @@ public sealed class ResultsViewModel : ObservableObject
     public bool ShowPartial => _showPartial;
 
     public bool ShowOverwritten => _showOverwritten;
+
+    /// <summary>Whether records the engine could not judge are in the register.</summary>
+    public bool ShowUnknown => _showUnknown;
 
     public RecordRowViewModel? Selected
     {
@@ -269,11 +278,41 @@ public sealed class ResultsViewModel : ObservableObject
 
     public string OtherText => _other.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>Records the engine could not judge, counted on their own: an
+    /// unknown allocation state is not "other", and folding it in with
+    /// resident records and directories would hide the one number a damaged
+    /// volume turns on.</summary>
+    public string UnknownText => _unknown.ToString("N0", CultureInfo.InvariantCulture);
+
     public double FreeFraction => Fraction(_intact);
 
     public double PartialFraction => Fraction(_partial);
 
     public double ClaimFraction => Fraction(_overwritten);
+
+    public double UnknownFraction => Fraction(_unknown);
+
+    /// <summary>
+    /// Whether the scan's allocation judgement is limited by the map it had. When
+    /// it is, the screen says so above the register: a truncated map is the
+    /// difference between "nothing was reused" and "nothing could be checked".
+    /// </summary>
+    public bool HasBitmapLimit => _volume?.HasAllocationLimit == true;
+
+    public string BitmapLimitText
+    {
+        get
+        {
+            if (_volume is null || !_volume.HasAllocationLimit)
+            {
+                return string.Empty;
+            }
+
+            var covered = (_volume.BitmapClusters ?? 0).ToString("N0", CultureInfo.InvariantCulture);
+            var clusters = _volume.ClusterCount.ToString("N0", CultureInfo.InvariantCulture);
+            return _loc.Format("r2.bitmaplimit", covered, clusters);
+        }
+    }
 
     /// <summary>"Selected 1 of 6" in one string, so word order is the translator's, not the layout's.</summary>
     public string SelectionText => _selectedCarved is not null
@@ -411,7 +450,7 @@ public sealed class ResultsViewModel : ObservableObject
     {
         _volume = outcome.Volume;
         _all.Clear();
-        _intact = _partial = _overwritten = _other = 0;
+        _intact = _partial = _overwritten = _unknown = _other = 0;
         foreach (var record in outcome.Records)
         {
             var row = new RecordRowViewModel(record, _volume, _loc);
@@ -426,6 +465,9 @@ public sealed class ResultsViewModel : ObservableObject
                     break;
                 case RecoveryState.Overwritten:
                     _overwritten++;
+                    break;
+                case RecoveryState.Unknown:
+                    _unknown++;
                     break;
                 default:
                     _other++;
@@ -458,10 +500,14 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(FreeText));
         Raise(nameof(PartialText));
         Raise(nameof(ClaimText));
+        Raise(nameof(UnknownText));
         Raise(nameof(OtherText));
         Raise(nameof(FreeFraction));
         Raise(nameof(PartialFraction));
         Raise(nameof(ClaimFraction));
+        Raise(nameof(UnknownFraction));
+        Raise(nameof(HasBitmapLimit));
+        Raise(nameof(BitmapLimitText));
         Raise(nameof(HasRecords));
         Raise(nameof(IsEmpty));
         Raise(nameof(EmptyTitle));
@@ -496,6 +542,11 @@ public sealed class ResultsViewModel : ObservableObject
                 continue;
             }
 
+            if (row.State == RecoveryState.Unknown && !_showUnknown)
+            {
+                continue;
+            }
+
             if (search.Length > 0 &&
                 !row.Name.Contains(search, StringComparison.OrdinalIgnoreCase) &&
                 !row.Path.Contains(search, StringComparison.OrdinalIgnoreCase))
@@ -510,6 +561,7 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(ShowFree));
         Raise(nameof(ShowPartial));
         Raise(nameof(ShowOverwritten));
+        Raise(nameof(ShowUnknown));
         if (_selected is not null && !Rows.Contains(_selected))
         {
             Selected = Rows.FirstOrDefault();

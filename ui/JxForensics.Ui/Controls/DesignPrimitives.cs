@@ -366,6 +366,14 @@ public sealed class VerdictBand : Control
     public static readonly StyledProperty<double> ClaimProperty =
         AvaloniaProperty.Register<VerdictBand, double>(nameof(Claim));
 
+    /// <summary>
+    /// Records the engine could not judge. They are drawn after the three data
+    /// states, in their own pattern, because a band that silently left them out
+    /// would make a damaged volume look like a clean one.
+    /// </summary>
+    public static readonly StyledProperty<double> UnknownProperty =
+        AvaloniaProperty.Register<VerdictBand, double>(nameof(Unknown));
+
     public static readonly StyledProperty<IBrush?> InkProperty =
         AvaloniaProperty.Register<VerdictBand, IBrush?>(nameof(Ink));
 
@@ -374,7 +382,7 @@ public sealed class VerdictBand : Control
 
     static VerdictBand()
     {
-        AffectsRender<VerdictBand>(FreeProperty, PartialProperty, ClaimProperty, InkProperty, DangerProperty);
+        AffectsRender<VerdictBand>(FreeProperty, PartialProperty, ClaimProperty, UnknownProperty, InkProperty, DangerProperty);
         HeightProperty.OverrideDefaultValue<VerdictBand>(9);
     }
 
@@ -394,6 +402,12 @@ public sealed class VerdictBand : Control
     {
         get => GetValue(ClaimProperty);
         set => SetValue(ClaimProperty, value);
+    }
+
+    public double Unknown
+    {
+        get => GetValue(UnknownProperty);
+        set => SetValue(UnknownProperty, value);
     }
 
     public IBrush? Ink
@@ -435,6 +449,19 @@ public sealed class VerdictBand : Control
             for (var x = freeW + partW; x < freeW + partW + claimW; x += 6)
             {
                 context.FillRectangle(ink, new Rect(x, 0, Math.Min(1.5, freeW + partW + claimW - x), h));
+            }
+        }
+
+        // Unknown: 1 on, 2 off, at .35, so it reads as a different texture from
+        // both the taken clusters and the partly-taken sectors.
+        var unknownW = Math.Max(0, Math.Min(1, Unknown)) * w;
+        using (context.PushOpacity(0.35))
+        {
+            for (var x = freeW + partW + claimW; x < freeW + partW + claimW + unknownW; x += 3)
+            {
+                context.FillRectangle(
+                    ink,
+                    new Rect(x, 0, Math.Min(1, freeW + partW + claimW + unknownW - x), h));
             }
         }
     }

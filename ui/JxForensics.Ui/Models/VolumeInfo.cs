@@ -28,6 +28,28 @@ public sealed class VolumeInfo
 
     [JsonPropertyName("clusters_allocated")] public ulong? ClustersAllocated { get; set; }
 
+    /// <summary>
+    /// Clusters the volume's allocation map can speak for. Absent when the map
+    /// could not be read at all, which is the case the screen has to say out
+    /// loud rather than draw as an empty-but-clean volume.
+    /// </summary>
+    [JsonPropertyName("bitmap_clusters")] public ulong? BitmapClusters { get; set; }
+
+    /// <summary>True only when the map covers every cluster of the volume.</summary>
+    [JsonPropertyName("bitmap_complete")] public bool BitmapComplete { get; set; }
+
+    /// <summary>
+    /// `complete`, `truncated`, `missing`, or the filesystem's own table
+    /// (`fat_table`, `exfat_bitmap`). Kept as the engine's word so a new value
+    /// never renders as a reassuring one.
+    /// </summary>
+    [JsonPropertyName("bitmap_state")] public string BitmapState { get; set; } = string.Empty;
+
+    /// <summary>Whether the allocation judgement is limited by its own map.</summary>
+    public bool HasAllocationLimit =>
+        string.Equals(BitmapState, "truncated", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(BitmapState, "missing", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>ntfs, fat12, fat16, fat32 or exfat: which decoder read the volume.</summary>
     [JsonPropertyName("filesystem")] public string Filesystem { get; set; } = "ntfs";
 

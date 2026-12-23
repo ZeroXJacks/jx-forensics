@@ -383,6 +383,72 @@ def merge_languages(table):
     return table
 
 
+NEW.update({
+    # P1: the allocation answer has five buckets now, and the four states each
+    # get a sentence that says what the tool actually checked, so "intact" can
+    # never read as a promise about the bytes.
+    "r2.unknown": (
+        "غير معروف", "unknown", "inconnu", "desconocido", "unbekannt",
+        "неизвестно", "未知", "bilinmiyor"),
+    "rec.explain.intact": (
+        "لم يُعثر في البيانات الوصفية المتاحة على تعارض في تخصيص العناقيد. هذا لا يثبت أن البايتات لم تتغيّر.",
+        "No conflicting cluster allocation was found in the available metadata. This does not prove the bytes are unchanged.",
+        "Aucun conflit d'allocation de clusters n'a été trouvé dans les métadonnées disponibles. Cela ne prouve pas que les octets sont inchangés.",
+        "No se encontró ningún conflicto de asignación de clústeres en los metadatos disponibles. Esto no prueba que los bytes no hayan cambiado.",
+        "In den verfügbaren Metadaten wurde kein Konflikt bei der Clusterzuordnung gefunden. Das beweist nicht, dass die Bytes unverändert sind.",
+        "В доступных метаданных не найдено конфликтов распределения кластеров. Это не доказывает, что байты не изменились.",
+        "在可用元数据中未发现簇分配冲突。这不能证明字节未被更改。",
+        "Kullanılabilir üst verilerde küme ataması çakışması bulunmadı. Bu, baytların değişmediğini kanıtlamaz."),
+    "rec.explain.partial": (
+        "بعض عناقيد هذا الملف صارت لملف آخر. المحتوى المستعاد قد يكون ناقصًا أو متغيّرًا.",
+        "Some clusters of this file now belong to another file. The recovered content may be incomplete or altered.",
+        "Certains clusters de ce fichier appartiennent désormais à un autre fichier. Le contenu récupéré peut être incomplet ou modifié.",
+        "Algunos clústeres de este archivo ahora pertenecen a otro archivo. El contenido recuperado puede estar incompleto o alterado.",
+        "Einige Cluster dieser Datei gehören jetzt einer anderen Datei. Der wiederhergestellte Inhalt kann unvollständig oder verändert sein.",
+        "Часть кластеров этого файла теперь принадлежит другому файлу. Восстановленное содержимое может быть неполным или изменённым.",
+        "该文件的部分簇现属于另一个文件。恢复的内容可能不完整或已被更改。",
+        "Bu dosyanın bazı kümeleri artık başka bir dosyaya ait. Kurtarılan içerik eksik veya değişmiş olabilir."),
+    "rec.explain.overwritten": (
+        "البيانات الوصفية المتاحة تشير إلى أن عناقيد هذا الملف أُعيد تخصيصها. استعادة المحتوى الأصلي قد لا تكون موثوقة.",
+        "The available metadata indicates that this file's clusters have been reallocated. Recovering the original content may not be reliable.",
+        "Les métadonnées disponibles indiquent que les clusters de ce fichier ont été réattribués. La récupération du contenu d'origine peut ne pas être fiable.",
+        "Los metadatos disponibles indican que los clústeres de este archivo se reasignaron. La recuperación del contenido original puede no ser fiable.",
+        "Die verfügbaren Metadaten zeigen, dass die Cluster dieser Datei neu vergeben wurden. Die Wiederherstellung des ursprünglichen Inhalts ist möglicherweise nicht zuverlässig.",
+        "Доступные метаданные показывают, что кластеры этого файла перераспределены. Восстановление исходного содержимого может быть ненадёжным.",
+        "可用元数据显示该文件的簇已被重新分配。恢复原始内容可能不可靠。",
+        "Kullanılabilir üst veriler bu dosyanın kümelerinin yeniden atandığını gösteriyor. Özgün içeriği kurtarmak güvenilir olmayabilir."),
+    "rec.explain.unknown": (
+        "البيانات الوصفية المتاحة لا تكفي لتحديد حالة التخصيص بثقة. لا شيء هنا يقول إن المحتوى باقٍ.",
+        "The available metadata is not enough to determine the allocation state reliably. Nothing here says the content survived.",
+        "Les métadonnées disponibles ne suffisent pas pour déterminer l'état d'allocation de façon fiable. Rien ici n'indique que le contenu a survécu.",
+        "Los metadatos disponibles no bastan para determinar el estado de asignación con fiabilidad. Nada aquí indica que el contenido sobreviviera.",
+        "Die verfügbaren Metadaten reichen nicht, um den Zuordnungszustand verlässlich zu bestimmen. Nichts hier sagt, dass der Inhalt erhalten blieb.",
+        "Доступных метаданных недостаточно, чтобы надёжно определить состояние распределения. Ничто здесь не говорит, что содержимое сохранилось.",
+        "可用元数据不足以可靠确定分配状态。此处没有任何信息表明内容仍然存在。",
+        "Kullanılabilir üst veriler atama durumunu güvenilir biçimde belirlemek için yeterli değil. Burada hiçbir şey içeriğin kaldığını söylemiyor."),
+    "r2.bandnote": (
+        "الشريط بيحسب خمس خانات: بيانات حرة، وقطاعات مجزّأة، وعناقيد صارت لملف آخر، وتخصيص غير معروف، والباقي (داخل السجل، بلا بيانات، مجلدات).",
+        "The bar counts five buckets: data still free, sectors partly taken, clusters taken, allocation unknown, and everything else (resident, no data, directories).",
+        "La barre compte cinq catégories : données encore libres, secteurs en partie pris, clusters pris, allocation inconnue, et tout le reste (résident, sans données, dossiers).",
+        "La barra cuenta cinco categorías: datos aún libres, sectores en parte ocupados, clústeres ocupados, asignación desconocida y todo lo demás (residente, sin datos, directorios).",
+        "Der Balken zählt fünf Kategorien: Daten noch frei, teilweise belegte Sektoren, belegte Cluster, Zuordnung unbekannt und alles Übrige (resident, ohne Daten, Verzeichnisse).",
+        "Полоса считает пять категорий: данные ещё свободны, секторы частично заняты, кластеры заняты, распределение неизвестно, и всё остальное (в записи, без данных, каталоги).",
+        "该条统计五个类别：仍空闲的数据、部分被占的扇区、已被占用的簇、分配状态未知，以及其余项（记录内、无数据、目录）。",
+        "Çubuk beş kategori sayar: hâlâ boş veriler, kısmen alınmış sektörler, alınmış kümeler, ataması bilinmeyen ve geri kalan her şey (kayıt içinde, verisiz, dizinler)."),
+})
+
+NEW.update({
+    "r2.bitmaplimit": (
+        "خريطة التخصيص تغطي {covered} من {clusters} عنقودًا، فحالة التخصيص خارج هذا المدى غير معروفة.",
+        "The allocation map covers {covered} of {clusters} clusters, so allocation state outside that range is unknown.",
+        "La carte d'allocation couvre {covered} clusters sur {clusters} ; l'état d'allocation hors de cette plage est inconnu.",
+        "El mapa de asignación cubre {covered} de {clusters} clústeres, así que el estado de asignación fuera de ese rango es desconocido.",
+        "Die Zuordnungskarte deckt {covered} von {clusters} Clustern ab; der Zuordnungszustand außerhalb dieses Bereichs ist unbekannt.",
+        "Карта распределения покрывает {covered} из {clusters} кластеров, поэтому состояние распределения вне этого диапазона неизвестно.",
+        "分配图覆盖 {clusters} 个簇中的 {covered} 个，因此该范围之外的分配状态未知。",
+        "Atama haritası {clusters} kümenin {covered} tanesini kapsıyor, bu aralığın dışındaki atama durumu bilinmiyor."),
+})
+
 def main():
     table = read_table()
     before = len(table)
