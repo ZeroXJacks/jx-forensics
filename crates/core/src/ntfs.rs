@@ -213,10 +213,28 @@ impl Attribute {
 }
 
 /// Decode a mapping pairs array. A run with a `None` LCN is sparse (a hole).
-pub fn decode_runs(buf: &[u8], mut pos: usize, end: usize) -> Vec<DataRun> {
+///
+/// Every way a mapping-pairs array can be wrong is an error rather than a cut
+/// list: a decoder that stops at the first byte it does not like hands the
+/// caller a shorter runlist that still looks whole, and every cluster past the
+/// cut is then judged against a stream that does not exist. The rules are the
+/// ones the format states:
+///
+/// * the length and offset field widths are 1..=8 bytes; a header asking for
+///   more is not a runlist this decoder can read;
+/// * a run has at least one cluster;
+/// * the LCN is built by adding a signed delta to the previous run's LCN, and it
+///   may not overflow or go negative;
+/// * the array ends at a zero byte, which is the only legal early end.
+pub fn decode_runs(buf: &[u8], mut pos: usize, end: usize) -> Result<Vec<DataRun>> {
     let mut runs = Vec::new();
     let mut lcn: i64 = 0;
     let end = end.min(buf.len());
+    if pos > end {
+        return Err(Error::Malformed(format!(
+            "mapping pairs start at {pos:#x}, past the end of the attribute ({end:#x})"
+        )));
+    }
     while pos < end {
         let header = buf[pos];
         if header == 0 {
@@ -224,19 +242,55 @@ pub fn decode_runs(buf: &[u8], mut pos: usize, end: usize) -> Vec<DataRun> {
         }
         let len_size = (header & 0x0F) as usize;
         let off_size = (header >> 4) as usize;
+        let header_at = pos;
         pos += 1;
-        if len_size == 0 || pos + len_size + off_size > end {
-            break;
+        if len_size == 0 {
+            return Err(Error::Malformed(format!(
+                "mapping-pairs header at {header_at:#x} has a zero length-field width"
+            )));
+        }
+        if len_size > 8 {
+            return Err(Error::Malformed(format!(
+                "mapping-pairs header at {header_at:#x} asks for a {len_size}-byte length field; \
+                 the format allows at most 8"
+            )));
+        }
+        if off_size > 8 {
+            return Err(Error::Malformed(format!(
+                "mapping-pairs header at {header_at:#x} asks for a {off_size}-byte offset field; \
+                 the format allows at most 8"
+            )));
+        }
+        let need = len_size + off_size;
+        if pos + need > end {
+            return Err(Error::Malformed(format!(
+                "mapping pairs at {header_at:#x} run past the end of the attribute"
+            )));
         }
         let mut count: u64 = 0;
         for (i, b) in buf[pos..pos + len_size].iter().enumerate() {
+            // `len_size <= 8`, so the shift is at most 56 and cannot overflow.
             count |= (*b as u64) << (8 * i);
         }
         pos += len_size;
+        if count == 0 {
+            return Err(Error::Malformed(format!(
+                "mapping pairs at {header_at:#x} describe a run of no clusters"
+            )));
+        }
         if off_size > 0 {
             let delta = i64le_signed(&buf[pos..pos + off_size]);
             pos += off_size;
-            lcn += delta;
+            lcn = lcn.checked_add(delta).ok_or_else(|| {
+                Error::Malformed(format!(
+                    "mapping pairs at {header_at:#x} take the LCN past the end of an i64"
+                ))
+            })?;
+            if lcn < 0 {
+                return Err(Error::Malformed(format!(
+                    "mapping pairs at {header_at:#x} put the first cluster at {lcn}, below zero"
+                )));
+            }
             runs.push(DataRun {
                 lcn: Some(lcn),
                 clusters: count,
@@ -248,38 +302,163 @@ pub fn decode_runs(buf: &[u8], mut pos: usize, end: usize) -> Vec<DataRun> {
             });
         }
     }
-    runs
+    Ok(runs)
 }
 
-pub fn parse_attributes(rec: &[u8], first_off: usize, used_size: usize) -> Result<Vec<Attribute>> {
+/// Check a decoded runlist against the volume it claims to live on.
+///
+/// A run past the last cluster of the volume is not a run this tool can read:
+/// asking the image for those bytes is a short read at best, and a scan that
+/// accepted it would report clusters that do not exist.
+pub fn validate_runs(runs: &[DataRun], cluster_count: u64) -> Result<()> {
+    let mut total: u64 = 0;
+    for (i, run) in runs.iter().enumerate() {
+        if run.clusters == 0 {
+            return Err(Error::Malformed(format!("run {i} covers no clusters")));
+        }
+        total = total
+            .checked_add(run.clusters)
+            .ok_or_else(|| Error::Malformed("the runlist covers more clusters than fit in 64 bits".into()))?;
+        if let Some(lcn) = run.lcn {
+            if lcn < 0 {
+                return Err(Error::Malformed(format!(
+                    "run {i} starts at cluster {lcn}, below zero"
+                )));
+            }
+            let end = (lcn as u64).checked_add(run.clusters).ok_or_else(|| {
+                Error::Malformed(format!("run {i} ends past the end of a 64-bit cluster number"))
+            })?;
+            if cluster_count > 0 && end > cluster_count {
+                return Err(Error::Malformed(format!(
+                    "run {i} covers clusters {lcn}..{end}, past the {cluster_count} clusters this \
+                     volume has"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Walk a record's attributes.
+///
+/// Returns the attributes that parsed and, when the walk stopped early, the
+/// reason. A record with one unreadable attribute is still a record: the scan
+/// reports what it could read and says the rest was unreadable, which is a
+/// truthful answer. Returning `Err` would drop the record entirely and returning
+/// an empty list would make it look like a record with no attributes.
+///
+/// Every field is checked against the attribute's own declared length before it
+/// is read. That is the point of the type: an attribute is a bounded object
+/// inside a record, and a field that says it lives at `pos + 0x30` in a
+/// 24-byte attribute is not pointing at padding, it is pointing at the next
+/// attribute, whose bytes are another attribute's header.
+pub fn parse_attributes(
+    rec: &[u8],
+    first_off: usize,
+    used_size: usize,
+) -> (Vec<Attribute>, Option<String>) {
     let mut attrs = Vec::new();
+    if used_size > rec.len() {
+        return (
+            attrs,
+            Some(format!(
+                "the record says it uses {used_size} bytes but carries {}",
+                rec.len()
+            )),
+        );
+    }
+    if first_off < 0x18 || first_off >= used_size || first_off % 8 != 0 {
+        return (
+            attrs,
+            Some(format!(
+                "the first attribute is said to be at {first_off:#x}, which is not an aligned \
+                 offset inside the record's {used_size} used bytes"
+            )),
+        );
+    }
+    let limit = used_size;
     let mut pos = first_off;
-    let limit = used_size.min(rec.len());
-    while pos + 8 <= limit {
-        let atype = u32le(rec, pos)?;
+    while pos + 4 <= limit {
+        let atype = match u32le(rec, pos) {
+            Ok(v) => v,
+            Err(e) => return (attrs, Some(e.to_string())),
+        };
         if atype == AT_END {
-            break;
+            return (attrs, None);
         }
-        let alen = u32le(rec, pos + 4)? as usize;
-        if alen < 24 || pos + alen > rec.len() {
-            break;
+        // The header read below touches `pos + 8`, so the record must carry
+        // nine bytes from `pos`, not eight.
+        if pos + 9 > limit {
+            return (
+                attrs,
+                Some(format!("the attribute header at {pos:#x} is cut off")),
+            );
         }
+        let alen = match u32le(rec, pos + 4) {
+            Ok(v) => v as usize,
+            Err(e) => return (attrs, Some(e.to_string())),
+        };
         let non_resident = rec[pos + 8] != 0;
+        let header_len = if non_resident { 0x40 } else { 0x18 };
+        if alen % 8 != 0 || alen < header_len {
+            return (
+                attrs,
+                Some(format!(
+                    "the attribute at {pos:#x} declares {alen} bytes, which is not a whole number \
+                     of 8-byte units at least as long as its own header ({header_len})"
+                )),
+            );
+        }
+        let end = match pos.checked_add(alen) {
+            Some(end) => end,
+            None => return (attrs, Some(format!("the attribute at {pos:#x} has an impossible length"))),
+        };
+        if end > limit {
+            return (
+                attrs,
+                Some(format!(
+                    "the attribute at {pos:#x} runs to {end:#x}, past the record's {limit} used bytes"
+                )),
+            );
+        }
         let name_len = rec[pos + 9] as usize;
-        let name_off = u16le(rec, pos + 10)? as usize;
-        let flags = u16le(rec, pos + 12)?;
-        let attr_id = u16le(rec, pos + 14)?;
+        let name_off = u16le(rec, pos + 10).unwrap_or(0) as usize;
+        let flags = u16le(rec, pos + 12).unwrap_or(0);
+        let attr_id = u16le(rec, pos + 14).unwrap_or(0);
         let mut name = String::new();
         if name_len > 0 {
-            let start = pos + name_off;
-            let end = start + name_len * 2;
-            if end <= rec.len() {
-                let units: Vec<u16> = rec[start..end]
-                    .chunks_exact(2)
-                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
-                    .collect();
-                name = String::from_utf16_lossy(&units);
+            if name_off < header_len {
+                return (
+                    attrs,
+                    Some(format!(
+                        "the attribute at {pos:#x} puts its name at {name_off:#x}, inside its own \
+                         header"
+                    )),
+                );
             }
+            let start = pos + name_off;
+            let name_end = match start.checked_add(name_len * 2) {
+                Some(v) => v,
+                None => {
+                    return (
+                        attrs,
+                        Some(format!("the attribute at {pos:#x} has an impossible name length")),
+                    )
+                }
+            };
+            if name_end > end {
+                return (
+                    attrs,
+                    Some(format!(
+                        "the name of the attribute at {pos:#x} runs past the attribute"
+                    )),
+                );
+            }
+            let units: Vec<u16> = rec[start..name_end]
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect();
+            name = String::from_utf16_lossy(&units);
         }
         let mut attr = Attribute {
             atype,
@@ -295,31 +474,83 @@ pub fn parse_attributes(rec: &[u8], first_off: usize, used_size: usize) -> Resul
             init_size: 0,
         };
         if non_resident {
-            let run_off = u16le(rec, pos + 0x20)? as usize;
+            let run_off = match u16le(rec, pos + 0x20) {
+                Ok(v) => v as usize,
+                Err(e) => return (attrs, Some(e.to_string())),
+            };
+            // The mapping pairs have to start inside this attribute, after the
+            // common header. Windows and libntfs-3g put them at 0x40, but a
+            // writer that emits a shorter non-resident header is still
+            // readable, and the runs themselves are validated as they decode.
+            if run_off < 0x18 || run_off > alen {
+                return (
+                    attrs,
+                    Some(format!(
+                        "the attribute at {pos:#x} puts its mapping pairs at {run_off:#x}, outside \
+                         its own {alen} bytes"
+                    )),
+                );
+            }
             // 0x22 is the compression unit: the stream is stored in units of
             // 2^this clusters. Windows always writes 4 (16 clusters); a record
             // that says something else is not one this decoder will guess about.
-            attr.compression_unit = u16le(rec, pos + 0x22)?;
-            attr.alloc_size = u64le(rec, pos + 0x28)?;
-            attr.data_size = u64le(rec, pos + 0x30)?;
-            attr.init_size = u64le(rec, pos + 0x38)?;
-            attr.runs = decode_runs(rec, pos + run_off, pos + alen);
+            attr.compression_unit = u16le(rec, pos + 0x22).unwrap_or(0);
+            attr.alloc_size = u64le(rec, pos + 0x28).unwrap_or(0);
+            attr.data_size = u64le(rec, pos + 0x30).unwrap_or(0);
+            attr.init_size = u64le(rec, pos + 0x38).unwrap_or(0);
+            // `init_size > data_size` breaks the format's own invariant, but it
+            // does not make the bytes unreadable: the readers that matter take the
+            // data size, and the runlist is what bounds the read. It is left as
+            // written rather than turned into a refusal that would drop a record
+            // over a field nothing downstream uses.
+            match decode_runs(rec, pos + run_off, end) {
+                Ok(runs) => attr.runs = runs,
+                Err(e) => return (attrs, Some(e.to_string())),
+            }
         } else {
-            let vlen = u32le(rec, pos + 0x10)? as usize;
-            let voff = u16le(rec, pos + 0x14)? as usize;
-            let start = pos + voff;
-            let end = start + vlen;
-            if end <= rec.len() {
-                attr.value = rec[start..end].to_vec();
+            let vlen = match u32le(rec, pos + 0x10) {
+                Ok(v) => v as usize,
+                Err(e) => return (attrs, Some(e.to_string())),
+            };
+            let voff = u16le(rec, pos + 0x14).unwrap_or(0) as usize;
+            if vlen > 0 {
+                if voff < 0x18 {
+                    return (
+                        attrs,
+                        Some(format!(
+                            "the attribute at {pos:#x} puts its value at {voff:#x}, inside its own \
+                             header"
+                        )),
+                    );
+                }
+                let start = pos + voff;
+                let value_end = match start.checked_add(vlen) {
+                    Some(v) => v,
+                    None => {
+                        return (
+                            attrs,
+                            Some(format!("the attribute at {pos:#x} has an impossible value length")),
+                        )
+                    }
+                };
+                if value_end > end {
+                    return (
+                        attrs,
+                        Some(format!(
+                            "the value of the attribute at {pos:#x} runs past the attribute"
+                        )),
+                    );
+                }
+                attr.value = rec[start..value_end].to_vec();
             }
             attr.alloc_size = vlen as u64;
             attr.data_size = vlen as u64;
             attr.init_size = vlen as u64;
         }
         attrs.push(attr);
-        pos += alen;
+        pos = end;
     }
-    Ok(attrs)
+    (attrs, None)
 }
 
 #[derive(Debug, Clone)]
@@ -386,6 +617,11 @@ pub struct MftRecord {
     pub data_attr: Option<usize>,
     pub si: Option<StandardInfo>,
     pub torn: bool,
+    /// Why the attribute walk stopped early, when it did. A record with this set
+    /// is reported, never dropped: the attributes that parsed are still
+    /// evidence, and the scan says the rest was unreadable instead of pretending
+    /// the record was complete.
+    pub parse_error: Option<String>,
 }
 
 impl MftRecord {
@@ -418,6 +654,7 @@ pub fn parse_record(raw: &[u8], index: u32, sector_size: usize) -> Result<MftRec
             data_attr: None,
             si: None,
             torn: true,
+            parse_error: None,
         });
     }
     let torn = apply_fixup(&mut rec, sector_size).is_err();
@@ -433,12 +670,39 @@ pub fn parse_record(raw: &[u8], index: u32, sector_size: usize) -> Result<MftRec
             data_attr: None,
             si: None,
             torn: true,
+            parse_error: None,
         });
     }
     let flags = u16le(&rec, 0x16)?;
     let first_off = u16le(&rec, 0x14)? as usize;
     let used = u32le(&rec, 0x18)? as usize;
-    let attrs = parse_attributes(&rec, first_off, used)?;
+    // A used size past the end of the record, or before its own header, is not a
+    // number to clamp: it says the record's own account of itself is wrong, and
+    // the attributes walked from it would be read out of whatever follows.
+    if used < 0x18 || used > rec.len() {
+        let mut out = MftRecord {
+            index,
+            in_use: flags & MFT_RECORD_IN_USE != 0,
+            is_dir: flags & MFT_RECORD_IS_DIRECTORY != 0,
+            sequence: u16le(&rec, 0x10).unwrap_or(0),
+            link_count: u16le(&rec, 0x12).unwrap_or(0),
+            attrs: Vec::new(),
+            filenames: Vec::new(),
+            data_attr: None,
+            si: None,
+            torn: false,
+            parse_error: Some(format!(
+                "the record says it uses {used} bytes, which does not fit its {} bytes",
+                rec.len()
+            )),
+        };
+        out.parse_error = Some(format!(
+            "the record says it uses {used} bytes, which does not fit its {} bytes",
+            rec.len()
+        ));
+        return Ok(out);
+    }
+    let (attrs, parse_error) = parse_attributes(&rec, first_off, used);
 
     let mut filenames = Vec::new();
     let mut data_attr = None;
@@ -473,6 +737,7 @@ pub fn parse_record(raw: &[u8], index: u32, sector_size: usize) -> Result<MftRec
         data_attr,
         si,
         torn: false,
+        parse_error,
     })
 }
 

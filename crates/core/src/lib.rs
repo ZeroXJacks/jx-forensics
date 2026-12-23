@@ -23,17 +23,19 @@ pub mod ntfs;
 pub mod partition;
 pub mod pro;
 pub mod report;
+pub mod safeio;
 pub mod scan;
 pub mod timefmt;
 
 pub use error::{Error, Result};
-pub use mft::{ClusterBitmap, MftReader};
+pub use mft::{AllocState, ClusterBitmap, MftReader};
 pub use partition::Partition;
 pub use pro::{
     Capability, JournalLookup, JournalResolver, ProFactory, ProRefusal, ProRequest, ProStage,
     ProStatus,
 };
 pub use report::{DataRun, RecordKind, RecoveredRecord, RecoveryState, VolumeInfo};
+pub use safeio::ConflictPolicy;
 pub use scan::{scan_image, scan_volume, ScanOptions, ScanReport};
 
 use std::fs::File;

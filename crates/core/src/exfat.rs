@@ -35,11 +35,12 @@
 //! owns has been overwritten. Every record says which of these applies, in the
 //! record itself rather than only in the documentation.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
+use crate::mft::AllocState;
 use crate::report::{Notes, RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
 use crate::scan::{Location, ScanOptions, ScanReport};
 use crate::Image;
@@ -385,12 +386,28 @@ impl Reader {
     }
 
     fn allocated(&self, cluster: u32) -> bool {
+        matches!(self.alloc_state(cluster), AllocState::Allocated)
+    }
+
+    /// What the volume's allocation bitmap says about one cluster.
+    ///
+    /// Past the end of the bitmap nothing is known. It used to answer "taken"
+    /// there, which is safe but not true: the record then read as overwritten
+    /// when the honest answer is that the bitmap does not reach that far.
+    fn alloc_state(&self, cluster: u32) -> AllocState {
+        if cluster < 2 {
+            return AllocState::Unknown;
+        }
         let index = (cluster - 2) as usize;
         match self.bitmap.get(index / 8) {
-            Some(byte) => byte >> (index % 8) & 1 == 1,
-            // Past the end of the bitmap nothing is known, so it is treated as
-            // taken rather than reported as free.
-            None => true,
+            Some(byte) => {
+                if byte >> (index % 8) & 1 == 1 {
+                    AllocState::Allocated
+                } else {
+                    AllocState::Free
+                }
+            }
+            None => AllocState::Unknown,
         }
     }
 
@@ -521,7 +538,13 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
         partition_offset: at.offset,
         partition_index: at.partition_index,
         partition_scheme: at.partition_scheme.to_string(),
-    };
+            bitmap_clusters: None,
+        // The allocation map of this filesystem is its own table, and the
+        // tri-state audit of that table is not done yet: the scan says so
+        // rather than borrowing the NTFS wording for a different structure.
+        bitmap_complete: false,
+        bitmap_state: "exfat_bitmap".to_string(),
+};
 
     // The root directory has no entry set of its own: the boot sector names its
     // first cluster, and its extent is a chain like any other directory's.
@@ -576,11 +599,15 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 (Vec::new(), false)
             };
             let mut taken = 0u32;
+            let mut unknown = 0u32;
             let mut run_details: Vec<RunDetail> = Vec::new();
             for (i, cluster) in clusters.iter().enumerate() {
-                let reused = reader.allocated(*cluster);
+                let slot = reader.alloc_state(*cluster);
+                let reused = matches!(slot, AllocState::Allocated);
                 if reused {
                     taken += 1;
+                } else if matches!(slot, AllocState::Unknown) {
+                    unknown += 1;
                 }
                 run_details.push(RunDetail {
                     offset: i as u64 * cluster_bytes,
@@ -693,10 +720,14 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 RecoveryState::Directory
             } else if needed == 0 {
                 RecoveryState::NoData
-            } else if taken == 0 {
-                RecoveryState::Intact
             } else if taken as u64 >= total {
                 RecoveryState::Overwritten
+            } else if unknown > 0 {
+                // The bitmap does not reach these clusters, so it cannot say
+                // whether the file is still there.
+                RecoveryState::Unknown
+            } else if taken == 0 {
+                RecoveryState::Intact
             } else {
                 RecoveryState::Partial
             };
@@ -714,6 +745,10 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     format!("{taken}/{total} clusters now owned by a live file (partial)")
                 }
                 RecoveryState::Resident | RecoveryState::Refused => String::new(),
+                RecoveryState::Unknown => format!(
+                    "allocation state unknown: {unknown}/{total} clusters are past the end of the \
+                     allocation bitmap"
+                ),
             };
 
             let mut confidence = 0.20;
@@ -721,10 +756,9 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 confidence += 0.15;
             }
             if size > 0 && total > 0 {
-                if taken == 0 {
-                    confidence += 0.30;
-                } else {
-                    confidence += 0.30 * (1.0 - taken as f64 / total as f64);
+                let judged = total.saturating_sub(unknown as u64);
+                if judged > 0 {
+                    confidence += 0.30 * (1.0 - taken as f64 / judged as f64);
                 }
                 // A recorded contiguous extent scores above one read from the
                 // FAT, and both above a guessed one, but never as high as an
@@ -744,7 +778,12 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
             let mut sha256 = None;
             let mut extracted = None;
             if let Some(dir) = opts.extract_dir.as_ref() {
-                if !set.directory && needed > 0 && taken == 0 && !clusters.is_empty() {
+                if !set.directory
+                    && needed > 0
+                    && taken == 0
+                    && (unknown == 0 || opts.extract_unknown)
+                    && !clusters.is_empty()
+                {
                     let want = size as usize;
                     let mut bytes = Vec::with_capacity(want);
                     for cluster in &clusters {
@@ -754,12 +793,13 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     }
                     bytes.truncate(want);
                     sha256 = Some(hex::encode(Sha256::digest(&bytes)));
-                    let out = output_path(dir, &path_str);
-                    if let Some(p) = out.parent() {
-                        std::fs::create_dir_all(p)?;
+                    let safe = crate::safeio::safe_path(&path_str, &set.name);
+                    if let Some(out) =
+                        crate::safeio::resolve(dir, &safe.parts, index, 0, opts.on_conflict)?
+                    {
+                        crate::safeio::write_new(&out, &bytes)?;
+                        extracted = Some(out.display().to_string());
                     }
-                    std::fs::write(&out, &bytes)?;
-                    extracted = Some(out.display().to_string());
                 }
             }
 
@@ -860,24 +900,3 @@ fn exfat_timestamp(stamp: u32) -> Option<String> {
     ))
 }
 
-fn sanitize(name: &str) -> String {
-    name.chars()
-        .map(|c| match c {
-            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            c => c,
-        })
-        .collect()
-}
-
-fn output_path(dir: &Path, path: &str) -> PathBuf {
-    let mut out = dir.to_path_buf();
-    let parts: Vec<String> = path
-        .split('\\')
-        .filter(|p| !p.is_empty())
-        .map(sanitize)
-        .collect();
-    for part in parts {
-        out.push(part);
-    }
-    out
-}

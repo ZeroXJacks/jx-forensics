@@ -372,6 +372,9 @@ public sealed class ExtractViewModel : ObservableObject
         // A stream the engine could not decode or decrypt is a skip with
         // a reason, and the reason is the engine's own sentence.
         var refused = record.Recovery == RecoveryState.Refused;
+        // The engine could not judge this record's allocation, so it wrote
+        // nothing. That is a skip with the engine's own reason, not a failure.
+        var unknown = record.Recovery == RecoveryState.Unknown;
         // "Verified" is a claim about bytes, so it is checked: the file just written
         // is read back and hashed, and only a hash that matches the engine's own
         // counts as verified.
@@ -391,8 +394,8 @@ public sealed class ExtractViewModel : ObservableObject
                     : matched ? record.Sha256[..12] : _loc.ExtStFail + " " + record.Sha256[..12])
                 : refused ? record.ExtractRefused ?? record.Verdict : record.Verdict,
             IsOk = hasOutput && matched,
-            IsFailed = hasOutput && !matched || (!hasOutput && !nothing && !overwritten && !refused),
-            IsSkipped = nothing || overwritten || refused,
+            IsFailed = hasOutput && !matched || (!hasOutput && !nothing && !overwritten && !refused && !unknown),
+            IsSkipped = nothing || overwritten || refused || unknown,
             StateText = hasOutput && matched
                 ? _loc.ExtStOk
                 : hasOutput

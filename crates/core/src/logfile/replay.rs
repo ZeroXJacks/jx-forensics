@@ -415,10 +415,18 @@ pub fn run(reader: &mut MftReader<'_>, mode: ReplayMode, cap_bytes: u64) -> Resu
     let (stream, _stream_size, capped) = match read_stream(reader, cap_bytes)? {
         Some(v) => v,
         None => {
-            return Ok(refused(
-                mode,
-                "$LogFile has no non-resident $DATA stream to read".to_string(),
-            ))
+            // Say why the stream is not there: a record whose own attribute walk
+            // stopped early reads as "no $DATA", and the reason is the useful part.
+            let reason = match reader.record(2)? {
+                Some(rec) => match rec.parse_error.as_ref() {
+                    Some(err) => {
+                        format!("$LogFile has no readable non-resident $DATA stream: {err}")
+                    }
+                    None => "$LogFile has no non-resident $DATA stream to read".to_string(),
+                },
+                None => "$LogFile record 2 is not in the table".to_string(),
+            };
+            return Ok(refused(mode, reason));
         }
     };
     if capped {
