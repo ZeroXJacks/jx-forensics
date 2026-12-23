@@ -74,6 +74,11 @@ public sealed class Loc
     public string CommonOf => Localization.T("common.of");
     public string CommonPickerAll => Localization.T("common.picker.all");
     public string CommonUnknown => Localization.T("common.unknown");
+    public string ExtConflict => Localization.T("ext.conflict");
+    public string ExtConflictCancel => Localization.T("ext.conflict.cancel");
+    public string ExtConflictD => Localization.T("ext.conflict.d");
+    public string ExtConflictRename => Localization.T("ext.conflict.rename");
+    public string ExtConflictSkip => Localization.T("ext.conflict.skip");
     public string ExtDestGuard => Localization.T("ext.dest.guard");
     public string ExtDestPick => Localization.T("ext.dest.pick");
     public string ExtDestT => Localization.T("ext.dest.t");

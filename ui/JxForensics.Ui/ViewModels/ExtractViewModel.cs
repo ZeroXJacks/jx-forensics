@@ -39,6 +39,7 @@ public sealed class LogRowViewModel
 public sealed class ExtractViewModel : ObservableObject
 {
     private readonly IScanEngine _engine;
+    private string _conflictPolicy = "rename";
     private readonly Loc _loc;
     private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
     private CancellationTokenSource? _cancel;
@@ -68,6 +69,9 @@ public sealed class ExtractViewModel : ObservableObject
             ConfirmPending = false;
         });
         CancelCommand = new RelayCommand(() => _cancel?.Cancel(), () => IsRunning);
+        PolicyRenameCommand = new RelayCommand(() => SetPolicy("rename"));
+        PolicySkipCommand = new RelayCommand(() => SetPolicy("skip"));
+        PolicyCancelCommand = new RelayCommand(() => SetPolicy("cancel"));
     }
 
     /// <summary>
@@ -116,6 +120,40 @@ public sealed class ExtractViewModel : ObservableObject
     public RelayCommand CancelConfirmCommand { get; }
 
     public RelayCommand CancelCommand { get; }
+
+    public ICommand PolicyRenameCommand { get; }
+
+    public ICommand PolicySkipCommand { get; }
+
+    public ICommand PolicyCancelCommand { get; }
+
+    /// <summary>
+    /// What the run does when a destination file already exists. Overwriting is
+    /// not one of the choices: the engine does not offer it, and the screen does
+    /// not pretend otherwise.
+    /// </summary>
+    public string ConflictPolicy => _conflictPolicy;
+
+    public bool PolicyRename => _conflictPolicy == "rename";
+
+    public bool PolicySkip => _conflictPolicy == "skip";
+
+    public bool PolicyCancel => _conflictPolicy == "cancel";
+
+    private void SetPolicy(string policy)
+    {
+        if (_conflictPolicy == policy)
+        {
+            return;
+        }
+
+        _conflictPolicy = policy;
+        _engine.ConflictPolicy = policy;
+        Raise(nameof(ConflictPolicy));
+        Raise(nameof(PolicyRename));
+        Raise(nameof(PolicySkip));
+        Raise(nameof(PolicyCancel));
+    }
 
     /// <summary>True once a run has finished, so the button can stop offering "start".</summary>
     public bool HasFinished => _hasFinished;
@@ -297,6 +335,7 @@ public sealed class ExtractViewModel : ObservableObject
             // The default destination is created on first use rather than at
             // start, so a user who never extracts never gets an empty folder.
             Directory.CreateDirectory(_destination!);
+            _engine.ConflictPolicy = _conflictPolicy;
             var outcome = await _engine
                 .ExtractAsync(_imagePath!, _destination!, ApplyRecord, _cancel.Token)
                 .ConfigureAwait(true);

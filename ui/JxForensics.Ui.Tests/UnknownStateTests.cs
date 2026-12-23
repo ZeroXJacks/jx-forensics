@@ -156,6 +156,65 @@ public class UnknownStateTests
         Assert.Contains("$Bitmap", row.Note, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_run_defaults_to_rename_and_never_offers_overwrite()
+    {
+        Localization.Set(Lang.English);
+        var engine = new PolicyEngine();
+        var vm = new ExtractViewModel(engine, new Loc());
+
+        Assert.Equal("rename", vm.ConflictPolicy);
+        Assert.True(vm.PolicyRename);
+        Assert.False(vm.PolicySkip);
+        Assert.False(vm.PolicyCancel);
+
+        vm.PolicySkipCommand.Execute(null);
+        Assert.Equal("skip", vm.ConflictPolicy);
+        Assert.True(vm.PolicySkip);
+        Assert.False(vm.PolicyRename);
+
+        vm.PolicyCancelCommand.Execute(null);
+        Assert.Equal("cancel", vm.ConflictPolicy);
+        Assert.True(vm.PolicyCancel);
+    }
+
+    [Fact]
+    public void The_chosen_policy_reaches_the_engine_before_the_run()
+    {
+        Localization.Set(Lang.English);
+        var engine = new PolicyEngine();
+        var vm = new ExtractViewModel(engine, new Loc());
+        vm.PolicySkipCommand.Execute(null);
+        Assert.Equal("skip", engine.ConflictPolicy);
+    }
+
+    private sealed class PolicyEngine : IScanEngine
+    {
+        public string ConflictPolicy { get; set; } = "rename";
+
+        public Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken) =>
+            Task.FromResult<VolumeInfo?>(null);
+
+        public Task<ScanOutcome> ScanAsync(string imagePath, CancellationToken cancellationToken) =>
+            Task.FromResult(new ScanOutcome(null, Array.Empty<ScanRecord>(), null));
+
+        public Task<ScanOutcome> ExtractAsync(
+            string imagePath,
+            string destination,
+            Action<ScanRecord> onRecord,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(new ScanOutcome(null, Array.Empty<ScanRecord>(), null));
+
+        public Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
+
+        public Task<MachineCodeInfo?> MachineCodeAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<MachineCodeInfo?>(null);
+
+        public Task<LicenceInfo> ImportLicenceAsync(string path, CancellationToken cancellationToken) =>
+            Task.FromResult(new LicenceInfo(false, LicenceState.Free));
+    }
+
     private sealed class SilentEngine : IScanEngine
     {
         public Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken) =>

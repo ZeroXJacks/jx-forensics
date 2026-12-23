@@ -40,6 +40,26 @@
                   <TextBlock Text="{Binding Loc.SrcI3D}" Classes="small" TextWrapping="Wrap" />
                 </StackPanel>
               </Grid>
+
+              <Border Margin="0,12,0,0" Padding="0,10,0,0" BorderBrush="{DynamicResource LineBrush}"
+                      BorderThickness="0,1,0,0">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{Binding Loc.ExtConflict}" FontSize="12" />
+                  <TextBlock Text="{Binding Loc.ExtConflictD}" Classes="small" TextWrapping="Wrap"
+                             Foreground="{DynamicResource Ink3Brush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,2,0,0">
+                    <RadioButton GroupName="conflict" IsChecked="{Binding PolicyRename, Mode=OneWay}"
+                                 Command="{Binding PolicyRenameCommand}"
+                                 Content="{Binding Loc.ExtConflictRename}" />
+                    <RadioButton GroupName="conflict" IsChecked="{Binding PolicySkip, Mode=OneWay}"
+                                 Command="{Binding PolicySkipCommand}"
+                                 Content="{Binding Loc.ExtConflictSkip}" />
+                    <RadioButton GroupName="conflict" IsChecked="{Binding PolicyCancel, Mode=OneWay}"
+                                 Command="{Binding PolicyCancelCommand}"
+                                 Content="{Binding Loc.ExtConflictCancel}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
             </StackPanel>
           </StackPanel>
         </Border>

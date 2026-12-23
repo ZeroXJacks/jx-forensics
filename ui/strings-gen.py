@@ -449,6 +449,28 @@ NEW.update({
         "Atama haritası {clusters} kümenin {covered} tanesini kapsıyor, bu aralığın dışındaki atama durumu bilinmiyor."),
 })
 
+NEW.update({
+    "ext.conflict": (
+        "لو الاسم موجود", "If the name is taken", "Si le nom est pris",
+        "Si el nombre ya existe", "Wenn der Name vergeben ist",
+        "Если имя занято", "如果名称已存在", "Ad zaten varsa"),
+    "ext.conflict.d": (
+        "الملفات المستعادة لا تُكتب فوق ملف موجود أبدًا. اختار اللي يحصل بدل كده.",
+        "A recovered file is never written over an existing one. Choose what happens instead.",
+        "Un fichier récupéré n'est jamais écrit par-dessus un fichier existant. Choisissez ce qui se passe à la place.",
+        "Un archivo recuperado nunca se escribe sobre uno existente. Elige qué ocurre en su lugar.",
+        "Eine wiederhergestellte Datei wird nie über eine vorhandene geschrieben. Wähle, was stattdessen geschieht.",
+        "Восстановленный файл никогда не записывается поверх существующего. Выберите, что делать вместо этого.",
+        "恢复的文件绝不会覆盖已有文件。请选择替代做法。",
+        "Kurtarılan bir dosya var olanın üzerine asla yazılmaz. Bunun yerine ne olacağını seçin."),
+    "ext.conflict.rename": (
+        "غيّر الاسم", "Rename", "Renommer", "Renombrar", "Umbenennen", "Переименовать", "重命名", "Yeniden adlandır"),
+    "ext.conflict.skip": (
+        "تخطَّ", "Skip", "Ignorer", "Omitir", "Überspringen", "Пропустить", "跳过", "Atla"),
+    "ext.conflict.cancel": (
+        "أوقف الاستخراج", "Stop the run", "Arrêter", "Detener", "Abbrechen", "Остановить", "停止", "Durdur"),
+})
+
 def main():
     table = read_table()
     before = len(table)

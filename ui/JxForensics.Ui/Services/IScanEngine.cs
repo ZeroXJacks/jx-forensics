@@ -103,6 +103,18 @@ public interface IScanEngine
         Action<ScanRecord> onRecord,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// What to do when a destination file already exists: `rename` (default),
+    /// `skip` or `cancel`. Overwriting is not a value this property accepts,
+    /// because the engine does not offer it. An engine that cannot honour a
+    /// choice keeps the safe default rather than pretending it applied it.
+    /// </summary>
+    string ConflictPolicy
+    {
+        get => "rename";
+        set { }
+    }
+
     /// <summary>What the engine reports about the licence, for the screen.</summary>
     Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken);
 

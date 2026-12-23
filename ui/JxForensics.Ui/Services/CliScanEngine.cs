@@ -269,6 +269,13 @@ public sealed class CliScanEngine : IScanEngine
         }
     }
 
+    /// <summary>
+    /// What the extraction run does with a name that is already taken. The
+    /// engine refuses to overwrite whatever this says; the three values are the
+    /// only ones the CLI accepts.
+    /// </summary>
+    public string ConflictPolicy { get; set; } = "rename";
+
     public async Task<ScanOutcome> ExtractAsync(
         string imagePath,
         string destination,
@@ -286,6 +293,7 @@ public sealed class CliScanEngine : IScanEngine
             var args = new List<string>
             {
                 "scan", imagePath, "--jsonl", jsonl, "--extract", destination, "--progress",
+                "--on-conflict", ConflictPolicy,
             };
             if (probed?.CanCarve == true)
             {
