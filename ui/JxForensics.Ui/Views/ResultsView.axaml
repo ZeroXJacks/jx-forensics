@@ -22,7 +22,11 @@
           </StackPanel>
         </Grid>
 
-        <controls:VerdictBand Margin="0,12,0,0" Height="8"
+        <!-- The band is a scale with 0 at one end, and the legend under it names
+             the segments in the order they are drawn. Both are pinned
+             left-to-right so the two cannot disagree in an RTL layout, where the
+             framework would mirror one and not the other. -->
+        <controls:VerdictBand Margin="0,12,0,0" Height="8" FlowDirection="LeftToRight"
                               Free="{Binding FreeFraction}"
                               Partial="{Binding PartialFraction}"
                               Claim="{Binding ClaimFraction}"
@@ -42,7 +46,8 @@
                    IsVisible="{Binding HasBitmapLimit}"
                    Foreground="{DynamicResource Ink2Brush}" />
 
-        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="30" Margin="0,14,0,0">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="30" Margin="0,14,0,0"
+              FlowDirection="LeftToRight">
           <StackPanel Grid.Column="0" Spacing="2">
             <TextBlock Text="{Binding FreeText}" Classes="num" />
             <StackPanel Orientation="Horizontal" Spacing="7" Margin="0,3,0,0">
