@@ -115,6 +115,17 @@ public interface IScanEngine
         set { }
     }
 
+    /// <summary>
+    /// Whether the run may read clusters the allocation map does not cover. Off
+    /// by default: those bytes may belong to another file. An engine that cannot
+    /// honour it keeps the refusal, which is the safe value.
+    /// </summary>
+    bool ExtractUnknown
+    {
+        get => false;
+        set { }
+    }
+
     /// <summary>What the engine reports about the licence, for the screen.</summary>
     Task<LicenceInfo> LicenseStatusAsync(CancellationToken cancellationToken);
 

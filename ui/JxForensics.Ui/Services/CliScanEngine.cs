@@ -276,6 +276,13 @@ public sealed class CliScanEngine : IScanEngine
     /// </summary>
     public string ConflictPolicy { get; set; } = "rename";
 
+    /// <summary>
+    /// Read clusters the allocation map does not cover. Off unless the person
+    /// on the extraction screen turned it on, and the engine says so on every
+    /// record it affects.
+    /// </summary>
+    public bool ExtractUnknown { get; set; }
+
     public async Task<ScanOutcome> ExtractAsync(
         string imagePath,
         string destination,
@@ -294,6 +301,10 @@ public sealed class CliScanEngine : IScanEngine
             {
                 "scan", imagePath, "--jsonl", jsonl, "--extract", destination, "--progress",
                 "--on-conflict", ConflictPolicy,
+            };
+            if (ExtractUnknown)
+            {
+                args.Add("--extract-unknown");
             };
             if (probed?.CanCarve == true)
             {

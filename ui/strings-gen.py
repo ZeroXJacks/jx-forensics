@@ -471,6 +471,27 @@ NEW.update({
         "أوقف الاستخراج", "Stop the run", "Arrêter", "Detener", "Abbrechen", "Остановить", "停止", "Durdur"),
 })
 
+NEW.update({
+    "ext.unknown.t": (
+        "استخراج العناقيد اللي خريطة التخصيص مش مغطياها",
+        "Extract clusters the allocation map does not cover",
+        "Extraire les clusters que la carte d'allocation ne couvre pas",
+        "Extraer los clústeres que el mapa de asignación no cubre",
+        "Cluster extrahieren, die die Zuordnungskarte nicht abdeckt",
+        "Извлечь кластеры, которые карта распределения не покрывает",
+        "提取分配图未覆盖的簇",
+        "Atama haritasının kapsamadığı kümeleri çıkar"),
+    "ext.unknown.d": (
+        "مقفول افتراضيًا. لو خريطة التخصيص تالفة أو ناقصة، ده الطريق الوحيد لاستعادة أي حاجة من القرص، وأي ملف بيتأثر بيه ممكن يكون فيه بيانات ملف تاني بدل بياناته. الملفات دي بتتحسب وتتقري لوحدها في السجل.",
+        "Off by default. If the allocation map is damaged or incomplete, this is the only way to get anything back from that volume, and every file it affects may contain another file's data instead of its own. Those files are counted and reported separately.",
+        "Désactivé par défaut. Si la carte d'allocation est endommagée ou incomplète, c'est le seul moyen de récupérer quoi que ce soit de ce volume, et chaque fichier concerné peut contenir les données d'un autre fichier à la place des siennes. Ces fichiers sont comptés et signalés à part.",
+        "Desactivado por defecto. Si el mapa de asignación está dañado o incompleto, es la única forma de recuperar algo de ese volumen, y cada archivo afectado puede contener datos de otro archivo en lugar de los suyos. Esos archivos se cuentan y se informan aparte.",
+        "Standardmäßig aus. Ist die Zuordnungskarte beschädigt oder unvollständig, ist dies der einzige Weg, noch etwas von diesem Datenträger zu retten, und jede betroffene Datei kann die Daten einer anderen Datei enthalten statt ihrer eigenen. Diese Dateien werden getrennt gezählt und ausgewiesen.",
+        "По умолчанию выключено. Если карта распределения повреждена или неполна, это единственный способ что-то восстановить с такого тома, и каждый затронутый файл может содержать данные другого файла вместо своих. Такие файлы считаются и показываются отдельно.",
+        "默认关闭。如果分配图已损坏或不完整，这是从该卷恢复任何内容的唯一办法，而每个受影响的文件都可能包含另一个文件的数据而非自身数据。这些文件会单独计数并单独列出。",
+        "Varsayılan olarak kapalı. Atama haritası hasarlı veya eksikse, o birimden bir şey kurtarmanın tek yolu budur ve etkilenen her dosya kendi verisi yerine başka bir dosyanın verisini içerebilir. Bu dosyalar ayrı sayılır ve ayrı bildirilir."),
+})
+
 def main():
     table = read_table()
     before = len(table)

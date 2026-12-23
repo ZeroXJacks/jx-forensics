@@ -112,6 +112,7 @@ public class UnknownStateTests
     [Fact]
     public void The_row_labels_unknown_in_words_and_explains_what_is_missing()
     {
+        Localization.Set(Lang.English);
         var row = new RecordRowViewModel(Record("maybe.bin", "unknown"), null, new Loc());
 
         Assert.True(row.IsUnknown);
@@ -127,6 +128,7 @@ public class UnknownStateTests
     [Fact]
     public void An_intact_row_says_what_was_checked_and_what_it_does_not_prove()
     {
+        Localization.Set(Lang.English);
         var row = new RecordRowViewModel(Record("free.bin", "intact"), null, new Loc());
         Assert.Contains("does not prove", row.VerdictDetail, StringComparison.OrdinalIgnoreCase);
         Assert.True(row.CanExtract);
@@ -135,6 +137,7 @@ public class UnknownStateTests
     [Fact]
     public void An_overwritten_row_says_recovery_may_not_be_reliable()
     {
+        Localization.Set(Lang.English);
         var row = new RecordRowViewModel(Record("gone.bin", "overwritten", 4, 4), null, new Loc());
         Assert.Contains("may not be reliable", row.VerdictDetail, StringComparison.OrdinalIgnoreCase);
         Assert.False(row.CanExtract);
@@ -188,9 +191,57 @@ public class UnknownStateTests
         Assert.Equal("skip", engine.ConflictPolicy);
     }
 
+    [Fact]
+    public void Reading_unjudged_clusters_is_off_until_it_is_turned_on()
+    {
+        Localization.Set(Lang.English);
+        var engine = new PolicyEngine();
+        var vm = new ExtractViewModel(engine, new Loc());
+
+        Assert.False(vm.ExtractUnknown);
+        Assert.False(engine.ExtractUnknown);
+
+        vm.ExtractUnknown = true;
+        Assert.True(vm.ExtractUnknown);
+        Assert.True(engine.ExtractUnknown, "the engine is told before the run");
+    }
+
+    [Fact]
+    public void The_switch_says_what_it_costs_in_every_language()
+    {
+        foreach (var lang in new[]
+                 {
+                     Lang.English, Lang.Arabic, Lang.French, Lang.Spanish,
+                     Lang.German, Lang.Russian, Lang.ChineseSimplified, Lang.Turkish,
+                 })
+        {
+            Localization.Set(lang);
+            var loc = new Loc();
+            Assert.False(string.IsNullOrWhiteSpace(loc.ExtUnknownT), $"{lang}: label");
+            var warning = loc.ExtUnknownD;
+            Assert.False(string.IsNullOrWhiteSpace(warning), $"{lang}: warning");
+            // The warning has to name the consequence, not just say "risky".
+            Assert.True(
+                warning.Contains("another file", StringComparison.OrdinalIgnoreCase)
+                || warning.Contains("ملف تاني", StringComparison.Ordinal)
+                || warning.Contains("другого файла", StringComparison.Ordinal)
+                || warning.Contains("另一个文件", StringComparison.Ordinal)
+                || warning.Contains("başka bir dosya", StringComparison.Ordinal)
+                || warning.Contains("autre fichier", StringComparison.Ordinal)
+                || warning.Contains("otro archivo", StringComparison.Ordinal)
+                || warning.Contains("anderen Datei", StringComparison.Ordinal),
+                $"{lang}: the warning says what can go wrong: {warning}");
+        }
+
+        // Leave the shared localization state as the rest of the suite expects it.
+        Localization.Set(Lang.English);
+    }
+
     private sealed class PolicyEngine : IScanEngine
     {
         public string ConflictPolicy { get; set; } = "rename";
+
+        public bool ExtractUnknown { get; set; }
 
         public Task<VolumeInfo?> VolumeAsync(string imagePath, CancellationToken cancellationToken) =>
             Task.FromResult<VolumeInfo?>(null);

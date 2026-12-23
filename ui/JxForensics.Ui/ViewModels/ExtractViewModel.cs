@@ -40,6 +40,7 @@ public sealed class ExtractViewModel : ObservableObject
 {
     private readonly IScanEngine _engine;
     private string _conflictPolicy = "rename";
+    private bool _extractUnknown;
     private readonly Loc _loc;
     private readonly HashSet<string> _applied = new(StringComparer.Ordinal);
     private CancellationTokenSource? _cancel;
@@ -120,6 +121,26 @@ public sealed class ExtractViewModel : ObservableObject
     public RelayCommand CancelConfirmCommand { get; }
 
     public RelayCommand CancelCommand { get; }
+
+    /// <summary>
+    /// Read clusters the allocation map does not cover. Off by default, and the
+    /// screen says what turning it on means before it is turned on.
+    /// </summary>
+    public bool ExtractUnknown
+    {
+        get => _extractUnknown;
+        set
+        {
+            if (_extractUnknown == value)
+            {
+                return;
+            }
+
+            _extractUnknown = value;
+            _engine.ExtractUnknown = value;
+            Raise(nameof(ExtractUnknown));
+        }
+    }
 
     public ICommand PolicyRenameCommand { get; }
 
@@ -336,6 +357,7 @@ public sealed class ExtractViewModel : ObservableObject
             // start, so a user who never extracts never gets an empty folder.
             Directory.CreateDirectory(_destination!);
             _engine.ConflictPolicy = _conflictPolicy;
+            _engine.ExtractUnknown = _extractUnknown;
             var outcome = await _engine
                 .ExtractAsync(_imagePath!, _destination!, ApplyRecord, _cancel.Token)
                 .ConfigureAwait(true);
