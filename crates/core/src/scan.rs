@@ -113,6 +113,19 @@ pub struct ScanReport {
     /// Where the bytes came from, when a paid stage supplied them: a shadow
     /// copy rather than the volume as it is now. Absent means the image itself.
     pub volume_source: Option<crate::pro::SubstitutedVolume>,
+    /// Records the image would not give back: a truncated image, a bad sector
+    /// where a record should be. They are counted here rather than ending the
+    /// scan, because a record that cannot be read is a fact about the image and
+    /// not a reason to report nothing.
+    pub unreadable: Vec<UnreadableRecord>,
+}
+
+/// One MFT record the image could not return, and why.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct UnreadableRecord {
+    pub mft_record: u32,
+    /// What the read said, in the reader's own words.
+    pub error: String,
 }
 
 impl ScanReport {
@@ -335,7 +348,19 @@ fn scan_ntfs_volume(
     opts: &ScanOptions,
 ) -> Result<ScanReport> {
     let mut reader = MftReader::open(img)?;
-    let bitmap = reader.load_bitmap()?;
+    // A `$Bitmap` the image will not return is a volume with no allocation map,
+    // not a volume worth refusing: the scan says the map is missing and goes on.
+    let mut early_unreadable: Vec<UnreadableRecord> = Vec::new();
+    let bitmap = match reader.load_bitmap() {
+        Ok(b) => b,
+        Err(e) => {
+            early_unreadable.push(UnreadableRecord {
+                mft_record: 6,
+                error: e.to_string(),
+            });
+            None
+        }
+    };
 
     // A replay runs before the record loop, so every later read of a record
     // sees the bytes the log says it should have. A refused replay is an
@@ -404,7 +429,8 @@ fn scan_ntfs_volume(
     // between "marked allocated" and "this other file owns it now". The deleted
     // records' own claims are collected in the same pass, because two deleted
     // records pointing at one set of clusters cannot both be right.
-    let extents = collect_extents(&mut reader, opts)?;
+    let (extents, mut unreadable) = collect_extents(&mut reader, opts)?;
+    unreadable.extend(early_unreadable);
 
     let mut order: Vec<(String, u32)> = Vec::new();
     {
@@ -412,7 +438,7 @@ fn scan_ntfs_volume(
         probe.extract_dir = None;
         probe.on_record = None;
         for index in 0..reader.record_count {
-            if let Some(rec) = build_record(
+            match build_record(
                 &mut reader,
                 &probe,
                 bitmap.as_ref(),
@@ -420,8 +446,12 @@ fn scan_ntfs_volume(
                 replay_evidence.as_ref(),
                 &extents,
                 index,
-            )? {
-                order.push((rec.path.clone(), rec.mft_record));
+            ) {
+                Ok(Some(rec)) => order.push((rec.path.clone(), rec.mft_record)),
+                Ok(None) => {}
+                // A record the image will not return is counted and reported:
+                // one bad record must not cost the scan every other file.
+                Err(e) => note_unreadable(&mut unreadable, index, &e),
             }
         }
     }
@@ -429,7 +459,7 @@ fn scan_ntfs_volume(
 
     let mut records = Vec::new();
     for (_, index) in order {
-        let Some(rec) = build_record(
+        let rec = match build_record(
             &mut reader,
             opts,
             bitmap.as_ref(),
@@ -437,9 +467,13 @@ fn scan_ntfs_volume(
             replay_evidence.as_ref(),
             &extents,
             index,
-        )?
-        else {
-            continue;
+        ) {
+            Ok(Some(rec)) => rec,
+            Ok(None) => continue,
+            Err(e) => {
+                note_unreadable(&mut unreadable, index, &e);
+                continue;
+            }
         };
         if let Some(sink) = opts.on_record.as_ref() {
             sink(&rec);
@@ -465,6 +499,7 @@ fn scan_ntfs_volume(
         logfile: None,
         logreplay: replay_summary,
         volume_source: None,
+        unreadable,
     };
     // The metadata log is read after the records: it is evidence about changes
     // to records this scan has already reported, not a source of new ones.
@@ -485,6 +520,17 @@ fn scan_ntfs_volume(
         }
     }
     Ok(report)
+}
+
+/// Record one unreadable record, once per record number.
+fn note_unreadable(list: &mut Vec<UnreadableRecord>, index: u32, e: &crate::Error) {
+    if list.iter().any(|u| u.mft_record == index) {
+        return;
+    }
+    list.push(UnreadableRecord {
+        mft_record: index,
+        error: e.to_string(),
+    });
 }
 
 /// Who claims which clusters.
@@ -532,15 +578,30 @@ fn owner_in(spans: &[(u64, u64, u32)], cluster: u64, skip: Option<u32>) -> Optio
 }
 
 /// Read every record's extents once, before the scan judges anything.
-fn collect_extents(reader: &mut MftReader<'_>, opts: &ScanOptions) -> Result<Extents> {
+fn collect_extents(
+    reader: &mut MftReader<'_>,
+    opts: &ScanOptions,
+) -> Result<(Extents, Vec<UnreadableRecord>)> {
     let mut live = Vec::new();
     let mut deleted = Vec::new();
+    let mut unreadable = Vec::new();
     for index in 0..reader.record_count {
         if index < FIRST_USER_RECORD && !opts.include_metadata {
             continue;
         }
-        let Some(rec) = reader.record(index)? else {
-            continue;
+        let rec = match reader.record(index) {
+            Ok(Some(rec)) => rec,
+            Ok(None) => continue,
+            // Ownership is evidence, and a record that will not read has none to
+            // give. Losing its claim is a gap in the ownership map, not a reason
+            // to abandon the other records in the image.
+            Err(e) => {
+                unreadable.push(UnreadableRecord {
+                    mft_record: index,
+                    error: e.to_string(),
+                });
+                continue;
+            }
         };
         let Some(attr) = rec.data() else { continue };
         if !attr.non_resident {
@@ -561,7 +622,7 @@ fn collect_extents(reader: &mut MftReader<'_>, opts: &ScanOptions) -> Result<Ext
             }
         }
     }
-    Ok(Extents::build(live, deleted))
+    Ok((Extents::build(live, deleted), unreadable))
 }
 
 /// Build one record, or nothing when the record is not one this scan reports.

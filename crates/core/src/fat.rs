@@ -978,6 +978,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
         logreplay: None,
         logfile: None,
         volume_source: None,
+        unreadable: Vec::new(),
     })
 }
 

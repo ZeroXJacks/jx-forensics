@@ -119,6 +119,35 @@ impl<'a> MftReader<'a> {
         self.overlay.contains_key(&index)
     }
 
+    /// Read `len` bytes of the `$MFT` stream at `offset`, halving the request
+    /// while the image is too short to hold it. A short image is reported by the
+    /// records it actually lacks, not by the size of the block that was asked for.
+    fn read_stream_at(&mut self, offset: u64, len: u64) -> Result<Vec<u8>> {
+        let mut want = len;
+        loop {
+            let read = if self.mft_runs.is_empty() {
+                let abs = self.boot.mft_lcn * self.boot.cluster_size as u64 + offset;
+                self.img.read_at(abs, want as usize)
+            } else {
+                let Self { img, mft_runs, .. } = self;
+                read_stream(
+                    &mut **img,
+                    mft_runs,
+                    self.boot.cluster_size as u64,
+                    offset,
+                    want,
+                )
+            };
+            match read {
+                Ok(bytes) => return Ok(bytes),
+                Err(e) if matches!(e, Error::ShortRead { .. }) && want > 1 => {
+                    want = want / 2;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     pub fn record_raw(&mut self, index: u32) -> Result<Option<Vec<u8>>> {
         if let Some(bytes) = self.overlay.get(&index) {
             return Ok(Some(bytes.clone()));
@@ -145,23 +174,17 @@ impl<'a> MftReader<'a> {
         let block_off = first as u64 * size;
         let records_left = (self.mft_bytes - block_off) / size;
         let count = BLOCK_RECORDS.min(records_left as u32).max(1);
-        let want = count as u64 * size;
-        let bytes = if self.mft_runs.is_empty() {
-            let abs = self.boot.mft_lcn * self.boot.cluster_size as u64 + block_off;
-            self.img.read_at(abs, want as usize)?
-        } else {
-            let Self { img, mft_runs, .. } = self;
-            read_stream(
-                &mut **img,
-                mft_runs,
-                self.boot.cluster_size as u64,
-                block_off,
-                want,
-            )?
-        };
+        // A block read is an optimisation, not a promise: when the image ends
+        // inside the block (a cut image, a bad region), read a smaller block
+        // instead of failing the record that is actually present. Only the
+        // records the image really does not hold come back as errors.
+        let bytes = self.read_stream_at(block_off, count as u64 * size)?;
         let start = (index - first) as usize * size as usize;
         if start + size as usize > bytes.len() {
-            return Ok(None);
+            // The block stopped short of this record, which means the block was
+            // shrunk past it. Read the record itself rather than call it absent.
+            self.block = None;
+            return Ok(Some(self.read_stream_at(off, size)?));
         }
         let out = bytes[start..start + size as usize].to_vec();
         self.block = Some((first, bytes));

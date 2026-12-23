@@ -121,6 +121,9 @@ fn record(sequence: u16, flags: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
 struct Volume {
     bytes: Vec<u8>,
     next_record: u32,
+    /// Where `$MFT` sits: `move_mft_to` changes it, and every later record goes
+    /// where the table actually is.
+    mft_lcn: u64,
 }
 
 impl Volume {
@@ -140,6 +143,7 @@ impl Volume {
         let mut v = Self {
             bytes,
             next_record: 24,
+            mft_lcn: MFT_LCN,
         };
         // $MFT: one run covering clusters 4..12 (32 records).
         let mft_runs = [0x11u8, 0x08, 0x04, 0x00];
@@ -177,7 +181,7 @@ impl Volume {
     }
 
     fn put_record(&mut self, index: u32, rec: &[u8]) {
-        let at = (MFT_LCN as usize) * CLUSTER + index as usize * RECORD;
+        let at = (self.mft_lcn as usize) * CLUSTER + index as usize * RECORD;
         self.bytes[at..at + rec.len()].copy_from_slice(rec);
     }
 
@@ -245,6 +249,38 @@ impl Volume {
     /// Write a record whose bytes are supplied whole, for the damaged cases.
     fn put_raw(&mut self, index: u32, rec: &[u8]) {
         self.put_record(index, rec);
+    }
+
+    /// Move the whole `$MFT` to `lcn`, so the image can be cut short after it.
+    fn move_mft_to(&mut self, lcn: u64) {
+        let mft_clusters = (MFT_RECORDS as u64 * RECORD as u64) / CLUSTER as u64;
+        let from = MFT_LCN as usize * CLUSTER;
+        let to = lcn as usize * CLUSTER;
+        let len = mft_clusters as usize * CLUSTER;
+        let copy = self.bytes[from..from + len].to_vec();
+        for b in &mut self.bytes[from..from + len] {
+            *b = 0;
+        }
+        self.bytes[to..to + len].copy_from_slice(&copy);
+        put_u64(&mut self.bytes, 0x30, lcn);
+        self.mft_lcn = lcn;
+        // Record 0's runlist is where the reader learns where the table is, so
+        // it has to name the new place too.
+        let mft_size = MFT_RECORDS as u64 * RECORD as u64;
+        let rec0 = record(
+            1,
+            0x0001,
+            &[
+                resident(0x10, "", &[0u8; 48]),
+                non_resident(
+                    &[0x11, mft_clusters as u8, lcn as u8, 0x00],
+                    mft_size,
+                    mft_size,
+                    mft_size,
+                ),
+            ],
+        );
+        self.bytes[to..to + rec0.len()].copy_from_slice(&rec0);
     }
 
     fn write(&self, path: &PathBuf) {
@@ -540,4 +576,41 @@ fn a_refusal_leaves_nothing_on_disk() {
         println!("REC name={} state={:?} extracted={:?} notes={:?}", rec.name, rec.state, rec.extracted, rec.notes);
     }
     assert!(left.is_empty(), "a refusal left these behind: {left:?}");
+}
+
+// ---- 10. one unreadable record does not end the scan -----------------------
+
+#[test]
+fn a_truncated_image_reports_what_it_could_not_read() {
+    let mut v = Volume::new();
+    // The $MFT moves to the end of the volume, so cutting the image short takes
+    // the last records with it and leaves $Bitmap readable.
+    v.move_mft_to(56);
+    v.deleted_file("kept.bin", 8, 1, 4096, 4096); // record 24
+    v.deleted_file("lost.bin", 9, 1, 4096, 4096); // record 25
+
+    let s = scratch("truncated-image");
+    let image = s.0.join("image.img");
+    v.write(&image);
+    // Keep records 0..26, drop the rest of the table.
+    let keep = (56 * CLUSTER + 26 * RECORD) as u64;
+    let f = std::fs::OpenOptions::new().write(true).open(&image).expect("open");
+    f.set_len(keep).expect("truncated");
+    drop(f);
+
+    let report = jx_forensics_core::scan_image(&image, &ScanOptions::default())
+        .expect("a cut image is a report, not a failed scan");
+
+    assert!(
+        !report.unreadable.is_empty(),
+        "the records the image could not return are reported"
+    );
+    assert!(
+        report.unreadable.iter().all(|u| u.mft_record >= 26),
+        "only the records past the cut are unreadable: {:?}",
+        report.unreadable.iter().map(|u| u.mft_record).collect::<Vec<_>>()
+    );
+    let seen = names(&report.records);
+    assert!(seen.contains(&"kept.bin".to_string()), "records before the cut are still reported: {seen:?}");
+    assert!(seen.contains(&"lost.bin".to_string()), "records before the cut are still reported: {seen:?}");
 }
