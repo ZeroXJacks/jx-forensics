@@ -753,6 +753,53 @@ fn build_record(
                                             Some(a) => a.clone(),
                                             None => return Ok(None),
                                         };
+                                        // The ciphertext is read through the same
+                                        // allocation rule as any other stream: a
+                                        // cluster another file owns is that file's,
+                                        // and one the bitmap cannot judge is not
+                                        // decrypted into a file that looks recovered.
+                                        let mut blocked: Option<String> = None;
+                                        for run in &attr.runs {
+                                            if let Some(lcn) = run.lcn {
+                                                for i in 0..run.clusters {
+                                                    match cluster_state(
+                                                        bitmap,
+                                                        lcn.saturating_add(i as i64),
+                                                    ) {
+                                                        AllocState::Allocated => {
+                                                            blocked = Some(format!(
+                                                                "EFS-encrypted: cluster {} now \
+                                                                 belongs to another file, so the \
+                                                                 ciphertext is not this file's any \
+                                                                 more",
+                                                                lcn.saturating_add(i as i64)
+                                                            ));
+                                                        }
+                                                        AllocState::Unknown if !opts.extract_unknown => {
+                                                            blocked.get_or_insert_with(|| {
+                                                                format!(
+                                                                    "EFS-encrypted: cluster {} is \
+                                                                     outside what $Bitmap covers, so \
+                                                                     the ciphertext cannot be judged",
+                                                                    lcn.saturating_add(i as i64)
+                                                                )
+                                                            });
+                                                        }
+                                                        _ => {}
+                                                    }
+                                                    if blocked.is_some() {
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            if blocked.is_some() {
+                                                break;
+                                            }
+                                        }
+                                        if let Some(reason) = blocked {
+                                            extract_refused = Some(reason);
+                                            return Ok(None);
+                                        }
                                         let cipher =
                                             read_attribute_bytes(reader, &attr)?.unwrap_or_default();
                                         match crate::efs::key::decrypt_stream(&file_key, &cipher) {

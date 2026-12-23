@@ -386,7 +386,9 @@ pub fn parse_attributes(
         if atype == AT_END {
             return (attrs, None);
         }
-        if pos + 8 > limit {
+        // The header read below touches `pos + 8`, so the record must carry
+        // nine bytes from `pos`, not eight.
+        if pos + 9 > limit {
             return (
                 attrs,
                 Some(format!("the attribute header at {pos:#x} is cut off")),

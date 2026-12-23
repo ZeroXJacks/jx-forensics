@@ -25,11 +25,12 @@
 //! That checksum is used to put a name back together, and the short name is
 //! always reported beside it so nothing is hidden.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
+use crate::mft::AllocState;
 use crate::report::{Notes, RecordKind, RecoveredRecord, RecoveryState, RunDetail, VolumeInfo};
 use crate::scan::{Location, ScanOptions, ScanReport};
 use crate::Image;
@@ -482,8 +483,18 @@ impl Reader {
         }
     }
 
-    fn is_free(&self, cluster: u32) -> bool {
-        self.slot(cluster) == Some(0)
+    /// What the FAT says about one cluster.
+    ///
+    /// `slot` returns `None` past the end of the table, and a truncated FAT is
+    /// exactly what a partial acquisition produces. That case is Unknown: the
+    /// table does not say the cluster is taken, and it does not say it is free
+    /// either, so neither claim is made on its behalf.
+    fn slot_state(&self, cluster: u32) -> AllocState {
+        match self.slot(cluster) {
+            Some(0) => AllocState::Free,
+            Some(_) => AllocState::Allocated,
+            None => AllocState::Unknown,
+        }
     }
 
     /// The clusters of a live chain, following the FAT.
@@ -796,12 +807,16 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 0
             };
             let mut taken = 0u32;
+            let mut unknown = 0u32;
             let mut run_details: Vec<RunDetail> = Vec::new();
             for c in 0..needed {
                 let cluster = first + c;
-                let reused = live.contains(&cluster) || !reader.is_free(cluster);
+                let slot = reader.slot_state(cluster);
+                let reused = live.contains(&cluster) || matches!(slot, AllocState::Allocated);
                 if reused {
                     taken += 1;
+                } else if matches!(slot, AllocState::Unknown) {
+                    unknown += 1;
                 }
                 run_details.push(RunDetail {
                     offset: c as u64 * cluster_bytes,
@@ -815,10 +830,14 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 RecoveryState::Directory
             } else if needed == 0 {
                 RecoveryState::NoData
-            } else if taken == 0 {
-                RecoveryState::Intact
             } else if taken >= needed {
                 RecoveryState::Overwritten
+            } else if unknown > 0 {
+                // Part of the chain is past the end of the FAT: no claim about
+                // whether those clusters still hold this file's bytes.
+                RecoveryState::Unknown
+            } else if taken == 0 {
+                RecoveryState::Intact
             } else {
                 RecoveryState::Partial
             };
@@ -836,18 +855,17 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     format!("{taken}/{needed} clusters now owned by a live file (partial)")
                 }
                 RecoveryState::Resident | RecoveryState::Refused => String::new(),
-                // This decoder's allocation table is its own structure and the
-                // tri-state audit of it is not done yet; it never produces this
-                // state, and saying nothing is better than guessing a sentence.
-                RecoveryState::Unknown => String::new(),
+                RecoveryState::Unknown => format!(
+                    "allocation state unknown: {unknown}/{needed} clusters of the assumed chain \
+                     are past the end of the FAT table"
+                ),
             };
             let mut confidence = 0.20; // the entry parsed
             if size > 0 {
                 confidence += 0.15;
-                if taken == 0 {
-                    confidence += 0.30;
-                } else {
-                    confidence += 0.30 * (1.0 - taken as f64 / needed as f64);
+                let judged = needed.saturating_sub(unknown);
+                if judged > 0 {
+                    confidence += 0.30 * (1.0 - taken as f64 / judged as f64);
                 }
                 // The chain is an assumption, not a record: it never scores the
                 // way an intact NTFS runlist does.
@@ -860,7 +878,11 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
             let mut sha256 = None;
             let mut extracted = None;
             if let Some(dir) = opts.extract_dir.as_ref() {
-                if !e.is_directory() && needed > 0 && taken == 0 {
+                if !e.is_directory()
+                    && needed > 0
+                    && taken == 0
+                    && (unknown == 0 || opts.extract_unknown)
+                {
                     let want = size as usize;
                     let mut bytes = Vec::with_capacity(want);
                     for c in 0..needed {
@@ -871,12 +893,17 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     bytes.truncate(want);
                     let digest = hex::encode(Sha256::digest(&bytes));
                     sha256 = Some(digest);
-                    let out = output_path(dir, &path_str, &short);
-                    if let Some(p) = out.parent() {
-                        std::fs::create_dir_all(p)?;
+                    let safe = crate::safeio::safe_path(&path_str, &short);
+                    if let Some(out) = crate::safeio::resolve(
+                        dir,
+                        &safe.parts,
+                        e.index as u32,
+                        0,
+                        opts.on_conflict,
+                    )? {
+                        crate::safeio::write_new(&out, &bytes)?;
+                        extracted = Some(out.display().to_string());
                     }
-                    std::fs::write(&out, &bytes)?;
-                    extracted = Some(out.display().to_string());
                 }
             }
 
@@ -969,31 +996,6 @@ fn carve_status_off_fat(opts: &ScanOptions, kind: FatKind) -> crate::pro::ProSta
         ));
     }
     pro
-}
-
-fn sanitize(name: &str) -> String {
-    name.chars()
-        .map(|c| match c {
-            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            c => c,
-        })
-        .collect()
-}
-
-fn output_path(dir: &Path, path: &str, short: &str) -> PathBuf {
-    let mut out = dir.to_path_buf();
-    let mut parts: Vec<String> = path
-        .split('\\')
-        .filter(|p| !p.is_empty())
-        .map(sanitize)
-        .collect();
-    if parts.is_empty() {
-        parts.push(sanitize(short));
-    }
-    for part in parts {
-        out.push(part);
-    }
-    out
 }
 
 #[cfg(test)]
