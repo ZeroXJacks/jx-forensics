@@ -657,22 +657,12 @@ pub fn parse_record(raw: &[u8], index: u32, sector_size: usize) -> Result<MftRec
             parse_error: None,
         });
     }
+    // A record whose update sequence array does not match was half-written when
+    // the volume stopped. It is still a record with bytes in it, and a scan that
+    // dropped it would be hiding evidence: the bytes are parsed best-effort and
+    // the record is marked torn, so everything it says is reported as uncertain
+    // rather than as absent.
     let torn = apply_fixup(&mut rec, sector_size).is_err();
-    if torn {
-        return Ok(MftRecord {
-            index,
-            in_use: false,
-            is_dir: false,
-            sequence: u16le(&rec, 0x10).unwrap_or(0),
-            link_count: 0,
-            attrs: Vec::new(),
-            filenames: Vec::new(),
-            data_attr: None,
-            si: None,
-            torn: true,
-            parse_error: None,
-        });
-    }
     let flags = u16le(&rec, 0x16)?;
     let first_off = u16le(&rec, 0x14)? as usize;
     let used = u32le(&rec, 0x18)? as usize;
@@ -736,7 +726,7 @@ pub fn parse_record(raw: &[u8], index: u32, sector_size: usize) -> Result<MftRec
         filenames,
         data_attr,
         si,
-        torn: false,
+        torn,
         parse_error,
     })
 }

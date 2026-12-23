@@ -174,9 +174,12 @@ fn an_overwritten_file_is_flagged_not_silently_extracted() {
         photo.clusters_reallocated > 0,
         "photo.jpg's clusters were partly reused by a later write"
     );
-    assert!(
-        photo.verdict.contains("reallocated"),
-        "verdict says the clusters were reused: {}",
+    // The machine value is the contract; the sentence behind it may be reworded
+    // as the wording gets more precise, and this one now names what it saw.
+    assert_eq!(
+        photo.state,
+        jx_forensics_core::RecoveryState::Overwritten,
+        "photo.jpg's clusters belong to another file now: {}",
         photo.verdict
     );
     assert!(

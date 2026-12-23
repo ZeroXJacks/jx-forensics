@@ -1,0 +1,504 @@
+//! Verdict correctness on damaged volumes, with the images built in the test.
+//!
+//! Every case here is one of the failures a review found by running the binary
+//! on damaged images: a volume whose `$Bitmap` reads back as zeros, a runlist
+//! that does not cover the file, a stream whose valid-data length is zero, a
+//! run length that would hang the scan, two deleted records claiming the same
+//! clusters, and a torn record. Each one is a test that failed before the fix
+//! and stays in the suite afterwards.
+//!
+//! The images are constructed here in Rust rather than by a shell script, so the
+//! suite needs no mkntfs, no ntfs-3g and no Python: a 64-cluster NTFS volume
+//! with a real boot sector, a real `$MFT`, a real `$Bitmap` and records written
+//! by hand.
+
+use std::path::PathBuf;
+
+use jx_forensics_core::{scan_image, RecoveredRecord, RecoveryState, ScanOptions};
+
+const SECTOR: usize = 512;
+const CLUSTER: usize = 4096;
+const RECORD: usize = 1024;
+const CLUSTERS: u64 = 64;
+const MFT_LCN: u64 = 4;
+/// Records the `$MFT` runlist covers: 8 clusters of 4 KiB is 32 records.
+const MFT_RECORDS: u32 = 32;
+
+fn put_u16(buf: &mut [u8], at: usize, v: u16) {
+    buf[at..at + 2].copy_from_slice(&v.to_le_bytes());
+}
+
+fn put_u32(buf: &mut [u8], at: usize, v: u32) {
+    buf[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+fn put_u64(buf: &mut [u8], at: usize, v: u64) {
+    buf[at..at + 8].copy_from_slice(&v.to_le_bytes());
+}
+
+fn align8(n: usize) -> usize {
+    (n + 7) & !7
+}
+
+/// A resident attribute with an optional name.
+fn resident(atype: u32, name: &str, value: &[u8]) -> Vec<u8> {
+    let name_off = 0x18usize;
+    let val_off = name_off + name.len() * 2;
+    let total = align8(val_off + value.len());
+    let mut a = vec![0u8; total];
+    put_u32(&mut a, 0, atype);
+    put_u32(&mut a, 4, total as u32);
+    a[8] = 0;
+    a[9] = name.len() as u8;
+    put_u16(&mut a, 10, name_off as u16);
+    put_u32(&mut a, 16, value.len() as u32);
+    put_u16(&mut a, 20, val_off as u16);
+    for (i, unit) in name.encode_utf16().enumerate() {
+        put_u16(&mut a, name_off + i * 2, unit);
+    }
+    a[val_off..val_off + value.len()].copy_from_slice(value);
+    a
+}
+
+/// A non-resident attribute: a runlist, and the three sizes the format carries.
+fn non_resident(runs: &[u8], alloc: u64, data: u64, init: u64) -> Vec<u8> {
+    let run_off = 0x40usize;
+    let total = align8(run_off + runs.len());
+    let mut a = vec![0u8; total];
+    put_u32(&mut a, 0, 0x80);
+    put_u32(&mut a, 4, total as u32);
+    a[8] = 1;
+    put_u16(&mut a, 32, run_off as u16);
+    put_u64(&mut a, 40, alloc);
+    put_u64(&mut a, 48, data);
+    put_u64(&mut a, 56, init);
+    a[run_off..run_off + runs.len()].copy_from_slice(runs);
+    a
+}
+
+fn file_name(parent: u64, name: &str, size: u64) -> Vec<u8> {
+    let mut v = vec![0u8; 0x42 + name.len() * 2];
+    put_u64(&mut v, 0, parent);
+    put_u64(&mut v, 0x28, size);
+    put_u64(&mut v, 0x30, size);
+    v[0x40] = name.len() as u8;
+    v[0x41] = 1; // Win32 namespace
+    for (i, unit) in name.encode_utf16().enumerate() {
+        put_u16(&mut v, 0x42 + i * 2, unit);
+    }
+    v
+}
+
+/// One MFT record with the given attributes.
+fn record(sequence: u16, flags: u16, attrs: &[Vec<u8>]) -> Vec<u8> {
+    let mut rec = vec![0u8; RECORD];
+    rec[0..4].copy_from_slice(b"FILE");
+    put_u16(&mut rec, 4, 0x30); // update sequence array at 0x30
+    put_u16(&mut rec, 6, (1 + RECORD / SECTOR) as u16);
+    put_u16(&mut rec, 0x10, sequence);
+    put_u16(&mut rec, 0x12, 1);
+    put_u16(&mut rec, 0x14, 0x38); // first attribute
+    put_u16(&mut rec, 0x16, flags);
+    put_u16(&mut rec, 0x30, 0xAAAA);
+    let mut at = 0x38usize;
+    for attr in attrs {
+        rec[at..at + attr.len()].copy_from_slice(attr);
+        at += attr.len();
+    }
+    put_u32(&mut rec, at, 0xFFFF_FFFF);
+    at += 8;
+    put_u32(&mut rec, 0x18, at as u32); // used size
+    put_u32(&mut rec, 0x1C, RECORD as u32);
+    // The update sequence numbers sit in the last two bytes of every sector.
+    for i in 1..=(RECORD / SECTOR) {
+        rec[i * SECTOR - 2] = 0xAA;
+        rec[i * SECTOR - 1] = 0xAA;
+    }
+    rec
+}
+
+/// A volume with `$MFT`, `$Bitmap` and a root directory, ready for records.
+struct Volume {
+    bytes: Vec<u8>,
+    next_record: u32,
+}
+
+impl Volume {
+    fn new() -> Self {
+        let mut bytes = vec![0u8; (CLUSTERS as usize) * CLUSTER];
+        // Boot sector.
+        bytes[0..3].copy_from_slice(&[0xEB, 0x52, 0x90]);
+        bytes[3..11].copy_from_slice(b"NTFS    ");
+        put_u16(&mut bytes, 0x0B, SECTOR as u16);
+        bytes[0x0D] = (CLUSTER / SECTOR) as u8;
+        put_u64(&mut bytes, 0x28, CLUSTERS * (CLUSTER as u64 / SECTOR as u64));
+        put_u64(&mut bytes, 0x30, MFT_LCN);
+        put_u64(&mut bytes, 0x38, 16);
+        bytes[0x40] = 0xF6; // 2^-10 clusters per record = 1024 bytes
+        put_u64(&mut bytes, 0x48, 0x1234_5678_9ABC_DEF0);
+
+        let mut v = Self {
+            bytes,
+            next_record: 24,
+        };
+        // $MFT: one run covering clusters 4..12 (32 records).
+        let mft_runs = [0x11u8, 0x08, 0x04, 0x00];
+        let mft_size = (MFT_RECORDS as u64) * RECORD as u64;
+        let rec0 = record(
+            1,
+            0x0001,
+            &[
+                resident(0x10, "", &[0u8; 48]),
+                non_resident(&mft_runs, mft_size, mft_size, mft_size),
+            ],
+        );
+        v.put_record(0, &rec0);
+
+        // $Bitmap: one run of one cluster at LCN 20, 8 bytes = 64 clusters.
+        let bm_runs = [0x11u8, 0x01, 0x14, 0x00];
+        let rec6 = record(
+            1,
+            0x0001,
+            &[non_resident(&bm_runs, 8, 8, 8)],
+        );
+        v.put_record(6, &rec6);
+
+        // $ROOT: a directory record, in use.
+        let rec5 = record(
+            1,
+            0x0003,
+            &[
+                resident(0x10, "", &[0u8; 48]),
+                resident(0x30, "", &file_name(5, ".", 0)),
+            ],
+        );
+        v.put_record(5, &rec5);
+        v
+    }
+
+    fn put_record(&mut self, index: u32, rec: &[u8]) {
+        let at = (MFT_LCN as usize) * CLUSTER + index as usize * RECORD;
+        self.bytes[at..at + rec.len()].copy_from_slice(rec);
+    }
+
+    fn record_slot(&mut self) -> u32 {
+        let index = self.next_record;
+        self.next_record += 1;
+        index
+    }
+
+    /// Mark clusters allocated in `$Bitmap` (bit set = allocated).
+    fn mark_allocated(&mut self, from: u64, to: u64) {
+        let base = 20 * CLUSTER;
+        for cluster in from..to {
+            let byte = base + (cluster / 8) as usize;
+            self.bytes[byte] |= 1 << (cluster % 8);
+        }
+    }
+
+    fn zero_bitmap(&mut self) {
+        let base = 20 * CLUSTER;
+        for b in &mut self.bytes[base..base + 8] {
+            *b = 0;
+        }
+    }
+
+    /// Write a deleted file record: a name, and a non-resident stream.
+    fn deleted_file(&mut self, name: &str, lcn: i64, clusters: u64, data: u64, init: u64) -> u32 {
+        let index = self.record_slot();
+        // One run: length field one byte (when it fits), offset field one byte.
+        let mut runs = Vec::new();
+        if clusters < 0x100 && (0..=0xFF).contains(&lcn) {
+            runs.push(0x11);
+            runs.push(clusters as u8);
+            runs.push(lcn as u8);
+            runs.push(0);
+        } else {
+            runs.push(0x21);
+            runs.push(clusters as u8);
+            runs.push((lcn & 0xFF) as u8);
+            runs.push(0x00);
+        }
+        let rec = record(
+            1,
+            0x0000, // deleted
+            &[
+                resident(0x10, "", &[0u8; 48]),
+                resident(0x30, "", &file_name(5, name, data)),
+                non_resident(&runs, data, data, init),
+            ],
+        );
+        self.put_record(index, &rec);
+        index
+    }
+
+    /// Write a record whose bytes are supplied whole, for the damaged cases.
+    fn put_raw(&mut self, index: u32, rec: &[u8]) {
+        self.put_record(index, rec);
+    }
+
+    fn write(&self, path: &PathBuf) {
+        std::fs::write(path, &self.bytes).expect("image written");
+    }
+}
+
+struct Scratch(PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn scratch(name: &str) -> Scratch {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+        "jx-damaged-{}-{}-{}",
+        std::process::id(),
+        stamp,
+        name
+    ));
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    Scratch(dir)
+}
+
+fn scan(volume: &Volume, scratch: &Scratch, extract: bool) -> Vec<RecoveredRecord> {
+    let image = scratch.0.join("image.img");
+    volume.write(&image);
+    let opts = ScanOptions {
+        extract_dir: if extract {
+            Some(scratch.0.join("out"))
+        } else {
+            None
+        },
+        ..ScanOptions::default()
+    };
+    scan_image(&image, &opts)
+        .expect("the scan completes")
+        .records
+}
+
+fn find<'a>(records: &'a [RecoveredRecord], name: &str) -> &'a RecoveredRecord {
+    records
+        .iter()
+        .find(|r| r.name == name)
+        .unwrap_or_else(|| panic!("{name} is in the report: {:?}", names(records)))
+}
+
+fn names(records: &[RecoveredRecord]) -> Vec<String> {
+    records.iter().map(|r| r.name.clone()).collect()
+}
+
+// ---- 1. a zeroed $Bitmap is not evidence that everything survived ----------
+
+#[test]
+fn a_zeroed_bitmap_does_not_make_a_file_whose_clusters_a_live_file_owns_intact() {
+    let mut v = Volume::new();
+    // A live file (record 30, in use) owns clusters 30..34.
+    let live = record(
+        1,
+        0x0001,
+        &[
+            resident(0x10, "", &[0u8; 48]),
+            resident(0x30, "", &file_name(5, "live.bin", 16384)),
+            non_resident(&[0x11, 0x04, 0x1E, 0x00], 16384, 16384, 16384),
+        ],
+    );
+    v.put_raw(30, &live);
+    // A deleted file that used the same clusters before it was deleted.
+    v.deleted_file("gone.bin", 30, 4, 16384, 16384);
+    // ddrescue-style damage: the bitmap reads back as zeros.
+    v.zero_bitmap();
+
+    let s = scratch("zeroed-bitmap");
+    let records = scan(&v, &s, false);
+    let gone = find(&records, "gone.bin");
+
+    assert_ne!(
+        gone.state,
+        RecoveryState::Intact,
+        "a live file owns these clusters; the bitmap says nothing because it is zeroed"
+    );
+    assert!(
+        gone.confidence < 1.0,
+        "confidence {} claims certainty about bytes nothing verified",
+        gone.confidence
+    );
+    assert!(
+        gone.notes.iter().any(|n| n.contains("live MFT record") || n.contains("live file")),
+        "the record says why: {:?}",
+        gone.notes
+    );
+}
+
+// ---- 4. two deleted records cannot both be intact on one set of clusters -----
+
+#[test]
+fn two_deleted_records_on_the_same_clusters_are_not_both_intact() {
+    let mut v = Volume::new();
+    v.deleted_file("first.bin", 40, 4, 16384, 16384);
+    v.deleted_file("second.bin", 40, 4, 16384, 16384);
+
+    let s = scratch("same-clusters");
+    let records = scan(&v, &s, false);
+    let first = find(&records, "first.bin");
+    let second = find(&records, "second.bin");
+
+    assert!(
+        !(first.state == RecoveryState::Intact && second.state == RecoveryState::Intact),
+        "both records claim clusters 40..44 and both were called intact"
+    );
+    assert!(
+        first.state == RecoveryState::Unknown || second.state == RecoveryState::Unknown,
+        "at least one of them has to say it cannot be told apart: {:?} / {:?}",
+        first.state,
+        second.state
+    );
+}
+
+// ---- 5. a runlist that does not cover the file is not intact ---------------
+
+#[test]
+fn a_runlist_shorter_than_the_file_is_not_intact_and_is_not_extracted_whole() {
+    let mut v = Volume::new();
+    // 4 clusters of runs but a 40 KiB file: the extent does not reach the size.
+    v.deleted_file("short.bin", 44, 4, 40960, 40960);
+
+    let s = scratch("short-runlist");
+    let records = scan(&v, &s, true);
+    let rec = find(&records, "short.bin");
+
+    assert_ne!(rec.state, RecoveryState::Intact, "the runs cover 16 KiB of a 40 KiB file");
+    assert!(
+        rec.extracted.is_none(),
+        "a file the extent does not cover must not be written as if it were whole: {:?}",
+        rec.extracted
+    );
+    assert!(
+        rec.notes.iter().any(|n| n.contains("cover") || n.contains("short")),
+        "the record says the extent is short: {:?}",
+        rec.notes
+    );
+}
+
+// ---- 6. a zero valid-data length means zeros, not the old cluster contents --
+
+#[test]
+fn a_stream_with_no_valid_data_is_written_as_zeros() {
+    let mut v = Volume::new();
+    // Clusters 48..52 hold recognisable old bytes.
+    let at = 48 * CLUSTER;
+    for i in 0..(4 * CLUSTER) {
+        v.bytes[at + i] = 0x5A;
+    }
+    // init_size = 0: NTFS says none of the stream was ever written.
+    v.deleted_file("unwritten.bin", 48, 4, 16384, 0);
+
+    let s = scratch("init-zero");
+    let records = scan(&v, &s, true);
+    let rec = find(&records, "unwritten.bin");
+
+    let path = rec
+        .extracted
+        .as_ref()
+        .unwrap_or_else(|| panic!("the record was extracted: {:?}", rec.notes));
+    let bytes = std::fs::read(path).expect("extracted file");
+    assert_eq!(bytes.len(), 16384, "the file's size is its data size");
+    assert!(
+        bytes.iter().all(|b| *b == 0),
+        "a stream with no valid data is zeros, not the clusters' old contents"
+    );
+}
+
+// ---- 9. a huge run length must not hang or be believed ---------------------
+
+#[test]
+fn an_impossible_run_length_is_refused_quickly() {
+    let mut v = Volume::new();
+    let index = v.record_slot();
+    // Length field eight bytes: 2^40 clusters, far past a 64-cluster volume.
+    let mut runs = vec![0x19u8]; // len width 1, offset width 1? no: 0x19 = off 1, len 9
+    runs.clear();
+    runs.push(0x81); // len 1 byte, offset 8 bytes
+    runs.push(0x04);
+    runs.extend_from_slice(&[0x28, 0, 0, 0, 0, 0, 0, 0]); // LCN 40
+    runs.push(0);
+    let huge = {
+        // A run of 2^40 clusters: eight length bytes.
+        let mut r = vec![0x88u8];
+        r.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00]);
+        r.extend_from_slice(&[0x28, 0, 0, 0, 0, 0, 0, 0]);
+        r.push(0);
+        r
+    };
+    let rec = record(
+        1,
+        0x0000,
+        &[
+            resident(0x10, "", &[0u8; 48]),
+            resident(0x30, "", &file_name(5, "huge.bin", 1 << 40)),
+            non_resident(&huge, 1 << 40, 1 << 40, 1 << 40),
+        ],
+    );
+    v.put_raw(index, &rec);
+
+    let s = scratch("huge-run");
+    let started = std::time::Instant::now();
+    let records = scan(&v, &s, false);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "the scan took {elapsed:?}: a run past the volume is not a run to walk"
+    );
+    let rec = find(&records, "huge.bin");
+    assert_ne!(rec.state, RecoveryState::Intact);
+    assert!(
+        rec.notes.iter().any(|n| n.contains("volume") || n.contains("past")),
+        "the record says the run is impossible: {:?}",
+        rec.notes
+    );
+}
+
+// ---- 12. a torn record is reported, not silently dropped -------------------
+
+#[test]
+fn a_torn_record_is_reported_rather_than_hidden() {
+    let mut v = Volume::new();
+    let index = v.deleted_file("torn.bin", 52, 2, 8192, 8192);
+    // Corrupt one sector's update sequence number, as a half-written record looks.
+    let at = (MFT_LCN as usize) * CLUSTER + index as usize * RECORD;
+    v.bytes[at + SECTOR - 2] = 0x00;
+
+    let s = scratch("torn");
+    let records = scan(&v, &s, false);
+    let rec = find(&records, "torn.bin");
+    assert_eq!(rec.state, RecoveryState::Unknown);
+    assert!(
+        rec.notes.iter().any(|n| n.contains("torn") || n.contains("update sequence")),
+        "the record says it is torn: {:?}",
+        rec.notes
+    );
+}
+
+#[test]
+fn debug_record_zero_parses() {
+    let v = Volume::new();
+    let at = (MFT_LCN as usize) * CLUSTER;
+    let raw = &v.bytes[at..at + RECORD];
+    eprintln!("hdr {:02x?}", &raw[0..8]);
+    eprintln!("usa {:02x?}", &raw[0x30..0x38]);
+    eprintln!("tail1 {:02x?}", &raw[510..512]);
+    eprintln!("tail2 {:02x?}", &raw[1022..1024]);
+    match jx_forensics_core::ntfs::parse_record(raw, 0, SECTOR) {
+        Ok(rec) => {
+            eprintln!("torn={} parse_error={:?} attrs={} data={}", rec.torn, rec.parse_error, rec.attrs.len(), rec.data().is_some());
+            for a in &rec.attrs {
+                eprintln!("  attr {:#x} runs={} value={}", a.atype, a.runs.len(), a.value.len());
+            }
+        }
+        Err(e) => eprintln!("err: {e}"),
+    }
+}

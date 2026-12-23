@@ -399,6 +399,13 @@ fn scan_ntfs_volume(
     // record can be written. The second re-reads each record in that order and
     // emits it, so the only thing that grows with the volume is a list of paths
     // and record numbers, not every record.
+    // Ownership first. A bitmap bit says a cluster is marked taken; it does not
+    // say by whom. A live record's runlist does, and that is the difference
+    // between "marked allocated" and "this other file owns it now". The deleted
+    // records' own claims are collected in the same pass, because two deleted
+    // records pointing at one set of clusters cannot both be right.
+    let extents = collect_extents(&mut reader, opts)?;
+
     let mut order: Vec<(String, u32)> = Vec::new();
     {
         let mut probe = opts.clone();
@@ -411,6 +418,7 @@ fn scan_ntfs_volume(
                 bitmap.as_ref(),
                 resolver.as_deref(),
                 replay_evidence.as_ref(),
+                &extents,
                 index,
             )? {
                 order.push((rec.path.clone(), rec.mft_record));
@@ -427,6 +435,7 @@ fn scan_ntfs_volume(
             bitmap.as_ref(),
             resolver.as_deref(),
             replay_evidence.as_ref(),
+            &extents,
             index,
         )?
         else {
@@ -478,6 +487,83 @@ fn scan_ntfs_volume(
     Ok(report)
 }
 
+/// Who claims which clusters.
+///
+/// The bitmap answers "is this cluster marked taken". It cannot answer "is it
+/// this file's", and the difference is the whole verdict: a cluster a live
+/// record's runlist covers belongs to that file now, whatever the bitmap says,
+/// and two deleted records cannot both own the same clusters.
+#[derive(Default)]
+struct Extents {
+    /// (first cluster, one past the last, owning record), sorted by first.
+    live: Vec<(u64, u64, u32)>,
+    /// The same for records that are not in use.
+    deleted: Vec<(u64, u64, u32)>,
+}
+
+impl Extents {
+    fn build(mut live: Vec<(u64, u64, u32)>, mut deleted: Vec<(u64, u64, u32)>) -> Self {
+        live.sort_unstable();
+        deleted.sort_unstable();
+        Self { live, deleted }
+    }
+
+    /// The live record that owns this cluster, if one does.
+    fn live_owner(&self, cluster: u64) -> Option<u32> {
+        owner_in(&self.live, cluster, None)
+    }
+
+    /// Another deleted record that claims this cluster, if one does.
+    fn other_deleted_owner(&self, cluster: u64, index: u32) -> Option<u32> {
+        owner_in(&self.deleted, cluster, Some(index))
+    }
+}
+
+fn owner_in(spans: &[(u64, u64, u32)], cluster: u64, skip: Option<u32>) -> Option<u32> {
+    // Extents are few and sorted; a binary search finds the last one that could
+    // contain the cluster, and the scan walks back a step or two at most.
+    let at = spans.partition_point(|(start, _, _)| *start <= cluster);
+    for (start, end, owner) in spans[..at].iter().rev().take(8) {
+        if *start <= cluster && cluster < *end && Some(*owner) != skip {
+            return Some(*owner);
+        }
+    }
+    None
+}
+
+/// Read every record's extents once, before the scan judges anything.
+fn collect_extents(reader: &mut MftReader<'_>, opts: &ScanOptions) -> Result<Extents> {
+    let mut live = Vec::new();
+    let mut deleted = Vec::new();
+    for index in 0..reader.record_count {
+        if index < FIRST_USER_RECORD && !opts.include_metadata {
+            continue;
+        }
+        let Some(rec) = reader.record(index)? else {
+            continue;
+        };
+        let Some(attr) = rec.data() else { continue };
+        if !attr.non_resident {
+            continue;
+        }
+        for run in &attr.runs {
+            if let Some(lcn) = run.lcn {
+                if lcn < 0 || run.clusters == 0 {
+                    continue;
+                }
+                let start = lcn as u64;
+                let end = start.saturating_add(run.clusters);
+                if rec.in_use {
+                    live.push((start, end, index));
+                } else {
+                    deleted.push((start, end, index));
+                }
+            }
+        }
+    }
+    Ok(Extents::build(live, deleted))
+}
+
 /// Build one record, or nothing when the record is not one this scan reports.
 ///
 /// This is the whole per-record job: path, verdict, extraction, notes. A
@@ -489,6 +575,7 @@ fn build_record(
     bitmap: Option<&ClusterBitmap>,
     resolver: Option<&dyn JournalResolver>,
     replay: Option<&(ReplayMode, BTreeMap<u32, AppliedChange>)>,
+    extents: &Extents,
     index: u32,
 ) -> Result<Option<RecoveredRecord>> {
     if index < FIRST_USER_RECORD && !opts.include_metadata {
@@ -503,7 +590,9 @@ fn build_record(
     // and that restored record is exactly what a deletion left behind.
     let replay_here = replay
         .and_then(|(mode, evidence)| evidence.get(&index).map(|change| (*mode, change.clone())));
-    if rec.torn || rec.filenames.is_empty() || (rec.in_use && replay_here.is_none()) {
+    // A torn record is reported, not dropped: it is a record that exists on the
+    // volume, and its name is usually still readable even when its fixup is not.
+    if rec.filenames.is_empty() || (rec.in_use && replay_here.is_none()) {
         return Ok(None);
     }
     let fn0 = match rec.primary_name() {
@@ -565,31 +654,64 @@ fn build_record(
         }
     }
 
-    // One pass over the runs, because the totals and the per-extent detail
-    // must agree: the interface draws the extents and the band draws the
-    // total, and two loops could drift. Each cluster lands in exactly one of
-    // three buckets, because the allocation answer has three values and the
-    // state below is only as strong as the weakest bucket.
+    // One pass over the runs. Each cluster is judged three ways: is it covered
+    // by a live record's extent, what does the bitmap say, and does another
+    // deleted record claim it. The state is only as strong as the weakest of
+    // those answers, and none of them is allowed to become "intact" by default.
     let cluster_bytes = reader.boot.cluster_size as u64;
-    let (mut total, mut allocated, mut free, mut unknown) = (0u64, 0u64, 0u64, 0u64);
+    let mut total = 0u64;
+    let mut owned = 0u64;
+    let mut marked_allocated = 0u64;
+    let mut marked_free = 0u64;
+    let mut unknown = 0u64;
+    let mut shared = 0u64;
+    let mut live_owner: Option<u32> = None;
+    let mut shared_with: Option<u32> = None;
     let mut run_details: Vec<RunDetail> = Vec::new();
     let mut stream_offset = 0u64;
+    let mut extent_problem: Option<String> = None;
     if let Some(a) = data {
         if a.non_resident {
+            // A runlist is checked against the volume before it is walked. A run
+            // that claims 2^40 clusters is not a slow scan, it is a lie about the
+            // volume, and walking it is how a damaged image hangs the tool.
+            if let Err(e) = ntfs::validate_runs(&a.runs, reader.boot.cluster_count) {
+                extent_problem = Some(format!("the runlist is not usable: {e}"));
+            }
+            let covered: u64 = a.runs.iter().map(|r| r.clusters).sum();
+            let covered_bytes = covered.saturating_mul(cluster_bytes);
+            if extent_problem.is_none() && a.data_size > 0 && covered_bytes < a.data_size {
+                extent_problem = Some(format!(
+                    "the extent covers {covered_bytes} byte(s) of a {} byte file",
+                    a.data_size
+                ));
+            }
             for run in &a.runs {
                 let mut run_allocated = 0u64;
                 if let Some(lcn) = run.lcn {
-                    let start = lcn.max(0) as u64;
-                    for i in 0..run.clusters {
-                        let c = start.saturating_add(i);
-                        total += 1;
-                        match bitmap.as_ref().map(|bm| bm.state(c)) {
-                            Some(AllocState::Allocated) => {
-                                allocated += 1;
+                    if extent_problem.is_none() {
+                        let start = lcn.max(0) as u64;
+                        for i in 0..run.clusters {
+                            let c = start.saturating_add(i);
+                            total += 1;
+                            if let Some(owner) = extents.live_owner(c) {
+                                owned += 1;
                                 run_allocated += 1;
+                                live_owner = Some(live_owner.map_or(owner, |seen| seen.min(owner)));
+                                continue;
                             }
-                            Some(AllocState::Free) => free += 1,
-                            _ => unknown += 1,
+                            if let Some(other) = extents.other_deleted_owner(c, index) {
+                                shared += 1;
+                                shared_with = Some(shared_with.map_or(other, |seen| seen.min(other)));
+                            }
+                            match bitmap.as_ref().map(|bm| bm.state(c)) {
+                                Some(AllocState::Allocated) => {
+                                    marked_allocated += 1;
+                                    run_allocated += 1;
+                                }
+                                Some(AllocState::Free) => marked_free += 1,
+                                _ => unknown += 1,
+                            }
                         }
                     }
                 }
@@ -605,9 +727,8 @@ fn build_record(
     }
 
     // A volume-level fact the record's state depends on, said on the record so
-    // nobody has to know to look for it: what the scan could not see is part of
-    // the answer.
-    if total > 0 {
+    // nobody has to know to look for it.
+    if total > 0 || extent_problem.is_some() {
         match bitmap.as_ref() {
             None => notes.coded(
                 "ntfs.bitmap_missing",
@@ -630,6 +751,40 @@ fn build_record(
             _ => {}
         }
     }
+    if let Some(owner) = live_owner {
+        notes.coded_with(
+            "ntfs.owned_by_live_file",
+            format!(
+                "clusters of this file are now covered by the runlist of live MFT record {owner}; \
+                 the data there is that file's, whatever $Bitmap says"
+            ),
+            &[("record", owner.to_string())],
+        );
+    }
+    if let Some(other) = shared_with {
+        notes.coded_with(
+            "ntfs.claimed_by_two_records",
+            format!(
+                "MFT record {other} also claims these clusters and is also deleted; at most one of \
+                 the two records can be the file that was there, so neither is called intact"
+            ),
+            &[("record", other.to_string())],
+        );
+    }
+    if let Some(problem) = extent_problem.as_ref() {
+        notes.coded_with(
+            "ntfs.extent_incomplete",
+            format!("this record's extent cannot be trusted: {problem}"),
+            &[("reason", problem.clone())],
+        );
+    }
+    if rec.torn {
+        notes.coded(
+            "ntfs.torn_record",
+            "the record's update sequence array does not match, so it was half-written when the \
+             volume stopped; what it says about itself cannot be relied on",
+        );
+    }
     // A record whose own attribute walk stopped early is not a record whose
     // remaining attributes can be assumed absent.
     if let Some(err) = rec.parse_error.as_ref() {
@@ -640,15 +795,24 @@ fn build_record(
         );
     }
 
-    let mut state = state_of(&rec, data.is_some(), total, allocated, free, unknown);
-    let mut verdict = verdict_of(&rec, data.is_some(), total, allocated, free, unknown);
-    if rec.parse_error.is_some()
+    let mut state = state_of(
+        &rec, data.is_some(), total, owned, marked_allocated, marked_free, unknown, shared,
+        extent_problem.is_some(),
+    );
+    let mut verdict = verdict_of(
+        &rec, data.is_some(), total, owned, marked_allocated, marked_free, unknown, shared,
+        extent_problem.as_deref(),
+    );
+    if (rec.parse_error.is_some() || rec.torn)
         && !matches!(state, RecoveryState::Refused | RecoveryState::Directory)
     {
         state = RecoveryState::Unknown;
-        verdict = format!("allocation state unknown: the record's attribute list is incomplete ({})", rec.parse_error.clone().unwrap_or_default());
+        verdict = format!(
+            "allocation state unknown: the record's attribute list is incomplete ({})",
+            rec.parse_error.clone().unwrap_or_default()
+        );
     }
-    let confidence = if rec.is_dir {
+    let mut confidence = if rec.is_dir {
         0.0
     } else {
         confidence(
@@ -656,11 +820,22 @@ fn build_record(
             data.is_some(),
             notes.texts(),
             total,
-            allocated,
+            owned + marked_allocated,
             unknown,
             &fn0,
         )
     };
+    // Evidence against the file takes the score down; nothing takes it up.
+    if owned > 0 {
+        confidence = (confidence - 0.30).max(0.0);
+    }
+    if shared > 0 {
+        confidence = (confidence - 0.20).max(0.0);
+    }
+    // Without a content hash there is no verified content, so the top of the
+    // range is not available: a number that says "certain" about bytes nobody
+    // checked is the failure this pass exists to remove.
+    confidence = confidence.min(CONFIDENCE_WITHOUT_CONTENT);
 
     if let Some(min) = opts.min_confidence {
         if confidence < min {
@@ -721,8 +896,23 @@ fn build_record(
     let mut extracted = None;
     let mut stream_results: Vec<(String, Option<String>, Option<String>)> = Vec::new();
 
+    // Nothing is written from an extent that cannot be trusted, a record that
+    // was half-written, or a cluster two deleted records claim: the bytes would
+    // be a guess with a file name on them.
+    // Two deleted records on one set of clusters is a reason not to claim the
+    // file is intact, not a reason to withhold bytes that may well be right:
+    // stale deleted records overlap the ones that replaced them all the time.
+    // The record says which other record disagrees, and its state is Unknown.
+    let extent_trustworthy = extent_problem.is_none() && !rec.torn;
     if let Some(dir) = opts.extract_dir.as_ref() {
-        if !rec.is_dir {
+        if !rec.is_dir && !extent_trustworthy {
+            notes.coded(
+                "ntfs.extract_withheld",
+                "nothing was written: this record's extent, its own bytes, or its clusters are not \
+                 trustworthy enough to name a file after",
+            );
+        }
+        if !rec.is_dir && extent_trustworthy {
             // One destination for this record, resolved once. The path is checked
             // (no `..`, no reserved device name, nothing written through a
             // symlink) and an existing file is a decision the caller made, never
@@ -820,7 +1010,7 @@ fn build_record(
                                                     plaintext_sha256: digest.clone(),
                                                     bytes: body.len() as u64,
                                                 });
-                                                state = classify(allocated, free, unknown, total);
+                                                state = classify(owned, marked_allocated, marked_free, unknown, shared, total, extent_problem.is_some());
                                                 verdict = format!(
                                                     "EFS-encrypted, decrypted with the private key for \
                                                      certificate {} ({}), {} byte(s) written",
@@ -920,11 +1110,18 @@ fn build_record(
         let (st_total, st_taken) = if attr.non_resident {
             let mut t = 0u64;
             let mut taken = 0u64;
+            let limit = reader.boot.cluster_count as i64;
             for run in &attr.runs {
                 t += run.clusters;
                 if let (Some(lcn), Some(bm)) = (run.lcn, bitmap.as_ref()) {
-                    for c in lcn..lcn + run.clusters as i64 {
-                        if c >= 0 && bm.is_allocated(c as u64) {
+                    // A run that reaches past the volume is not walked to its end:
+                    // the clusters it claims outside the volume are not this
+                    // volume's to judge, and walking them is how a damaged image
+                    // hangs the scan.
+                    let start = lcn.max(0);
+                    let end = lcn.saturating_add(run.clusters as i64).min(limit).max(start);
+                    for c in start..end {
+                        if bm.is_allocated(c as u64) {
                             taken += 1;
                         }
                     }
@@ -980,7 +1177,7 @@ fn build_record(
         resident: data.map(|a| !a.non_resident).unwrap_or(false),
         data_runs: runs.iter().map(|r| (r.lcn, r.clusters)).collect(),
         clusters_total: total,
-        clusters_reallocated: allocated,
+        clusters_reallocated: owned + marked_allocated,
         state,
         runs: run_details,
         verdict,
@@ -1126,13 +1323,17 @@ fn unreadable_note(index: u32) -> Notes {
 }
 
 /// The same judgement as [`verdict_of`], as a value the interface can switch on.
+#[allow(clippy::too_many_arguments)]
 fn state_of(
     rec: &MftRecord,
     has_data: bool,
     total: u64,
-    allocated: u64,
-    free: u64,
+    owned: u64,
+    marked_allocated: u64,
+    marked_free: u64,
     unknown: u64,
+    shared: u64,
+    extent_problem: bool,
 ) -> RecoveryState {
     if rec.is_dir {
         return RecoveryState::Directory;
@@ -1144,44 +1345,86 @@ fn state_of(
     if !a.non_resident {
         return RecoveryState::Resident;
     }
-    classify(allocated, free, unknown, total)
+    classify(
+        owned,
+        marked_allocated,
+        marked_free,
+        unknown,
+        shared,
+        total,
+        extent_problem,
+    )
 }
 
 /// The cluster-count half of the judgement, separated so it can be tested
 /// without inventing an MFT record.
 ///
-/// The three buckets are not interchangeable. "Intact" is a claim that every
-/// cluster is free, and it can only be made when every cluster was actually
-/// looked at: one unverifiable cluster is enough to make the honest answer
-/// Unknown, because the file could be whole or could be gone.
-fn classify(allocated: u64, free: u64, unknown: u64, total: u64) -> RecoveryState {
+/// Three answers, and none of them is interchangeable with another:
+///
+/// * **owned** - a live record's runlist covers the cluster. The bytes are that
+///   file's now. This is the only one that is evidence about ownership rather
+///   than about a bitmap bit.
+/// * **marked allocated** - `$Bitmap` says taken, but no live record's runlist
+///   was found covering it. Something took it; what took it is not known.
+/// * **marked free** - the bit is clear and nothing claims it.
+/// * **unknown** - the bitmap does not cover the cluster at all.
+///
+/// "Intact" needs every cluster marked free and nothing else: one owned, shared
+/// or unknown cluster is enough to make the honest answer something weaker.
+#[allow(clippy::too_many_arguments)]
+fn classify(
+    owned: u64,
+    marked_allocated: u64,
+    marked_free: u64,
+    unknown: u64,
+    shared: u64,
+    total: u64,
+    extent_problem: bool,
+) -> RecoveryState {
     if total == 0 {
         return RecoveryState::NoData;
     }
-    if allocated >= total {
+    if extent_problem {
+        return RecoveryState::Unknown;
+    }
+    if shared > 0 {
+        // Two deleted records on one set of clusters: at most one can be right.
+        return RecoveryState::Unknown;
+    }
+    if owned >= total {
         return RecoveryState::Overwritten;
+    }
+    if owned > 0 {
+        return RecoveryState::Partial;
     }
     if unknown >= total {
         return RecoveryState::Unknown;
     }
-    if allocated == 0 && unknown == 0 {
+    if marked_allocated >= total {
+        return RecoveryState::Overwritten;
+    }
+    if marked_allocated == 0 && unknown == 0 {
         return RecoveryState::Intact;
     }
-    if allocated == 0 && free > 0 {
-        // Some clusters are free and some cannot be judged: the file may be
-        // half gone, and nothing here says which half.
+    if marked_allocated == 0 {
+        // Some clusters are free and some cannot be judged: the file may be half
+        // gone, and nothing here says which half.
         return RecoveryState::Unknown;
     }
     RecoveryState::Partial
 }
 
+#[allow(clippy::too_many_arguments)]
 fn verdict_of(
     rec: &MftRecord,
     has_data: bool,
     total: u64,
-    allocated: u64,
-    free: u64,
+    owned: u64,
+    marked_allocated: u64,
+    marked_free: u64,
     unknown: u64,
+    shared: u64,
+    extent_problem: Option<&str>,
 ) -> String {
     if rec.is_dir {
         return "directory record (no data stream)".to_string();
@@ -1193,11 +1436,25 @@ fn verdict_of(
     if !a.non_resident {
         return "resident in MFT record (content survived in the record)".to_string();
     }
+    if let Some(problem) = extent_problem {
+        return format!("allocation state unknown: {problem}");
+    }
     if total == 0 {
         return "no data runs".to_string();
     }
-    if allocated >= total {
-        return "clusters reallocated (content overwritten)".to_string();
+    if shared > 0 {
+        return format!(
+            "allocation state unknown: {shared}/{total} clusters are also claimed by another \
+             deleted record"
+        );
+    }
+    if owned >= total {
+        return "clusters are covered by a live file's runlist (content overwritten)".to_string();
+    }
+    if owned > 0 {
+        return format!(
+            "{owned}/{total} clusters are covered by a live file's runlist (partial)"
+        );
     }
     if unknown >= total {
         return format!(
@@ -1205,21 +1462,28 @@ fn verdict_of(
              says whether the content survived"
         );
     }
-    if allocated == 0 && unknown == 0 {
-        return "clusters still free (content likely intact)".to_string();
+    if marked_allocated >= total {
+        return "clusters are marked allocated, and no live record claims them (content likely \
+                overwritten)"
+            .to_string();
     }
-    if allocated == 0 {
+    if marked_allocated == 0 && unknown == 0 {
+        return "clusters are marked free in $Bitmap and no live record claims them (content likely \
+                intact)"
+            .to_string();
+    }
+    if marked_allocated == 0 {
         return format!(
-            "allocation state unknown: {unknown}/{total} clusters are outside $Bitmap, {free} are \
-             free"
+            "allocation state unknown: {unknown}/{total} clusters are outside $Bitmap, {marked_free} \
+             are marked free"
         );
     }
     if unknown > 0 {
         return format!(
-            "{allocated}/{total} clusters reallocated, {unknown} unverifiable (partial)"
+            "{marked_allocated}/{total} clusters marked allocated, {unknown} unverifiable (partial)"
         );
     }
-    format!("{allocated}/{total} clusters reallocated (partial)")
+    format!("{marked_allocated}/{total} clusters marked allocated (partial)")
 }
 
 /// Every factor below is observable in the image, so a user can be told why a
@@ -1257,6 +1521,11 @@ fn confidence(
     }
     score.min(1.0)
 }
+
+/// The highest score a record can reach without its content having been
+/// verified byte for byte. The score is heuristic; this ceiling keeps it from
+/// reading as proof.
+const CONFIDENCE_WITHOUT_CONTENT: f64 = 0.85;
 
 /// How much of a file extraction holds in memory at once.
 ///
@@ -1307,11 +1576,12 @@ fn extract_to_file(
         return Ok((Some(hex::encode(Sha256::digest(&a.value))), None));
     }
 
-    let n = if a.init_size > 0 {
-        a.init_size
-    } else {
-        a.data_size
-    };
+    // NTFS records how much of the stream was ever written: `init_size`, the
+    // valid data length. Everything past it is zeros the format defines, not
+    // whatever the clusters held before the file was created. A stream with
+    // init_size 0 was never written at all, so its whole content is zeros.
+    let n = a.data_size;
+    let valid = a.init_size.min(a.data_size);
     if n == 0 {
         // Created, never replaced: an empty file is still a file that was there.
         crate::safeio::create_new(path)?;
@@ -1336,8 +1606,8 @@ fn extract_to_file(
                 // A sparse run is a hole: zeros, exactly as the stream defines it.
                 let mut left = run.clusters * cluster_bytes;
                 let zeros = vec![0u8; EXTRACT_CHUNK_BYTES.min(left.max(1)) as usize];
-                while left > 0 && written < n {
-                    let want = left.min(zeros.len() as u64).min(n - written);
+                while left > 0 && written < valid {
+                    let want = left.min(zeros.len() as u64).min(valid - written);
                     let buf = zeros[..want as usize].to_vec();
                     write_chunk(path, &mut file, &buf, &mut hasher, &mut written)?;
                     left -= want;
@@ -1376,8 +1646,8 @@ fn extract_to_file(
                     kept += clusters;
                     let mut offset = start as u64 * cluster_bytes;
                     let mut left = clusters * cluster_bytes;
-                    while left > 0 && written < n {
-                        let want = left.min(EXTRACT_CHUNK_BYTES).min(n - written);
+                    while left > 0 && written < valid {
+                        let want = left.min(EXTRACT_CHUNK_BYTES).min(valid - written);
                         let buf = reader.image().read_at(offset, want as usize)?;
                         write_chunk(path, &mut file, &buf, &mut hasher, &mut written)?;
                         offset += want;
@@ -1385,6 +1655,17 @@ fn extract_to_file(
                     }
                 }
             }
+        }
+    }
+
+    // The bytes between the valid data length and the data size are zeros by
+    // definition, so they are written as zeros rather than left out: a file that
+    // stops at its valid length is a shorter file, not the file that was there.
+    if unjudged == 0 {
+        while written < n {
+            let want = (n - written).min(EXTRACT_CHUNK_BYTES);
+            let zeros = vec![0u8; want as usize];
+            write_chunk(path, &mut file, &zeros, &mut hasher, &mut written)?;
         }
     }
 
@@ -1815,20 +2096,34 @@ mod tests {
 
     #[test]
     fn classify_covers_the_three_states() {
-        assert_eq!(classify(0, 25, 0, 25), RecoveryState::Intact, "nothing reused");
-        assert_eq!(classify(4, 6, 0, 10), RecoveryState::Partial, "some reused");
-        assert_eq!(classify(25, 0, 0, 25), RecoveryState::Overwritten, "all reused");
-        assert_eq!(classify(0, 0, 0, 0), RecoveryState::NoData, "no clusters to judge");
+        // owned, marked_allocated, marked_free, unknown, shared, total, extent_problem
+        assert_eq!(classify(0, 0, 25, 0, 0, 25, false), RecoveryState::Intact, "nothing reused");
+        assert_eq!(classify(0, 4, 6, 0, 0, 10, false), RecoveryState::Partial, "some reused");
+        assert_eq!(classify(0, 25, 0, 0, 0, 25, false), RecoveryState::Overwritten, "all reused");
+        assert_eq!(classify(0, 0, 0, 0, 0, 0, false), RecoveryState::NoData, "no clusters");
     }
 
     #[test]
     fn an_unjudged_cluster_is_never_intact() {
-        // Every cluster outside the bitmap: no answer, not a reassuring one.
-        assert_eq!(classify(0, 0, 25, 25), RecoveryState::Unknown);
-        // Some free, some unjudged: the file may be half gone, so no "intact".
-        assert_eq!(classify(0, 5, 20, 25), RecoveryState::Unknown);
-        // One reallocated cluster is still Partial, whatever the rest is.
-        assert_eq!(classify(1, 5, 19, 25), RecoveryState::Partial);
+        assert_eq!(classify(0, 0, 0, 25, 0, 25, false), RecoveryState::Unknown);
+        assert_eq!(classify(0, 0, 5, 20, 0, 25, false), RecoveryState::Unknown);
+        assert_eq!(classify(0, 1, 5, 19, 0, 25, false), RecoveryState::Partial);
+    }
+
+    #[test]
+    fn a_live_file_owning_the_clusters_beats_a_free_bit() {
+        assert_eq!(classify(25, 0, 0, 0, 0, 25, false), RecoveryState::Overwritten);
+        assert_eq!(classify(5, 0, 20, 0, 0, 25, false), RecoveryState::Partial);
+    }
+
+    #[test]
+    fn two_deleted_records_on_one_set_of_clusters_are_not_intact() {
+        assert_eq!(classify(0, 0, 25, 0, 25, 25, false), RecoveryState::Unknown);
+    }
+
+    #[test]
+    fn an_extent_that_cannot_be_trusted_is_unknown() {
+        assert_eq!(classify(0, 0, 25, 0, 0, 25, true), RecoveryState::Unknown);
     }
 
     #[test]
