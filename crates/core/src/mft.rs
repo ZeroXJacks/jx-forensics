@@ -51,13 +51,35 @@ impl<'a> MftReader<'a> {
         }
         let data = rec0
             .data()
-            .ok_or_else(|| Error::Malformed("$MFT record 0 has no $DATA".into()))?;
+            .ok_or_else(|| {
+                Error::Malformed(match rec0.parse_error.as_ref() {
+                    Some(reason) => format!("$MFT record 0 has no readable $DATA: {reason}"),
+                    None => "$MFT record 0 has no $DATA".to_string(),
+                })
+            })?;
         if !data.non_resident {
             return Err(Error::Malformed("$MFT $DATA is resident".into()));
         }
         let mft_bytes = data.data_size;
+        if mft_bytes == 0 {
+            return Err(Error::Malformed("$MFT $DATA is empty".into()));
+        }
+        if mft_bytes > img.len() {
+            return Err(Error::Malformed(format!(
+                "$MFT says it is {mft_bytes} bytes, larger than the {}-byte volume it sits on",
+                img.len()
+            )));
+        }
         let mft_runs = data.runs.clone();
-        let record_count = (mft_bytes / boot.mft_record_size as u64) as u32;
+        ntfs::validate_runs(&mft_runs, boot.cluster_count)?;
+        // The record count is what the scan iterates, so a truncated or wrapped
+        // count is the difference between a scan and a runaway loop.
+        let records = mft_bytes / boot.mft_record_size as u64;
+        let record_count = u32::try_from(records).map_err(|_| {
+            Error::Malformed(format!(
+                "$MFT holds {records} records, more than this tool can address in one scan"
+            ))
+        })?;
 
         Ok(Self {
             img,
@@ -179,49 +201,137 @@ impl<'a> MftReader<'a> {
             Some(a) => a.clone(),
             None => return Ok(None),
         };
-        let bytes = if attr.non_resident {
-            let n = if attr.init_size > 0 {
+        let cluster_count = self.boot.cluster_count;
+        let needed = cluster_count.div_ceil(8);
+        let stated = if attr.non_resident {
+            if attr.init_size > 0 {
                 attr.init_size
             } else {
                 attr.data_size
-            };
-            self.read_vcn_runs(&attr.runs, 0, n)?
+            }
+        } else {
+            attr.value.len() as u64
+        };
+        let want = stated.min(needed).max(stated.min(8));
+        let bytes = if attr.non_resident {
+            // A $Bitmap that cannot be read whole is still evidence for the part
+            // that could be read: the covered range is judged, and the rest is
+            // Unknown. A short read here is recorded, not fatal.
+            match self.read_vcn_runs(&attr.runs, 0, want) {
+                Ok(bytes) => bytes,
+                Err(_) => {
+                    let available = attr.runs.iter().try_fold(0u64, |acc, run| {
+                        acc.checked_add(run.clusters.saturating_mul(self.boot.cluster_size as u64))
+                    });
+                    let short = available.unwrap_or(0).min(want);
+                    match self.read_vcn_runs(&attr.runs, 0, short) {
+                        Ok(bytes) => bytes,
+                        Err(_) => Vec::new(),
+                    }
+                }
+            }
         } else {
             attr.value.clone()
         };
-        Ok(Some(ClusterBitmap::from_bytes(bytes)))
+        Ok(Some(ClusterBitmap::from_bytes(bytes, cluster_count)))
     }
+}
+
+/// What `$Bitmap` says about one cluster.
+///
+/// Three states, because the format has three answers and a decoder that
+/// collapses them loses the only distinction that matters to a person deciding
+/// whether to recover a file: "free" is a claim about the disk, "unknown" is an
+/// admission that this tool cannot make one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AllocState {
+    /// The bit is present and set: the cluster belongs to something now.
+    Allocated,
+    /// The bit is present and clear: the cluster is free.
+    Free,
+    /// The bit is not in the bitmap, or the cluster is past the end of the
+    /// volume: nothing can be said about it.
+    Unknown,
 }
 
 /// One bit per cluster, bit 0 of byte 0 being cluster 0 (least significant bit
 /// first, as NTFS stores it).
+///
+/// The bitmap is only authoritative for the clusters it actually covers. A
+/// truncated `$Bitmap` is common on a damaged or partially acquired volume, and
+/// reading a missing bit as "free" turns every file past the truncation into a
+/// confident "content likely intact". So the type carries the volume's cluster
+/// count and answers `Unknown` outside its own bytes.
 pub struct ClusterBitmap {
     bits: Vec<u8>,
+    /// Clusters the volume has, from the boot sector.
     clusters: u64,
 }
 
 impl ClusterBitmap {
-    pub fn from_bytes(bits: Vec<u8>) -> Self {
-        let clusters = bits.len() as u64 * 8;
-        Self { bits, clusters }
+    pub fn from_bytes(bits: Vec<u8>, volume_clusters: u64) -> Self {
+        Self {
+            bits,
+            clusters: volume_clusters,
+        }
     }
 
-    pub fn is_allocated(&self, cluster: u64) -> bool {
+    /// Clusters this bitmap can speak for: its own bits, capped at the volume.
+    pub fn covered(&self) -> u64 {
+        (self.bits.len() as u64 * 8).min(self.clusters)
+    }
+
+    /// True when every cluster on the volume has a bit.
+    pub fn is_complete(&self) -> bool {
+        self.covered() >= self.clusters
+    }
+
+    /// What the bitmap says about one cluster.
+    pub fn state(&self, cluster: u64) -> AllocState {
         if cluster >= self.clusters {
-            return false;
+            return AllocState::Unknown;
+        }
+        if cluster >= self.bits.len() as u64 * 8 {
+            return AllocState::Unknown;
         }
         let byte = self.bits[(cluster / 8) as usize];
-        byte & (1 << (cluster % 8)) != 0
+        if byte & (1 << (cluster % 8)) != 0 {
+            AllocState::Allocated
+        } else {
+            AllocState::Free
+        }
     }
 
+    /// True only for a cluster the bitmap says is allocated. An unknown cluster
+    /// is not allocated, and callers that need the distinction use [`state`].
+    pub fn is_allocated(&self, cluster: u64) -> bool {
+        matches!(self.state(cluster), AllocState::Allocated)
+    }
+
+    /// Clusters the bitmap marks allocated, counted only inside the volume.
     pub fn allocated_count(&self) -> u64 {
-        self.bits.iter().map(|b| b.count_ones() as u64).sum()
+        let mut count = 0u64;
+        for (i, byte) in self.bits.iter().enumerate() {
+            let base = i as u64 * 8;
+            if base >= self.clusters {
+                break;
+            }
+            let valid = (self.clusters - base).min(8) as u32;
+            let mask = if valid >= 8 { 0xFF } else { (1u16 << valid) as u8 - 1 };
+            count += (byte & mask).count_ones() as u64;
+        }
+        count
     }
 }
 
 /// Read `len` bytes at `offset` of a runlist-addressed stream, straight from the
 /// image. Free of `self` so a caller can hold the runlist by reference while the
 /// image is borrowed mutably.
+///
+/// A stream that the runlist does not cover to the end of the request is an
+/// error. Returning the bytes that happened to be there is how a truncated
+/// runlist becomes a file that looks whole: the caller hashes and writes a
+/// shorter stream and reports it as the file.
 fn read_stream(
     img: &mut dyn Volume,
     runs: &[DataRun],
@@ -233,22 +343,44 @@ fn read_stream(
     let mut out = Vec::with_capacity(len as usize);
     let mut pos: u64 = 0;
     for run in runs {
+        let run_bytes = run.clusters.checked_mul(cs).ok_or_else(|| {
+            Error::Malformed(format!(
+                "a run of {} clusters overflows the byte space at {cs} bytes a cluster",
+                run.clusters
+            ))
+        })?;
         let run_start = pos;
-        let run_end = pos + run.clusters * cs;
+        let run_end = pos.checked_add(run_bytes).ok_or_else(|| {
+            Error::Malformed("the runlist's byte offsets overflow a u64".to_string())
+        })?;
         pos = run_end;
         let lo = offset.max(run_start);
-        let hi = (offset + len).min(run_end);
+        let hi = offset.saturating_add(len).min(run_end);
         if hi <= lo {
             continue;
         }
         let want = (hi - lo) as usize;
         match run.lcn {
             Some(lcn) => {
-                let abs = lcn as u64 * cs + (lo - run_start);
+                let abs = (lcn as u64)
+                    .checked_mul(cs)
+                    .and_then(|v| v.checked_add(lo - run_start))
+                    .ok_or_else(|| {
+                        Error::Malformed(format!(
+                            "run at cluster {lcn} resolves past the end of the image"
+                        ))
+                    })?;
                 out.extend_from_slice(&img.read_at(abs, want)?);
             }
             None => out.extend(std::iter::repeat(0u8).take(want)),
         }
+    }
+    if (out.len() as u64) < len {
+        return Err(Error::ShortRead {
+            offset,
+            wanted: len as usize,
+            got: out.len(),
+        });
     }
     Ok(out)
 }
@@ -260,12 +392,34 @@ mod tests {
     #[test]
     fn bitmap_bit_order() {
         // Byte 0 = 0b0000_0101 => clusters 0 and 2 allocated.
-        let bm = ClusterBitmap::from_bytes(vec![0b0000_0101, 0b1000_0000]);
+        let bm = ClusterBitmap::from_bytes(vec![0b0000_0101, 0b1000_0000], 16);
         assert!(bm.is_allocated(0));
         assert!(!bm.is_allocated(1));
         assert!(bm.is_allocated(2));
         assert!(bm.is_allocated(15));
-        assert!(!bm.is_allocated(16));
+        assert_eq!(bm.state(16), AllocState::Unknown, "past the volume");
         assert_eq!(bm.allocated_count(), 3);
+        assert!(bm.is_complete());
+    }
+
+    #[test]
+    fn a_missing_bit_is_unknown_not_free() {
+        // One byte of bitmap for a 4096-cluster volume: clusters 8.. are not
+        // described by it, and the answer has to say so.
+        let bm = ClusterBitmap::from_bytes(vec![0x00], 4096);
+        assert_eq!(bm.state(0), AllocState::Free);
+        assert_eq!(bm.state(8), AllocState::Unknown);
+        assert_eq!(bm.state(4095), AllocState::Unknown);
+        assert_eq!(bm.covered(), 8);
+        assert!(!bm.is_complete());
+        assert!(!bm.is_allocated(9));
+    }
+
+    #[test]
+    fn allocated_count_ignores_padding_bits() {
+        // 0b1111_1111 in the second byte, but the volume has only 10 clusters,
+        // so clusters 10..15 are padding and are not counted.
+        let bm = ClusterBitmap::from_bytes(vec![0xFF, 0xFF], 10);
+        assert_eq!(bm.allocated_count(), 10);
     }
 }

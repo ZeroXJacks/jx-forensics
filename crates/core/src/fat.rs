@@ -721,7 +721,13 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
         partition_offset: at.offset,
         partition_index: at.partition_index,
         partition_scheme: at.partition_scheme.to_string(),
-    };
+            bitmap_clusters: None,
+        // The allocation map of this filesystem is its own table, and the
+        // tri-state audit of that table is not done yet: the scan says so
+        // rather than borrowing the NTFS wording for a different structure.
+        bitmap_complete: false,
+        bitmap_state: "fat_table".to_string(),
+};
 
     let mut records: Vec<RecoveredRecord> = Vec::new();
     let mut dirs: Vec<(DirSource, String)> = vec![(boot.root_source(), String::new())];
@@ -830,6 +836,10 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     format!("{taken}/{needed} clusters now owned by a live file (partial)")
                 }
                 RecoveryState::Resident | RecoveryState::Refused => String::new(),
+                // This decoder's allocation table is its own structure and the
+                // tri-state audit of it is not done yet; it never produces this
+                // state, and saying nothing is better than guessing a sentence.
+                RecoveryState::Unknown => String::new(),
             };
             let mut confidence = 0.20; // the entry parsed
             if size > 0 {

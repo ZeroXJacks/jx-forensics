@@ -52,6 +52,11 @@ pub enum RecoveryState {
     Refused,
     /// No `$DATA` attribute left, or no runs to judge.
     NoData,
+    /// The available metadata cannot say: `$Bitmap` does not cover this file's
+    /// clusters, or the record's own attribute walk stopped early. This is not a
+    /// weaker kind of intact: it is the absence of an answer, and it is never
+    /// shown as one.
+    Unknown,
     /// A deleted directory record: there is no data stream.
     Directory,
 }
@@ -469,4 +474,16 @@ pub struct VolumeInfo {
     /// `mbr` or `gpt`, empty when the image is a volume.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub partition_scheme: String,
+    /// Clusters the volume's `$Bitmap` can actually speak for. Absent when the
+    /// bitmap could not be read at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bitmap_clusters: Option<u64>,
+    /// True only when `$Bitmap` covers every cluster of the volume.
+    #[serde(default)]
+    pub bitmap_complete: bool,
+    /// `complete`, `truncated` or `missing`: what the scan could say about
+    /// cluster allocation at all, so a reader knows how far the states in the
+    /// record list can be trusted.
+    #[serde(default)]
+    pub bitmap_state: String,
 }

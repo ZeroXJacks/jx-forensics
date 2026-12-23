@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{Error, Result};
 use crate::logfile::replay::{AppliedChange, ReplayMode, ReplayOutcome, ReplaySummary};
-use crate::mft::{ClusterBitmap, MftReader};
+use crate::mft::{AllocState, ClusterBitmap, MftReader};
 use crate::ntfs::{self, MftRecord, FIRST_USER_RECORD, ROOT_RECORD};
 use crate::pro::{JournalResolver, ProStage, ProStatus};
 use crate::report::{
@@ -61,6 +61,16 @@ pub struct ScanOptions {
     /// `None` scans the only readable volume and refuses when there is more
     /// than one, rather than picking for the user.
     pub partition: Option<u32>,
+    /// What to do when a destination file already exists. Renaming is the
+    /// default; overwriting is not offered at all, because a recovered file is
+    /// the only copy of something that was deleted once already.
+    pub on_conflict: crate::safeio::ConflictPolicy,
+    /// Read clusters whose allocation state is unknown. Off by default: bytes
+    /// from a cluster `$Bitmap` cannot speak for may belong to another file,
+    /// and writing them under the deleted file's name is the failure this tool
+    /// exists to prevent. A caller that turns this on gets the bytes and a note
+    /// on every record that used it.
+    pub extract_unknown: bool,
 }
 
 impl std::fmt::Debug for ScanOptions {
@@ -76,6 +86,8 @@ impl std::fmt::Debug for ScanOptions {
             .field("on_record", &self.on_record.as_ref().map(|_| "<sink>"))
             .field("pro", &self.pro.as_ref().map(|_| "<paid stage>"))
             .field("replay", &self.replay)
+            .field("on_conflict", &self.on_conflict.as_str())
+            .field("extract_unknown", &self.extract_unknown)
             .finish()
     }
 }
@@ -363,6 +375,14 @@ fn scan_ntfs_volume(
         partition_offset: at.offset,
         partition_index: at.partition_index,
         partition_scheme: at.partition_scheme.to_string(),
+        bitmap_clusters: bitmap.as_ref().map(|b| b.covered()),
+        bitmap_complete: bitmap.as_ref().map(|b| b.is_complete()).unwrap_or(false),
+        bitmap_state: match bitmap.as_ref() {
+            None => "missing",
+            Some(b) if b.is_complete() => "complete",
+            Some(_) => "truncated",
+        }
+        .to_string(),
     };
 
     // The paid stage reads the journal once, before the record loop: replaying
@@ -547,9 +567,11 @@ fn build_record(
 
     // One pass over the runs, because the totals and the per-extent detail
     // must agree: the interface draws the extents and the band draws the
-    // total, and two loops could drift.
+    // total, and two loops could drift. Each cluster lands in exactly one of
+    // three buckets, because the allocation answer has three values and the
+    // state below is only as strong as the weakest bucket.
     let cluster_bytes = reader.boot.cluster_size as u64;
-    let (mut total, mut allocated) = (0u64, 0u64);
+    let (mut total, mut allocated, mut free, mut unknown) = (0u64, 0u64, 0u64, 0u64);
     let mut run_details: Vec<RunDetail> = Vec::new();
     let mut stream_offset = 0u64;
     if let Some(a) = data {
@@ -557,13 +579,17 @@ fn build_record(
             for run in &a.runs {
                 let mut run_allocated = 0u64;
                 if let Some(lcn) = run.lcn {
-                    for c in lcn..lcn + run.clusters as i64 {
+                    let start = lcn.max(0) as u64;
+                    for i in 0..run.clusters {
+                        let c = start.saturating_add(i);
                         total += 1;
-                        if let Some(bm) = bitmap.as_ref() {
-                            if c >= 0 && bm.is_allocated(c as u64) {
+                        match bitmap.as_ref().map(|bm| bm.state(c)) {
+                            Some(AllocState::Allocated) => {
                                 allocated += 1;
                                 run_allocated += 1;
                             }
+                            Some(AllocState::Free) => free += 1,
+                            _ => unknown += 1,
                         }
                     }
                 }
@@ -573,17 +599,67 @@ fn build_record(
                     clusters: run.clusters,
                     clusters_reallocated: run_allocated,
                 });
-                stream_offset += run.clusters * cluster_bytes;
+                stream_offset = stream_offset.saturating_add(run.clusters.saturating_mul(cluster_bytes));
             }
         }
     }
 
-    let mut state = state_of(&rec, data.is_some(), total, allocated);
-    let mut verdict = verdict_of(&rec, data.is_some(), total, allocated);
+    // A volume-level fact the record's state depends on, said on the record so
+    // nobody has to know to look for it: what the scan could not see is part of
+    // the answer.
+    if total > 0 {
+        match bitmap.as_ref() {
+            None => notes.coded(
+                "ntfs.bitmap_missing",
+                "the volume's $Bitmap could not be read, so no cluster's allocation state is \
+                 known; this record's state is unknown, not intact",
+            ),
+            Some(bm) if !bm.is_complete() => notes.coded_with(
+                "ntfs.bitmap_truncated",
+                format!(
+                    "the volume's $Bitmap covers {} of {} clusters; allocation state outside that \
+                     range is unknown",
+                    bm.covered(),
+                    reader.boot.cluster_count
+                ),
+                &[
+                    ("covered", bm.covered().to_string()),
+                    ("clusters", reader.boot.cluster_count.to_string()),
+                ],
+            ),
+            _ => {}
+        }
+    }
+    // A record whose own attribute walk stopped early is not a record whose
+    // remaining attributes can be assumed absent.
+    if let Some(err) = rec.parse_error.as_ref() {
+        notes.coded_with(
+            "ntfs.record_parse_incomplete",
+            format!("the record's attribute list is incomplete: {err}"),
+            &[("reason", err.clone())],
+        );
+    }
+
+    let mut state = state_of(&rec, data.is_some(), total, allocated, free, unknown);
+    let mut verdict = verdict_of(&rec, data.is_some(), total, allocated, free, unknown);
+    if rec.parse_error.is_some()
+        && !matches!(state, RecoveryState::Refused | RecoveryState::Directory)
+    {
+        state = RecoveryState::Unknown;
+        verdict = format!("allocation state unknown: the record's attribute list is incomplete ({})", rec.parse_error.clone().unwrap_or_default());
+    }
     let confidence = if rec.is_dir {
         0.0
     } else {
-        confidence(&rec, data.is_some(), notes.texts(), total, allocated, &fn0)
+        confidence(
+            &rec,
+            data.is_some(),
+            notes.texts(),
+            total,
+            allocated,
+            unknown,
+            &fn0,
+        )
     };
 
     if let Some(min) = opts.min_confidence {
@@ -647,114 +723,146 @@ fn build_record(
 
     if let Some(dir) = opts.extract_dir.as_ref() {
         if !rec.is_dir {
-            if encrypted {
-                match (
-                    opts.efs_key.as_ref(),
-                    efs_parsed.as_ref(),
-                    efs_raw.as_deref(),
-                ) {
-                    (Some(key), Some(stream), Some(raw)) => {
-                        match crate::efs::key::unwrap_file_key(stream, raw, key) {
-                            Ok(file_key) => {
-                                let attr = match rec.data() {
-                                    Some(a) => a.clone(),
-                                    None => return Ok(None),
-                                };
-                                let cipher =
-                                    read_attribute_bytes(reader, &attr)?.unwrap_or_default();
-                                match crate::efs::key::decrypt_stream(&file_key, &cipher) {
-                                    Ok(plain) => {
-                                        // EFS pads the last sector, so the plaintext is longer
-                                        // than the file. The record's own size is the file's.
-                                        let want = fn0.real_size as usize;
-                                        let body = if want > 0 && want <= plain.len() {
-                                            &plain[..want]
-                                        } else {
-                                            &plain[..]
+            // One destination for this record, resolved once. The path is checked
+            // (no `..`, no reserved device name, nothing written through a
+            // symlink) and an existing file is a decision the caller made, never
+            // a truncation: recovered bytes are the only copy there is.
+            let target = record_output(
+                dir,
+                &path_str,
+                &fn0.name,
+                index,
+                rec.sequence,
+                opts.on_conflict,
+            )?;
+            match target {
+                None => {
+                    notes.coded(
+                        "ntfs.extract_skipped_exists",
+                        "a file of that name is already in the destination, and the run was told \
+                         to skip conflicts: nothing was written for this record",
+                    );
+                }
+                Some(out) => {
+                    if encrypted {
+                        match (opts.efs_key.as_ref(), efs_parsed.as_ref(), efs_raw.as_deref()) {
+                            (Some(key), Some(stream), Some(raw)) => {
+                                match crate::efs::key::unwrap_file_key(stream, raw, key) {
+                                    Ok(file_key) => {
+                                        let attr = match rec.data() {
+                                            Some(a) => a.clone(),
+                                            None => return Ok(None),
                                         };
-                                        let out = output_path(dir, &path_str, &fn0.name, index);
-                                        if let Some(parent) = out.parent() {
-                                            std::fs::create_dir_all(parent)?;
+                                        let cipher =
+                                            read_attribute_bytes(reader, &attr)?.unwrap_or_default();
+                                        match crate::efs::key::decrypt_stream(&file_key, &cipher) {
+                                            Ok(plain) => {
+                                                // EFS pads the last sector, so the plaintext is longer
+                                                // than the file. The record's own size is the file's.
+                                                let want = fn0.real_size as usize;
+                                                let body = if want > 0 && want <= plain.len() {
+                                                    &plain[..want]
+                                                } else {
+                                                    &plain[..]
+                                                };
+                                                crate::safeio::write_new(&out, body)?;
+                                                let digest = crate::efs::key::digest(body);
+                                                efs_decrypted = Some(crate::efs::EfsDecryption {
+                                                    certificate: file_key.entry.thumbprint.clone(),
+                                                    algorithm: file_key.algorithm_name().to_string(),
+                                                    plaintext_sha256: digest.clone(),
+                                                    bytes: body.len() as u64,
+                                                });
+                                                state = classify(allocated, free, unknown, total);
+                                                verdict = format!(
+                                                    "EFS-encrypted, decrypted with the private key for \
+                                                     certificate {} ({}), {} byte(s) written",
+                                                    file_key.entry.thumbprint,
+                                                    file_key.algorithm_name(),
+                                                    body.len()
+                                                );
+                                                notes.coded(
+                                                    "ntfs.efs_no_integrity",
+                                                    "EFS stores no integrity tag, so the decrypted bytes \
+                                                     cannot be checked against the file; they are what the \
+                                                     key produced",
+                                                );
+                                                sha256 = Some(digest);
+                                                extracted = Some(out.display().to_string());
+                                            }
+                                            Err(e) => {
+                                                extract_refused = Some(format!(
+                                                    "EFS-encrypted: the file's key was unwrapped with \
+                                                     certificate {}, but its bytes could not be \
+                                                     decrypted: {e}",
+                                                    file_key.entry.thumbprint
+                                                ));
+                                            }
                                         }
-                                        std::fs::write(&out, body)?;
-                                        let digest = crate::efs::key::digest(body);
-                                        efs_decrypted = Some(crate::efs::EfsDecryption {
-                                            certificate: file_key.entry.thumbprint.clone(),
-                                            algorithm: file_key.algorithm_name().to_string(),
-                                            plaintext_sha256: digest.clone(),
-                                            bytes: body.len() as u64,
-                                        });
-                                        state = classify(allocated, total);
-                                        verdict = format!(
-                                            "EFS-encrypted, decrypted with the private key for \
-                                             certificate {} ({}), {} byte(s) written",
-                                            file_key.entry.thumbprint,
-                                            file_key.algorithm_name(),
-                                            body.len()
-                                        );
-                                        notes.coded(
-                                            "ntfs.efs_no_integrity",
-                                            "EFS stores no integrity tag, so the decrypted bytes \
-                                             cannot be checked against the file; they are what the \
-                                             key produced",
-                                        );
-                                        sha256 = Some(digest);
-                                        extracted = Some(out.display().to_string());
                                     }
                                     Err(e) => {
                                         extract_refused = Some(format!(
-                                            "EFS-encrypted: the file's key was unwrapped with \
-                                             certificate {}, but its bytes could not be \
-                                             decrypted: {e}",
-                                            file_key.entry.thumbprint
+                                            "EFS-encrypted: {e}. The file needs the private key for one of \
+                                             the certificates listed in its $EFS stream."
                                         ));
                                     }
                                 }
                             }
-                            Err(e) => {
-                                extract_refused = Some(format!(
-                                    "EFS-encrypted: {e}. The file needs the private key for one of \
-                                     the certificates listed in its $EFS stream."
-                                ));
+                            _ => extract_refused = efs_verdict.clone(),
+                        }
+                    } else {
+                        let (digest, note) =
+                            extract_to_file(reader, &rec, bitmap, &out, opts.extract_unknown)?;
+                        if let Some(note) = note {
+                            // A refusal is not just a note: nothing was written, and the
+                            // record has to say so where a consumer looks for it.
+                            if note.code.starts_with("ntfs.refused.") {
+                                extract_refused = Some(note.text.clone());
+                                state = RecoveryState::Refused;
+                                verdict = note.text.clone();
                             }
+                            notes.coded_with(note.code, note.text, &note.params);
                         }
-                    }
-                    _ => extract_refused = efs_verdict.clone(),
-                }
-            } else {
-                let out = output_path(dir, &path_str, &fn0.name, index);
-                let (digest, note) = extract_to_file(reader, &rec, bitmap, &out)?;
-                if let Some(note) = note {
-                    // A refusal is not just a note: nothing was written, and the
-                    // record has to say so where a consumer looks for it.
-                    if note.code.starts_with("ntfs.refused.") {
-                        extract_refused = Some(note.text.clone());
-                        state = RecoveryState::Refused;
-                        verdict = note.text.clone();
-                    }
-                    notes.coded_with(note.code, note.text, &note.params);
-                }
-                if let Some(digest) = digest {
-                    sha256 = Some(digest);
-                    extracted = Some(out.display().to_string());
-                }
+                        if let Some(digest) = digest {
+                            sha256 = Some(digest);
+                            extracted = Some(out.display().to_string());
+                        }
 
-                // Alternate streams go beside the file, named
-                // "<file>:<stream>", which is how NTFS addresses them.
-                for attr in stream_attrs.iter().filter(|a| a.is_alternate_stream()) {
-                    let name = format!("{}:{}", fn0.name, attr.name);
-                    let mut digest = None;
-                    let mut path = None;
-                    if let Some(bytes) = extract_attr(reader, attr)? {
-                        digest = Some(hex::encode(Sha256::digest(&bytes)));
-                        let out = output_path(dir, &path_str, &name, index);
-                        if let Some(parent) = out.parent() {
-                            std::fs::create_dir_all(parent)?;
+                        // Alternate streams go beside the file, named
+                        // "<file>:<stream>", which is how NTFS addresses them.
+                        for attr in stream_attrs.iter().filter(|a| a.is_alternate_stream()) {
+                            let name = format!("{}:{}", fn0.name, attr.name);
+                            let mut digest = None;
+                            let mut path = None;
+                            if let Some(bytes) = extract_attr(reader, attr, bitmap, opts.extract_unknown)? {
+                                digest = Some(hex::encode(Sha256::digest(&bytes)));
+                                let stream_out = record_output(
+                                    dir,
+                                    &path_str,
+                                    &name,
+                                    index,
+                                    rec.sequence,
+                                    opts.on_conflict,
+                                )?;
+                                match stream_out {
+                                    Some(p) => {
+                                        crate::safeio::write_new(&p, &bytes)?;
+                                        path = Some(p.display().to_string());
+                                    }
+                                    None => notes.coded_with(
+                                        "ntfs.extract_skipped_exists",
+                                        format!(
+                                            "the alternate stream '{}' was not written: a file of that \
+                                             name is already in the destination",
+                                            attr.name
+                                        ),
+                                        &[("stream", attr.name.clone())],
+                                    ),
+                                }
+                            }
+                            stream_results.push((attr.name.clone(), digest, path));
                         }
-                        std::fs::write(&out, &bytes)?;
-                        path = Some(out.display().to_string());
                     }
-                    stream_results.push((attr.name.clone(), digest, path));
                 }
             }
         }
@@ -971,7 +1079,14 @@ fn unreadable_note(index: u32) -> Notes {
 }
 
 /// The same judgement as [`verdict_of`], as a value the interface can switch on.
-fn state_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> RecoveryState {
+fn state_of(
+    rec: &MftRecord,
+    has_data: bool,
+    total: u64,
+    allocated: u64,
+    free: u64,
+    unknown: u64,
+) -> RecoveryState {
     if rec.is_dir {
         return RecoveryState::Directory;
     }
@@ -982,25 +1097,45 @@ fn state_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> Reco
     if !a.non_resident {
         return RecoveryState::Resident;
     }
-    classify(allocated, total)
+    classify(allocated, free, unknown, total)
 }
 
 /// The cluster-count half of the judgement, separated so it can be tested
 /// without inventing an MFT record.
-fn classify(allocated: u64, total: u64) -> RecoveryState {
+///
+/// The three buckets are not interchangeable. "Intact" is a claim that every
+/// cluster is free, and it can only be made when every cluster was actually
+/// looked at: one unverifiable cluster is enough to make the honest answer
+/// Unknown, because the file could be whole or could be gone.
+fn classify(allocated: u64, free: u64, unknown: u64, total: u64) -> RecoveryState {
     if total == 0 {
         return RecoveryState::NoData;
     }
-    if allocated == 0 {
-        RecoveryState::Intact
-    } else if allocated >= total {
-        RecoveryState::Overwritten
-    } else {
-        RecoveryState::Partial
+    if allocated >= total {
+        return RecoveryState::Overwritten;
     }
+    if unknown >= total {
+        return RecoveryState::Unknown;
+    }
+    if allocated == 0 && unknown == 0 {
+        return RecoveryState::Intact;
+    }
+    if allocated == 0 && free > 0 {
+        // Some clusters are free and some cannot be judged: the file may be
+        // half gone, and nothing here says which half.
+        return RecoveryState::Unknown;
+    }
+    RecoveryState::Partial
 }
 
-fn verdict_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> String {
+fn verdict_of(
+    rec: &MftRecord,
+    has_data: bool,
+    total: u64,
+    allocated: u64,
+    free: u64,
+    unknown: u64,
+) -> String {
     if rec.is_dir {
         return "directory record (no data stream)".to_string();
     }
@@ -1014,23 +1149,46 @@ fn verdict_of(rec: &MftRecord, has_data: bool, total: u64, allocated: u64) -> St
     if total == 0 {
         return "no data runs".to_string();
     }
-    if allocated == 0 {
-        "clusters still free (content likely intact)".to_string()
-    } else if allocated == total {
-        "clusters reallocated (content overwritten)".to_string()
-    } else {
-        format!("{allocated}/{total} clusters reallocated (partial)")
+    if allocated >= total {
+        return "clusters reallocated (content overwritten)".to_string();
     }
+    if unknown >= total {
+        return format!(
+            "allocation state unknown: $Bitmap does not cover these {total} cluster(s), so nothing \
+             says whether the content survived"
+        );
+    }
+    if allocated == 0 && unknown == 0 {
+        return "clusters still free (content likely intact)".to_string();
+    }
+    if allocated == 0 {
+        return format!(
+            "allocation state unknown: {unknown}/{total} clusters are outside $Bitmap, {free} are \
+             free"
+        );
+    }
+    if unknown > 0 {
+        return format!(
+            "{allocated}/{total} clusters reallocated, {unknown} unverifiable (partial)"
+        );
+    }
+    format!("{allocated}/{total} clusters reallocated (partial)")
 }
 
 /// Every factor below is observable in the image, so a user can be told why a
 /// file scored what it scored.
+///
+/// The score is heuristic: it sums the things this scan can see, and it is not a
+/// probability. A cluster the bitmap cannot speak for scores nothing, so a file
+/// whose allocation state is unknown cannot reach the top of the range on the
+/// strength of a bitmap that was never read.
 fn confidence(
     rec: &MftRecord,
     has_data: bool,
     notes: &[String],
     total: u64,
     allocated: u64,
+    unknown: u64,
     fn0: &ntfs::FileName,
 ) -> f64 {
     let mut score = 0.20; // the record parsed and its fixup array verified
@@ -1043,8 +1201,9 @@ fn confidence(
         if notes.is_empty() {
             score += 0.25;
         }
-        if total > 0 {
-            score += 0.30 * (1.0 - allocated as f64 / total as f64);
+        let judged = total.saturating_sub(unknown);
+        if judged > 0 {
+            score += 0.30 * (1.0 - allocated as f64 / judged as f64);
         } else if !a.non_resident {
             score += 0.30;
         }
@@ -1079,6 +1238,7 @@ fn extract_to_file(
     rec: &MftRecord,
     bitmap: Option<&ClusterBitmap>,
     path: &Path,
+    extract_unknown: bool,
 ) -> Result<(Option<String>, Option<ExtractNote>)> {
     let a = match rec.data() {
         Some(a) => a.clone(),
@@ -1096,8 +1256,7 @@ fn extract_to_file(
 
     // A resident stream lives inside the record, so it is already bounded.
     if !a.non_resident {
-        ensure_parent(path)?;
-        std::fs::write(path, &a.value)?;
+        crate::safeio::write_new(path, &a.value)?;
         return Ok((Some(hex::encode(Sha256::digest(&a.value))), None));
     }
 
@@ -1107,8 +1266,8 @@ fn extract_to_file(
         a.data_size
     };
     if n == 0 {
-        ensure_parent(path)?;
-        std::fs::write(path, b"")?;
+        // Created, never replaced: an empty file is still a file that was there.
+        crate::safeio::create_new(path)?;
         return Ok((Some(hex::encode(Sha256::digest([]))), None));
     }
 
@@ -1122,6 +1281,7 @@ fn extract_to_file(
     let mut written = 0u64;
     let mut kept = 0u64;
     let mut taken = 0u64;
+    let mut unjudged = 0u64;
 
     for run in &a.runs {
         match run.lcn {
@@ -1141,25 +1301,29 @@ fn extract_to_file(
                 let mut c = lcn;
                 let end = lcn + run.clusters as i64;
                 while c < end {
-                    let free = match bitmap {
-                        Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
-                        None => true,
-                    };
-                    if !free {
-                        taken += 1;
-                        c += 1;
-                        continue;
+                    match cluster_state(bitmap, c) {
+                        AllocState::Allocated => {
+                            taken += 1;
+                            c += 1;
+                            continue;
+                        }
+                        AllocState::Unknown if !extract_unknown => {
+                            // The bitmap cannot say whether these bytes are still
+                            // the file's. Reading them anyway is how another
+                            // file's content ends up under this file's name.
+                            unjudged += 1;
+                            c += 1;
+                            continue;
+                        }
+                        _ => {}
                     }
                     let start = c;
                     while c < end {
-                        let still_free = match bitmap {
-                            Some(bm) => !(c >= 0 && bm.is_allocated(c as u64)),
-                            None => true,
-                        };
-                        if !still_free {
-                            break;
+                        match cluster_state(bitmap, c) {
+                            AllocState::Allocated => break,
+                            AllocState::Unknown if !extract_unknown => break,
+                            _ => c += 1,
                         }
-                        c += 1;
                     }
                     let clusters = (c - start) as u64;
                     kept += clusters;
@@ -1175,6 +1339,27 @@ fn extract_to_file(
                 }
             }
         }
+    }
+
+    if unjudged > 0 {
+        // Nothing is written and no hash is offered: a file built from clusters
+        // whose owner is unknown is not this file's content.
+        let _ = kept;
+        return Ok((
+            None,
+            Some(ExtractNote {
+                code: "ntfs.refused.unknown_allocation",
+                text: format!(
+                    "{unjudged} of {} clusters are outside what $Bitmap covers, so nothing was \
+                     written: those bytes may belong to another file",
+                    unjudged + taken + kept
+                ),
+                params: vec![
+                    ("unjudged", unjudged.to_string()),
+                    ("total", (unjudged + taken + kept).to_string()),
+                ],
+            }),
+        ));
     }
 
     let note = if taken > 0 {
@@ -1219,38 +1404,26 @@ fn extract_to_file(
     Ok((Some(hex::encode(hasher.finalize())), note))
 }
 
-fn output_path(dir: &Path, path: &str, name: &str, index: u32) -> PathBuf {
-    let mut out = dir.to_path_buf();
-    let mut parts: Vec<String> = path
-        .split('\\')
-        .filter(|p| !p.is_empty())
-        .map(sanitize)
-        .collect();
-    if parts.is_empty() {
-        parts.push(sanitize(name));
-    } else {
-        let last = parts.len() - 1;
-        parts[last] = sanitize(name);
-    }
-    if parts
-        .iter()
-        .any(|p| p.contains('<') || p.contains('>') || p.starts_with('_'))
-    {
-        out.push("_unresolved");
-        out.push(format!("{index:05}"));
-    }
-    for part in parts {
-        out.push(part);
-    }
-    out
+fn record_output(
+    dir: &Path,
+    path: &str,
+    name: &str,
+    record: u32,
+    sequence: u16,
+    policy: crate::safeio::ConflictPolicy,
+) -> Result<Option<PathBuf>> {
+    let safe = crate::safeio::safe_path(path, name);
+    crate::safeio::resolve(dir, &safe.parts, record, sequence, policy)
 }
 
-/// Create the directory a record's file will be written into.
-fn ensure_parent(path: &Path) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+/// What the bitmap says about one cluster, with the two ways of not knowing
+/// folded into one answer.
+fn cluster_state(bitmap: Option<&ClusterBitmap>, cluster: i64) -> AllocState {
+    match (bitmap, cluster) {
+        (_, c) if c < 0 => AllocState::Unknown,
+        (Some(bm), c) => bm.state(c as u64),
+        (None, _) => AllocState::Unknown,
     }
-    Ok(())
 }
 
 /// Append one chunk to the output, hashing exactly the bytes written.
@@ -1269,7 +1442,7 @@ fn write_chunk(
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        *file = Some(std::fs::File::create(path)?);
+        *file = Some(crate::safeio::create_new(path)?);
     }
     if let Some(f) = file.as_mut() {
         f.write_all(buf)?;
@@ -1408,11 +1581,20 @@ fn decode_compressed(
         }
         for lcn in slice[..allocated].iter().flatten() {
             if let Some(bm) = bitmap {
-                if *lcn >= 0 && bm.is_allocated(*lcn as u64) {
-                    return Ok(Err(format!(
-                        "compression unit {unit} sits on cluster {lcn}, which now belongs to \
-                         another file, so the unit cannot be decoded"
-                    )));
+                match cluster_state(Some(bm), *lcn) {
+                    AllocState::Allocated => {
+                        return Ok(Err(format!(
+                            "compression unit {unit} sits on cluster {lcn}, which now belongs to \
+                             another file, so the unit cannot be decoded"
+                        )))
+                    }
+                    AllocState::Unknown => {
+                        return Ok(Err(format!(
+                            "compression unit {unit} sits on cluster {lcn}, which $Bitmap does not \
+                             cover, so the unit cannot be judged and is not decoded"
+                        )))
+                    }
+                    AllocState::Free => {}
                 }
             }
         }
@@ -1509,9 +1691,27 @@ fn read_attribute_bytes(
 
 /// Extract one attribute's bytes, with the same cluster rules as the file's own
 /// stream: a cluster another file owns is not read out.
-fn extract_attr(reader: &mut MftReader<'_>, attr: &ntfs::Attribute) -> Result<Option<Vec<u8>>> {
+fn extract_attr(
+    reader: &mut MftReader<'_>,
+    attr: &ntfs::Attribute,
+    bitmap: Option<&ClusterBitmap>,
+    extract_unknown: bool,
+) -> Result<Option<Vec<u8>>> {
     if attr.is_encrypted() {
         return Ok(None);
+    }
+    // An alternate stream is still a stream: the same rule about a cluster
+    // another file owns, and the same refusal when the bitmap cannot say.
+    for run in &attr.runs {
+        if let Some(lcn) = run.lcn {
+            for i in 0..run.clusters {
+                match cluster_state(bitmap, lcn.saturating_add(i as i64)) {
+                    AllocState::Allocated => return Ok(None),
+                    AllocState::Unknown if !extract_unknown => return Ok(None),
+                    _ => {}
+                }
+            }
+        }
     }
 
     if !attr.non_resident {
@@ -1561,14 +1761,6 @@ fn extract_attr(reader: &mut MftReader<'_>, attr: &ntfs::Attribute) -> Result<Op
     Ok(Some(out))
 }
 
-fn sanitize(name: &str) -> String {
-    name.chars()
-        .map(|c| match c {
-            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            c => c,
-        })
-        .collect()
-}
 
 #[cfg(test)]
 mod tests {
@@ -1576,19 +1768,29 @@ mod tests {
 
     #[test]
     fn classify_covers_the_three_states() {
-        assert_eq!(classify(0, 25), RecoveryState::Intact, "nothing reused");
-        assert_eq!(classify(4, 10), RecoveryState::Partial, "some reused");
-        assert_eq!(classify(25, 25), RecoveryState::Overwritten, "all reused");
-        assert_eq!(
-            classify(0, 0),
-            RecoveryState::NoData,
-            "no clusters to judge"
-        );
+        assert_eq!(classify(0, 25, 0, 25), RecoveryState::Intact, "nothing reused");
+        assert_eq!(classify(4, 6, 0, 10), RecoveryState::Partial, "some reused");
+        assert_eq!(classify(25, 0, 0, 25), RecoveryState::Overwritten, "all reused");
+        assert_eq!(classify(0, 0, 0, 0), RecoveryState::NoData, "no clusters to judge");
     }
 
     #[test]
-    fn sanitize_strips_path_separators() {
-        assert_eq!(sanitize("a\\b/c:d"), "a_b_c_d");
-        assert_eq!(sanitize("تقرير.docx"), "تقرير.docx");
+    fn an_unjudged_cluster_is_never_intact() {
+        // Every cluster outside the bitmap: no answer, not a reassuring one.
+        assert_eq!(classify(0, 0, 25, 25), RecoveryState::Unknown);
+        // Some free, some unjudged: the file may be half gone, so no "intact".
+        assert_eq!(classify(0, 5, 20, 25), RecoveryState::Unknown);
+        // One reallocated cluster is still Partial, whatever the rest is.
+        assert_eq!(classify(1, 5, 19, 25), RecoveryState::Partial);
+    }
+
+    #[test]
+    fn cluster_state_folds_both_unknowns_together() {
+        let bm = ClusterBitmap::from_bytes(vec![0b0000_0001], 64);
+        assert_eq!(cluster_state(Some(&bm), 0), AllocState::Allocated);
+        assert_eq!(cluster_state(Some(&bm), 1), AllocState::Free);
+        assert_eq!(cluster_state(Some(&bm), 40), AllocState::Unknown, "past the bitmap");
+        assert_eq!(cluster_state(None, 0), AllocState::Unknown, "no bitmap at all");
+        assert_eq!(cluster_state(Some(&bm), -1), AllocState::Unknown);
     }
 }

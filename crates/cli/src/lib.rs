@@ -118,6 +118,18 @@ pub enum Command {
         /// image with several is refused rather than guessed at.
         #[arg(long)]
         partition: Option<u32>,
+        /// What to do when the destination file already exists: `rename`
+        /// (default) writes beside it under a name built from the MFT record and
+        /// sequence, `skip` leaves the existing file and reports the record as
+        /// skipped, `cancel` stops the run. Overwriting is not offered.
+        #[arg(long, value_name = "POLICY", default_value = "rename",
+              value_parser = ["rename", "skip", "cancel"])]
+        on_conflict: String,
+        /// Read clusters whose allocation state is unknown ($Bitmap does not
+        /// cover them). Off by default: those bytes may belong to another file.
+        /// Every record that used them says so.
+        #[arg(long)]
+        extract_unknown: bool,
         /// Read a shadow copy of the volume instead of the volume as it is now:
         /// the selected snapshot supplies the volume bytes instead of the live view.
         /// Without a number, the newest copy; with one, the copy at that 1-based
@@ -226,6 +238,8 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             efs_key,
             efs_password_file,
             replay_logfile,
+            on_conflict,
+            extract_unknown,
             partition,
             shadow,
         } => {
@@ -302,6 +316,8 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
                 },
                 ewf_password: container_password.clone(),
                 partition,
+                on_conflict: jx_forensics_core::ConflictPolicy::parse(&on_conflict).unwrap_or_default(),
+                extract_unknown,
             };
             // In stream mode each record is written as it is produced, so the
             // sink owns the destination and nothing is held between records.
@@ -891,6 +907,7 @@ fn short_state(s: jx_forensics_core::RecoveryState) -> &'static str {
         Resident => "resident",
         Refused => "refused",
         NoData => "no data",
+        Unknown => "unknown",
         Directory => "dir",
     }
 }
