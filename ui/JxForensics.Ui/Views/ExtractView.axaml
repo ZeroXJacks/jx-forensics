@@ -250,7 +250,7 @@
                                    Foreground="{DynamicResource Ink3Brush}" />
                         <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{Binding TargetPath}" Classes="mono" FontSize="10"
+                        <TextBlock Grid.Column="2" Text="{Binding TargetPath}" Classes="mono" FontSize="10" FlowDirection="LeftToRight" TextAlignment="Left"
                                    Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="3" Text="{Binding Note}" Classes="mono" FontSize="10"

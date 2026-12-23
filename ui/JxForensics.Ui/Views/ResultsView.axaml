@@ -327,7 +327,7 @@
                         </StackPanel>
                         <TextBlock Grid.Column="2" Text="{Binding StateText}" Classes="small"
                                    VerticalAlignment="Center" HorizontalAlignment="Right" />
-                        <TextBlock Grid.Column="3" Text="{Binding HashText}" Classes="micro"
+                        <TextBlock Grid.Column="3" Text="{Binding HashText}" Classes="micro" FlowDirection="LeftToRight" TextAlignment="Left"
                                    VerticalAlignment="Center" HorizontalAlignment="Right"
                                    TextTrimming="CharacterEllipsis" />
                       </Grid>
@@ -515,7 +515,7 @@
                                      VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                           <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="10"
                                      HorizontalAlignment="Left" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="2" Text="{Binding HashText}" Classes="micro"
+                          <TextBlock Grid.Column="2" Text="{Binding HashText}" Classes="micro" FlowDirection="LeftToRight" TextAlignment="Left"
                                      HorizontalAlignment="Left" VerticalAlignment="Center"
                                      TextTrimming="CharacterEllipsis" />
                         </Grid>
