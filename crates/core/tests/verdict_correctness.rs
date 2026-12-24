@@ -92,6 +92,14 @@ fn attribute_list(entries: &[(u32, u64, u32, u16)]) -> Vec<u8> {
     out
 }
 
+/// A non-resident attribute whose runs begin at `lowest_vcn`, which is how a
+/// stream too large for one attribute is described in pieces.
+fn non_resident_at_vcn(runs: &[u8], alloc: u64, data: u64, init: u64, lowest_vcn: u64) -> Vec<u8> {
+    let mut a = non_resident(runs, alloc, data, init);
+    put_u64(&mut a, 0x10, lowest_vcn);
+    a
+}
+
 fn file_name(parent: u64, name: &str, size: u64) -> Vec<u8> {
     let mut v = vec![0u8; 0x42 + name.len() * 2];
     put_u64(&mut v, 0, parent);
@@ -872,4 +880,43 @@ fn a_record_whose_data_lives_in_an_extension_record_is_read() {
     assert_eq!(bytes.len(), 8192);
     assert!(bytes[..4096].iter().all(|b| *b == 0x5A));
     assert!(bytes[4096..].iter().all(|b| *b == 0xA5));
+}
+
+// ---- structural: a stream that begins at a nonzero VCN ---------------------
+
+#[test]
+fn a_stream_that_begins_at_a_nonzero_vcn_is_not_written_at_offset_zero() {
+    let mut v = Volume::new();
+    let rec = record(
+        1,
+        0x0000,
+        &[
+            resident(0x10, "", &[0u8; 48]),
+            resident(0x30, "", &file_name(5, "tail.bin", 16384)),
+            non_resident_at_vcn(&[0x11, 0x02, 30, 0x00], 16384, 16384, 16384, 2),
+        ],
+    );
+    v.put_raw(24, &rec);
+
+    let s = scratch("starting-vcn");
+    let records = scan(&v, &s, true);
+    let got = find(&records, "tail.bin");
+
+    assert_ne!(
+        got.state,
+        RecoveryState::Intact,
+        "a tail is not the whole file: {:?}",
+        got.verdict
+    );
+    assert!(got.extracted.is_none(), "nothing is written at offset zero");
+    assert!(
+        got.notes.iter().any(|n| n.contains("VCN 2")),
+        "the report names the starting VCN: {:?}",
+        got.notes
+    );
+    let out = s.0.join("out");
+    let left: Vec<_> = std::fs::read_dir(&out)
+        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "nothing is left behind: {left:?}");
 }

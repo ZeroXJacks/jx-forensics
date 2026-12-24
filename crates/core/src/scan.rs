@@ -915,6 +915,20 @@ fn build_record(
         );
     }
     let data = data_attr;
+    if let Some(a) = data {
+        if a.lowest_vcn > 0 {
+            // The stream's first clusters are described elsewhere, so what this
+            // record holds is a tail. It is reported as such rather than judged
+            // as a whole file whose first bytes happen to be missing.
+            notes.coded(
+                "ntfs.starting_vcn",
+                &format!(
+                    "the stream's runs begin at VCN {}, so the first {} cluster(s) of this file                      are described in another attribute or record and are not in this scan",
+                    a.lowest_vcn, a.lowest_vcn
+                ),
+            );
+        }
+    }
     let mut runs = Vec::new();
     let mut size = fn0.real_size;
     if let Some(a) = data {
@@ -1885,6 +1899,26 @@ fn extract_to_file(
             Some(hex::encode(Sha256::digest(&a.value))),
             None,
             Some(path.to_path_buf()),
+        ));
+    }
+
+    // A stream that begins at a nonzero VCN is the tail of a stream whose head
+    // is described elsewhere. Writing its runs from offset zero would put every
+    // byte at the wrong offset and hand out a file that is not the file that was
+    // there, so the tail is not written as if it were the whole.
+    if a.lowest_vcn > 0 {
+        return Ok((
+            None,
+            Some(ExtractNote {
+                code: "ntfs.refused.starting_vcn",
+                text: format!(
+                    "the stream's runs begin at VCN {}, so its first {} cluster(s) are described \
+                     elsewhere; nothing was written rather than putting the tail at offset zero",
+                    a.lowest_vcn, a.lowest_vcn
+                ),
+                params: vec![("vcn", a.lowest_vcn.to_string())],
+            }),
+            None,
         ));
     }
 
