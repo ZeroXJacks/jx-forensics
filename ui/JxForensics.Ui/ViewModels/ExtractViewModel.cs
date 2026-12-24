@@ -57,6 +57,10 @@ public sealed class ExtractViewModel : ObservableObject
     private int _total;
     private ulong _bytes;
     private string _status = string.Empty;
+    private IReadOnlyList<ScanRecord> _plan = System.Array.Empty<ScanRecord>();
+    private int _clash;
+    private int _clashTotal;
+    private int _clashGeneration;
 
     public ExtractViewModel(IScanEngine engine, Loc loc)
     {
@@ -174,6 +178,7 @@ public sealed class ExtractViewModel : ObservableObject
         Raise(nameof(PolicyRename));
         Raise(nameof(PolicySkip));
         Raise(nameof(PolicyCancel));
+        Raise(nameof(ConflictNote));
     }
 
     /// <summary>True once a run has finished, so the button can stop offering "start".</summary>
@@ -210,6 +215,9 @@ public sealed class ExtractViewModel : ObservableObject
                 Raise(nameof(DestinationText));
                 Raise(nameof(CanRun));
                 RunCommand.RaiseCanExecuteChanged();
+                // A different destination is a different set of files in the
+                // way, so the count is taken again rather than left stale.
+                _ = RefreshConflictsAsync();
             }
         }
     }
@@ -233,6 +241,7 @@ public sealed class ExtractViewModel : ObservableObject
             if (Set(ref _isRunning, value))
             {
                 Raise(nameof(IsIdle));
+                Raise(nameof(IsConflictVisible));
                 Raise(nameof(CanRun));
                 RunCommand.RaiseCanExecuteChanged();
                 CancelCommand.RaiseCanExecuteChanged();
@@ -300,7 +309,8 @@ public sealed class ExtractViewModel : ObservableObject
     /// <summary>What the run will do, counted from the records the scan already has.</summary>
     public void SetPlan(IReadOnlyList<ScanRecord> records)
     {
-        Total = records.Count(r => r.Recovery is RecoveryState.Intact or RecoveryState.Partial or RecoveryState.Resident);
+        _plan = records;
+        Total = records.Count(WouldWrite);
         _done = 0;
         _failed = 0;
         _skipped = 0;
@@ -315,7 +325,105 @@ public sealed class ExtractViewModel : ObservableObject
         ConfirmPending = false;
         Raise(nameof(HasFinished));
         Raise(nameof(RunLabel));
+        Raise(nameof(IsConflictVisible));
+        _ = RefreshConflictsAsync();
     }
+
+    /// <summary>The records this run would write: the ones with bytes to put on disk.</summary>
+    private static bool WouldWrite(ScanRecord record) =>
+        record.Recovery is RecoveryState.Intact or RecoveryState.Partial or RecoveryState.Resident;
+
+    /// <summary>
+    /// How many of the files this run would write are already at the
+    /// destination, counted before the run rather than discovered in the log
+    /// afterwards. The path counted is the engine's own <c>target_rel</c>, so
+    /// it is the path the write will use; a count from a second copy of the
+    /// naming rules could be quietly wrong and would be worse than none.
+    ///
+    /// Two records that name the same file collide with each other as well, so
+    /// the second one is counted too.
+    /// </summary>
+    public async Task RefreshConflictsAsync()
+    {
+        var generation = ++_clashGeneration;
+        var plan = _plan;
+        var destination = _destination;
+        var (clash, total) = await Task
+            .Run(() => CountConflicts(plan, destination))
+            .ConfigureAwait(true);
+        if (generation != _clashGeneration)
+        {
+            // A newer count was started while this one was running.
+            return;
+        }
+
+        _clash = clash;
+        _clashTotal = total;
+        Raise(nameof(ConflictText));
+        Raise(nameof(ConflictNote));
+        Raise(nameof(IsConflictVisible));
+    }
+
+    private static (int Clash, int Total) CountConflicts(
+        IReadOnlyList<ScanRecord> records,
+        string? destination)
+    {
+        if (string.IsNullOrEmpty(destination))
+        {
+            return (0, 0);
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var clash = 0;
+        var total = 0;
+        foreach (var record in records)
+        {
+            if (!WouldWrite(record) || string.IsNullOrEmpty(record.TargetRel))
+            {
+                continue;
+            }
+
+            total++;
+            string full;
+            try
+            {
+                full = Path.Combine(destination!, record.TargetRel!);
+            }
+            catch (ArgumentException)
+            {
+                // A path the platform cannot build is not a file it can have.
+                continue;
+            }
+
+            if (File.Exists(full) || !seen.Add(record.TargetRel!))
+            {
+                clash++;
+            }
+        }
+
+        return (clash, total);
+    }
+
+    /// <summary>Shown while a run is still ahead: the count has no meaning after one.</summary>
+    public bool IsConflictVisible => HasDestination && _clashTotal > 0 && !IsRunning && !_hasFinished;
+
+    public string ConflictText => _clash == 0
+        ? _loc.ExtClashNone
+        : string.Format(
+            CultureInfo.InvariantCulture,
+            _loc.ExtClashCount,
+            _clash.ToString("N0", CultureInfo.InvariantCulture),
+            _clashTotal.ToString("N0", CultureInfo.InvariantCulture));
+
+    /// <summary>What the chosen policy does with the files that are in the way.</summary>
+    public string ConflictNote => _clash == 0
+        ? string.Empty
+        : _conflictPolicy switch
+        {
+            "skip" => _loc.ExtClashSkip,
+            "cancel" => _loc.ExtClashCancel,
+            _ => _loc.ExtClashRename,
+        };
 
     private async Task PickAsync()
     {
@@ -374,6 +482,8 @@ public sealed class ExtractViewModel : ObservableObject
             _hasFinished = true;
             Raise(nameof(HasFinished));
             Raise(nameof(RunLabel));
+            // The count described the destination as it was before the run.
+            Raise(nameof(IsConflictVisible));
         }
         catch (OperationCanceledException)
         {

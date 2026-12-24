@@ -111,6 +111,28 @@ pub fn safe_path(raw: &str, name: &str) -> SafePath {
     SafePath { parts, altered }
 }
 
+/// The destination-relative path a record's own stream would be written to.
+///
+/// This is `safe_path` with its parts joined by `/`. It exists so a screen can
+/// count how many files already exist at a destination before a run, without
+/// keeping a second copy of the rules extraction writes through: the same
+/// function decides the name here and at write time, so the two cannot drift.
+///
+/// It names the path the record would take on a clean destination. Under the
+/// rename policy an existing file moves the name, and that is decided at write
+/// time against the directory as it stands then, not here.
+pub fn target_rel(raw: &str, name: &str) -> Option<String> {
+    if name.is_empty() {
+        return None;
+    }
+    let joined = safe_path(raw, name).parts.join("/");
+    if joined.is_empty() {
+        None
+    } else {
+        Some(joined)
+    }
+}
+
 /// One component, safe to create inside the destination.
 ///
 /// Returns the component and whether it differs from what the volume said.

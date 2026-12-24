@@ -494,6 +494,57 @@ NEW.update({
         "Varsayılan olarak kapalı. Atama haritası hasarlı veya eksikse, o birimden bir şey kurtarmanın tek yolu budur ve etkilenen her dosya kendi verisi yerine başka bir dosyanın verisini içerebilir. Bu dosyalar ayrı sayılır ve ayrı bildirilir."),
 })
 
+NEW.update({
+    # Pre-run conflict count, Dec 24 2026: the screen says how many files a run
+    # would collide with at the destination, and what the chosen policy does
+    # with them, before the button is pressed rather than in the log after.
+    "ext.clash.none": (
+        "مفيش حاجة في الوجهة لسه: مفيش ملف هيتعارض.",
+        "Nothing at the destination yet: no file is in the way.",
+        "Rien dans la destination pour l'instant : aucun fichier ne gêne.",
+        "Todavía no hay nada en el destino: ningún archivo estorba.",
+        "Noch nichts im Ziel: keine Datei steht im Weg.",
+        "В приёмнике пока ничего нет: ни один файл не мешает.",
+        "目标中还没有文件：没有文件会冲突。",
+        "Hedefte henüz bir şey yok: hiçbir dosya engel değil."),
+    "ext.clash.count": (
+        "{0} من {1} ملف موجودين في الوجهة بالفعل.",
+        "{0} of {1} files already exist at the destination.",
+        "{0} fichiers sur {1} existent déjà dans la destination.",
+        "{0} de {1} archivos ya existen en el destino.",
+        "{0} von {1} Dateien sind bereits im Ziel.",
+        "{0} из {1} файлов уже есть в приёмнике.",
+        "{0} 个（共 {1} 个）文件已存在于目标中。",
+        "{0} / {1} dosya hedefte zaten var."),
+    "ext.clash.rename": (
+        "هيتكتبوا باسم جديد، والملفات اللي هناك هتفضل زي ما هي.",
+        "They will be written under a new name; the files there are left as they are.",
+        "Ils seront écrits sous un nouveau nom ; les fichiers présents restent tels quels.",
+        "Se escribirán con otro nombre; los archivos que hay se quedan como están.",
+        "Sie werden unter einem neuen Namen geschrieben; die vorhandenen Dateien bleiben, wie sie sind.",
+        "Они будут записаны под новым именем; файлы, которые там есть, останутся как есть.",
+        "这些文件将以新名称写入；目标中已有的文件保持原样。",
+        "Yeni bir adla yazılacaklar; oradaki dosyalar olduğu gibi kalır."),
+    "ext.clash.skip": (
+        "هيتخطّوا، والملفات اللي هناك هتفضل زي ما هي.",
+        "They will be skipped; the files there are left as they are.",
+        "Ils seront ignorés ; les fichiers présents restent tels quels.",
+        "Se omitirán; los archivos que hay se quedan como están.",
+        "Sie werden übersprungen; die vorhandenen Dateien bleiben, wie sie sind.",
+        "Они будут пропущены; файлы, которые там есть, останутся как есть.",
+        "这些文件将被跳过；目标中已有的文件保持原样。",
+        "Atlanacaklar; oradaki dosyalar olduğu gibi kalır."),
+    "ext.clash.cancel": (
+        "الاستخراج هيقف عند أول واحد.",
+        "The run will stop at the first one.",
+        "L'extraction s'arrêtera au premier.",
+        "La extracción se detendrá en el primero.",
+        "Der Lauf hält bei der ersten an.",
+        "Извлечение остановится на первом.",
+        "提取将在第一个冲突处停止。",
+        "Çıkarma ilkinde duracak."),
+})
+
 def main():
     table = read_table()
     before = len(table)

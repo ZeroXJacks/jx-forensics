@@ -1005,6 +1005,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 mft_changed: None,
                 sha256,
                 extracted,
+                target_rel: crate::safeio::target_rel(&path_str, &short),
                 path_source: Some("fat".to_string()),
                 journal: None,
                 streams: Vec::new(),

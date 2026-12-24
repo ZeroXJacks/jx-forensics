@@ -74,6 +74,11 @@ public sealed class Loc
     public string CommonOf => Localization.T("common.of");
     public string CommonPickerAll => Localization.T("common.picker.all");
     public string CommonUnknown => Localization.T("common.unknown");
+    public string ExtClashCancel => Localization.T("ext.clash.cancel");
+    public string ExtClashCount => Localization.T("ext.clash.count");
+    public string ExtClashNone => Localization.T("ext.clash.none");
+    public string ExtClashRename => Localization.T("ext.clash.rename");
+    public string ExtClashSkip => Localization.T("ext.clash.skip");
     public string ExtConflict => Localization.T("ext.conflict");
     public string ExtConflictCancel => Localization.T("ext.conflict.cancel");
     public string ExtConflictD => Localization.T("ext.conflict.d");
@@ -262,6 +267,7 @@ public sealed class Loc
     public string R2Bandnote => Localization.T("r2.bandnote");
     public string R2Bitmaplimit => Localization.T("r2.bitmaplimit");
     public string R2Claim => Localization.T("r2.claim");
+    public string R2Confidence => Localization.T("r2.confidence");
     public string R2Contig => Localization.T("r2.contig");
     public string R2Empty => Localization.T("r2.empty");
     public string R2EmptyD => Localization.T("r2.empty.d");
@@ -280,7 +286,6 @@ public sealed class Loc
     public string R2Notuse => Localization.T("r2.notuse");
     public string R2Other => Localization.T("r2.other");
     public string R2Owner => Localization.T("r2.owner");
-    public string R2Confidence => Localization.T("r2.confidence");
     public string R2Part => Localization.T("r2.part");
     public string R2Preview => Localization.T("r2.preview");
     public string R2PvNote => Localization.T("r2.pv.note");

@@ -1470,6 +1470,11 @@ fn build_record(
         });
     }
 
+    // Where this record's own stream would land in a destination, from the
+    // same safe-path call the write goes through. Reported before any
+    // extraction happens, so the extraction screen can count conflicts.
+    let target_rel = crate::safeio::target_rel(&path_str, &fn0.name);
+
     let times = rec.si.clone();
     let (note_texts, note_codes) = notes.into_parts();
     Ok(Some(RecoveredRecord {
@@ -1508,6 +1513,7 @@ fn build_record(
         ),
         sha256,
         extracted,
+        target_rel,
         path_source,
         journal: evidence,
         streams,

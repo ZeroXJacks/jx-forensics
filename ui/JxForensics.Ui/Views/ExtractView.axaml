@@ -58,6 +58,11 @@
                                  Command="{Binding PolicyCancelCommand}"
                                  Content="{Binding Loc.ExtConflictCancel}" />
                   </StackPanel>
+                  <StackPanel Spacing="1" Margin="0,6,0,0" IsVisible="{Binding IsConflictVisible}">
+                    <TextBlock Text="{Binding ConflictText}" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ConflictNote}" Classes="small" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Ink3Brush}" />
+                  </StackPanel>
 
                   <CheckBox Margin="0,10,0,0" IsChecked="{Binding ExtractUnknown, Mode=TwoWay}"
                             Content="{Binding Loc.ExtUnknownT}" />

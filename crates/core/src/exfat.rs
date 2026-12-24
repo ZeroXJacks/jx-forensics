@@ -876,6 +876,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 mft_changed: None,
                 sha256,
                 extracted,
+                target_rel: crate::safeio::target_rel(&path_str, &set.name),
                 path_source: Some("exfat".to_string()),
                 journal: None,
                 streams: Vec::new(),

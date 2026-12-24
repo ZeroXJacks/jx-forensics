@@ -245,6 +245,13 @@ pub struct RecoveredRecord {
     pub mft_changed: Option<String>,
     pub sha256: Option<String>,
     pub extracted: Option<String>,
+    /// Where this record's own stream would be written, relative to the
+    /// extraction destination and `/`-separated, with the same safe-path rules
+    /// the write itself uses. Reported whether or not extraction ran, so the
+    /// extraction screen can say how many files a run would collide with
+    /// before it starts. `None` for a record with no name to write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_rel: Option<String>,
     /// Where `path` came from: `mft` (parent references in the table) or
     /// `usn` (the change journal, which also survives a reused record).
     #[serde(default, skip_serializing_if = "Option::is_none")]

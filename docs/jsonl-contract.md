@@ -30,6 +30,7 @@ two are checked against each other on the same image.
 | `created`, `modified`, `mft_changed` | string or null | UTC `YYYY-MM-DD HH:MM:SS` from `$STANDARD_INFORMATION` |
 | `sha256` | string or null | hash of the extracted bytes, when extraction ran |
 | `extracted` | string or null | path the bytes were written to |
+| `target_rel` | string or null | where this record's own stream would be written, relative to the extraction destination and `/`-separated, with the same safe-path rules the write itself uses (`..` becomes `_`, a reserved device name is prefixed, a long name is truncated). Present whether or not extraction ran, so a screen can count how many files a run would collide with before it starts. `null` for a record with no name to write. Added 2026-12-24; the baselines were regenerated with it. |
 | `state` | string | the verdict as a machine value: `intact`, `partial`, `overwritten`, `unknown`, `resident`, `refused`, `no_data`, `directory` |
 | `streams` | array | every `$DATA` attribute on the record: `name` (empty for the file's own stream, otherwise an alternate stream), `size`, `resident`, `clusters_total`, `clusters_reallocated`, `compressed`, `encrypted`, `sha256`, `extracted` |
 | `compressed` | boolean | true when the file's own stream is NTFS-compressed; the flag alone does not indicate a refusal |

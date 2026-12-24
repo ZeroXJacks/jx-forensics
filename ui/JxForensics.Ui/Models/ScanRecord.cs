@@ -64,6 +64,14 @@ public sealed class ScanRecord
 
     [JsonPropertyName("extracted")] public string? Extracted { get; set; }
 
+    /// <summary>
+    /// Where this record's own stream would be written, relative to the
+    /// extraction destination, from the engine's own safe-path rules. It is
+    /// reported before any extraction runs, which is what lets the extraction
+    /// screen count the files a run would collide with.
+    /// </summary>
+    [JsonPropertyName("target_rel")] public string? TargetRel { get; set; }
+
     /// <summary>mft, usn or usn-partial: which source answered for the path.</summary>
     [JsonPropertyName("path_source")] public string? PathSource { get; set; }
 
