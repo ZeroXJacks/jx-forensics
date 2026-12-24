@@ -471,6 +471,7 @@ fn scan_ntfs_volume(
         mft_record_size: reader.boot.mft_record_size,
         mft_records: reader.record_count,
         mft_runs: reader.mft_runs.len(),
+        mft_source: reader.mft_source.as_str().to_string(),
         volume_serial: reader.boot.serial,
         clusters_allocated: bitmap.as_ref().map(|b| b.allocated_count()),
         filesystem: "ntfs".to_string(),

@@ -238,6 +238,23 @@ impl Volume {
         index
     }
 
+    /// Put a copy of record 0 at the `$MFTMirr` cluster, then destroy the
+    /// primary copy: what a damaged first cluster looks like on a real volume.
+    fn damage_primary_record_zero(&mut self) {
+        let mft_clusters = (MFT_RECORDS as u64 * RECORD as u64) / CLUSTER as u64;
+        let from = self.mft_lcn as usize * CLUSTER;
+        let mirror_lcn = u64::from_le_bytes(self.bytes[0x38..0x40].try_into().unwrap());
+        let to = mirror_lcn as usize * CLUSTER;
+        let copy = self.bytes[from..from + RECORD].to_vec();
+        self.bytes[to..to + RECORD].copy_from_slice(&copy);
+        // Only record 0's own slot: the rest of the table is what the mirror
+        // is meant to let the scan keep reading.
+        let _ = mft_clusters;
+        for b in &mut self.bytes[from..from + RECORD] {
+            *b = 0;
+        }
+    }
+
     fn zero_bitmap(&mut self) {
         let base = 20 * CLUSTER;
         for b in &mut self.bytes[base..base + 8] {
@@ -763,4 +780,29 @@ fn the_report_carries_the_source_image_hash() {
     let other_report = jx_forensics_core::scan_image(&other, &ScanOptions::default())
         .expect("the scan completes");
     assert_ne!(other_report.source_sha256, report.source_sha256);
+}
+
+// ---- structural: $MFTMirr is the fallback for a damaged record 0 -----------
+
+#[test]
+fn a_damaged_record_zero_falls_back_to_the_mft_mirror() {
+    let mut v = Volume::new();
+    v.deleted_file("after.bin", 30, 1, 4096, 4096);
+    v.damage_primary_record_zero();
+
+    let s = scratch("mft-mirror");
+    let image = s.0.join("image.img");
+    v.write(&image);
+    let report = jx_forensics_core::scan_image(&image, &ScanOptions::default())
+        .expect("a damaged record 0 is not the end of the scan");
+    assert_eq!(
+        report.volume.mft_source, "mirror",
+        "the report says the table came from the mirror"
+    );
+    assert_eq!(report.volume.mft_records, MFT_RECORDS, "the table is the same size");
+    assert!(
+        names(&report.records).contains(&"after.bin".to_string()),
+        "records are still found: {:?}",
+        names(&report.records)
+    );
 }

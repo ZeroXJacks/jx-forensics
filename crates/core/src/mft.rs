@@ -15,6 +15,8 @@ pub struct MftReader<'a> {
     pub mft_runs: Vec<DataRun>,
     pub mft_bytes: u64,
     pub record_count: u32,
+    /// Where record 0 came from: the table itself, or the mirror NTFS keeps.
+    pub mft_source: MftSource,
     cache: HashMap<u32, MftRecord>,
     /// The last block of raw records read, and the index it starts at.
     ///
@@ -31,6 +33,41 @@ pub struct MftReader<'a> {
     overlay: BTreeMap<u32, Vec<u8>>,
 }
 
+/// Which copy of record 0 the reader used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MftSource {
+    /// The `$MFT` itself.
+    Primary,
+    /// `$MFTMirr`, because the primary would not read or would not parse. The
+    /// string is what the primary said.
+    Mirror(String),
+}
+
+impl MftSource {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MftSource::Primary => "primary",
+            MftSource::Mirror(_) => "mirror",
+        }
+    }
+}
+
+/// Read and parse record 0 at `lcn`.
+fn read_record0(
+    img: &mut dyn Volume,
+    boot: &ntfs::BootSector,
+    lcn: u64,
+) -> Result<ntfs::MftRecord> {
+    let raw = img.read_at(lcn * boot.cluster_size as u64, boot.mft_record_size as usize)?;
+    let rec = ntfs::parse_record(&raw, 0, boot.bytes_per_sector as usize)?;
+    if rec.torn {
+        return Err(Error::Malformed(format!(
+            "$MFT record 0 at cluster {lcn} does not parse"
+        )));
+    }
+    Ok(rec)
+}
+
 /// Records read from the image in one go.
 const BLOCK_RECORDS: u32 = 64;
 
@@ -38,17 +75,30 @@ impl<'a> MftReader<'a> {
     pub fn open(img: &'a mut dyn Volume) -> Result<Self> {
         let boot_raw = img.read_at(0, 512)?;
         let boot = BootSector::parse(&boot_raw)?;
+        let mut mft_source = MftSource::Primary;
 
-        // Record 0 describes $MFT itself, so it is read from the boot
-        // sector's LCN before any runlist is known.
-        let raw = img.read_at(
-            boot.mft_lcn * boot.cluster_size as u64,
-            boot.mft_record_size as usize,
-        )?;
-        let rec0 = ntfs::parse_record(&raw, 0, boot.bytes_per_sector as usize)?;
-        if rec0.torn {
-            return Err(Error::Malformed("$MFT record 0 does not parse".into()));
-        }
+        // Record 0 describes $MFT itself, so it is read from the boot sector's
+        // LCN before any runlist is known. NTFS keeps a copy of the first four
+        // records in $MFTMirr for exactly this case, so a record 0 the image
+        // will not give back is not the end of the scan: the mirror's copy
+        // describes the same table.
+        let rec0 = match read_record0(img, &boot, boot.mft_lcn) {
+            Ok(rec) => rec,
+            Err(primary) => {
+                let mirrored = if boot.mftmirr_lcn == 0 || boot.mftmirr_lcn == boot.mft_lcn {
+                    None
+                } else {
+                    read_record0(img, &boot, boot.mftmirr_lcn).ok()
+                };
+                match mirrored {
+                    Some(rec) => {
+                        mft_source = MftSource::Mirror(primary.to_string());
+                        rec
+                    }
+                    None => return Err(primary),
+                }
+            }
+        };
         let data = rec0
             .data()
             .ok_or_else(|| {
@@ -87,6 +137,7 @@ impl<'a> MftReader<'a> {
             mft_runs,
             mft_bytes,
             record_count,
+            mft_source,
             cache: HashMap::new(),
             block: None,
             overlay: BTreeMap::new(),

@@ -613,6 +613,12 @@ fn print_volume(v: &jx_forensics_core::VolumeInfo) {
     } else {
         println!("image      : {} ({} bytes)", v.path, v.image_size);
     }
+    if v.mft_source == "mirror" {
+        // The table's own first record would not read, so this scan is running
+        // on $MFTMirr's copy of it. A person has to know that before trusting
+        // the record count.
+        println!("$MFT       : record 0 came from $MFTMirr; the table's own copy would not read");
+    }
     println!(
         "volume     : {} B/sector, {} B/cluster, {} clusters, serial {:016x}",
         v.bytes_per_sector, v.cluster_size, v.cluster_count, v.volume_serial

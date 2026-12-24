@@ -718,6 +718,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
 
     let volume = VolumeInfo {
         path: path.display().to_string(),
+        mft_source: String::new(),
         image_size,
         bytes_per_sector: boot.bytes_per_sector,
         cluster_size: cluster_bytes as u32,

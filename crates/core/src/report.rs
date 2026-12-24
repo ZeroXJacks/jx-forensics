@@ -448,6 +448,10 @@ pub struct JournalSummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VolumeInfo {
     pub path: String,
+    /// Which copy of `$MFT` record 0 the scan read: `primary`, or `mirror` when
+    /// the table's own copy would not read and `$MFTMirr` was used instead.
+    #[serde(default)]
+    pub mft_source: String,
     pub image_size: u64,
     pub bytes_per_sector: u16,
     pub cluster_size: u32,
