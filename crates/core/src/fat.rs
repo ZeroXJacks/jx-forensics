@@ -1013,6 +1013,8 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
         logfile: None,
         volume_source: None,
         unreadable: Vec::new(),
+        source_sha256: None,
+        source_hash_skipped: None,
     })
 }
 

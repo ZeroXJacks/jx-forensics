@@ -130,6 +130,10 @@ pub enum Command {
         /// Every record that used them says so.
         #[arg(long)]
         extract_unknown: bool,
+        /// Hash the source file and put its SHA-256 in the report. On by
+        /// default for images up to 4 GiB; this flag forces it above that.
+        #[arg(long)]
+        hash_image: bool,
         /// Read a shadow copy of the volume instead of the volume as it is now:
         /// the selected snapshot supplies the volume bytes instead of the live view.
         /// Without a number, the newest copy; with one, the copy at that 1-based
@@ -240,6 +244,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             replay_logfile,
             on_conflict,
             extract_unknown,
+            hash_image,
             partition,
             shadow,
         } => {
@@ -275,6 +280,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             let extracting = extract.is_some();
             let mut opts = ScanOptions {
                 include_metadata: all,
+                hash_image: if hash_image { Some(true) } else { None },
                 extract_dir: extract,
                 min_confidence,
                 skip_dirs: no_dirs,
@@ -374,6 +380,7 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             }
             let stream_count = streamed.load(std::sync::atomic::Ordering::Relaxed);
             print_volume(&report.volume);
+            print_source_hash(&report);
             print_unreadable(&report.unreadable);
             print_volume_source(report.volume_source.as_ref());
             print_pro(&report.pro, report.journal.as_ref());
@@ -845,6 +852,15 @@ fn print_journal(j: Option<&jx_forensics_core::report::JournalSummary>) {
         if let (Some(a), Some(b)) = (&j.first_time, &j.last_time) {
             println!("           : window {a} .. {b}");
         }
+    }
+}
+
+/// The fingerprint of the file this report came from, or why there is none.
+fn print_source_hash(report: &jx_forensics_core::ScanReport) {
+    match (report.source_sha256.as_ref(), report.source_hash_skipped.as_ref()) {
+        (Some(digest), _) => println!("source     : sha256 {digest}"),
+        (None, Some(reason)) => println!("source     : not hashed - {reason}"),
+        (None, None) => {}
     }
 }
 

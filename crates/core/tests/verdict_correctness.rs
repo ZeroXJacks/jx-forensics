@@ -734,3 +734,33 @@ fn a_compressed_stream_with_no_bitmap_is_refused() {
         .unwrap_or_default();
     assert!(left.is_empty(), "a refusal leaves nothing behind: {left:?}");
 }
+
+// ---- structural: the report names the bytes it came from -------------------
+
+#[test]
+fn the_report_carries_the_source_image_hash() {
+    use sha2::{Digest, Sha256};
+    let mut v = Volume::new();
+    v.deleted_file("hashed.bin", 30, 1, 4096, 4096);
+    let s = scratch("source-hash");
+    let image = s.0.join("image.img");
+    v.write(&image);
+
+    let report = jx_forensics_core::scan_image(&image, &ScanOptions::default())
+        .expect("the scan completes");
+    let bytes = std::fs::read(&image).expect("image");
+    let want = format!("{:x}", Sha256::digest(&bytes));
+    assert_eq!(
+        report.source_sha256.as_deref(),
+        Some(want.as_str()),
+        "the report carries the SHA-256 of the file it read"
+    );
+    assert!(report.source_hash_skipped.is_none());
+
+    v.mark_allocated(40, 41);
+    let other = s.0.join("other.img");
+    v.write(&other);
+    let other_report = jx_forensics_core::scan_image(&other, &ScanOptions::default())
+        .expect("the scan completes");
+    assert_ne!(other_report.source_sha256, report.source_sha256);
+}

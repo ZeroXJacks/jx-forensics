@@ -71,7 +71,18 @@ pub struct ScanOptions {
     /// exists to prevent. A caller that turns this on gets the bytes and a note
     /// on every record that used it.
     pub extract_unknown: bool,
+    /// Hash the source file and put its digest in the report.
+    ///
+    /// On by default for images up to [`IMAGE_HASH_LIMIT`]: a report that does
+    /// not say which bytes produced it cannot be tied to an exhibit later. Above
+    /// the limit the hash is skipped unless the caller asks, and the report says
+    /// it was skipped and why, rather than leaving the field empty and letting a
+    /// reader assume the image was never hashed at all.
+    pub hash_image: Option<bool>,
 }
+
+/// Images up to this size are hashed without being asked.
+pub const IMAGE_HASH_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 
 impl std::fmt::Debug for ScanOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -88,6 +99,7 @@ impl std::fmt::Debug for ScanOptions {
             .field("replay", &self.replay)
             .field("on_conflict", &self.on_conflict.as_str())
             .field("extract_unknown", &self.extract_unknown)
+            .field("hash_image", &self.hash_image)
             .finish()
     }
 }
@@ -113,6 +125,12 @@ pub struct ScanReport {
     /// Where the bytes came from, when a paid stage supplied them: a shadow
     /// copy rather than the volume as it is now. Absent means the image itself.
     pub volume_source: Option<crate::pro::SubstitutedVolume>,
+    /// The SHA-256 of the source file this report came from, when it was
+    /// computed: the exhibit's own fingerprint, not a hash of what was read out
+    /// of it.
+    pub source_sha256: Option<String>,
+    /// Why the source hash is absent, when it is absent.
+    pub source_hash_skipped: Option<String>,
     /// Records the image would not give back: a truncated image, a bad sector
     /// where a record should be. They are counted here rather than ending the
     /// scan, because a record that cannot be read is a fact about the image and
@@ -183,6 +201,7 @@ pub struct Location {
 
 pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
     let at = locate(path, opts)?;
+    let (source_sha256, source_hash_skipped) = hash_source(path, opts)?;
     // A paid stage may have a different volume to read. A shadow copy is the
     // volume with some of its blocks replaced, and everything above the Volume
     // trait reads it without knowing which it holds.
@@ -192,10 +211,63 @@ pub fn scan_image(path: &Path, opts: &ScanOptions) -> Result<ScanReport> {
             // zero, so the partition the image named does not apply to it.
             let mut report = scan_volume(volume.as_mut(), path, &Location::default(), opts)?;
             report.volume_source = stage.substituted_volume();
+            report.source_sha256 = source_sha256;
+            report.source_hash_skipped = source_hash_skipped;
             return Ok(report);
         }
     }
-    scan_volume_at(path, &at, opts)
+    let mut report = scan_volume_at(path, &at, opts)?;
+    report.source_sha256 = source_sha256;
+    report.source_hash_skipped = source_hash_skipped;
+    Ok(report)
+}
+
+/// SHA-256 of the source file, and why it was not computed when it was not.
+fn hash_source(path: &Path, opts: &ScanOptions) -> Result<(Option<String>, Option<String>)> {
+    use sha2::{Digest, Sha256};
+    let meta = match std::fs::metadata(path) {
+        Ok(m) => m,
+        // A volume handed over by a paid stage may have no file behind it; the
+        // scan itself will say what it can.
+        Err(_) => {
+            return Ok((
+                None,
+                Some("the source is not a file this process can open".to_string()),
+            ))
+        }
+    };
+    if !meta.is_file() {
+        return Ok((
+            None,
+            Some("the source is not a regular file".to_string()),
+        ));
+    }
+    let size = meta.len();
+    let wanted = opts.hash_image.unwrap_or(size <= IMAGE_HASH_LIMIT);
+    if !wanted {
+        return Ok((
+            None,
+            Some(format!(
+                "{size} bytes is above the {IMAGE_HASH_LIMIT} byte limit for hashing without \
+                 being asked; pass the hash option to compute it"
+            )),
+        ));
+    }
+    let mut file = std::fs::File::open(path)
+        .map_err(|e| Error::Other(format!("cannot read {} to hash it: {e}", path.display())))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        use std::io::Read;
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| Error::Other(format!("cannot read {} to hash it: {e}", path.display())))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok((Some(hex::encode(hasher.finalize())), None))
 }
 
 /// Scan a volume the caller supplies, rather than a file this crate opens.
@@ -504,6 +576,8 @@ fn scan_ntfs_volume(
         logfile: None,
         logreplay: replay_summary,
         volume_source: None,
+        source_sha256: None,
+        source_hash_skipped: None,
         unreadable,
     };
     // The metadata log is read after the records: it is evidence about changes
