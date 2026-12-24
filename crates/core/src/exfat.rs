@@ -281,6 +281,16 @@ impl Reader {
     /// `wanted` of 0 means the record does not say how many clusters there were,
     /// so a chain is followed to its end and a contiguous stream cannot be
     /// followed at all without a length to bound it.
+    /// Read from the volume through the range gate.
+    fn read_checked(&mut self, offset: u64, len: usize) -> Result<Vec<u8>> {
+        let mut gate = crate::gate::Gate::new(
+            &mut self.image,
+            self.boot.cluster_bytes(),
+            u64::from(self.boot.cluster_count),
+        );
+        gate.read_at(offset, len)
+    }
+
     fn stream_clusters(
         &self,
         first: u32,
@@ -367,10 +377,11 @@ impl Reader {
         let mut bytes: Vec<u8> = Vec::with_capacity(clusters.len() * cluster_bytes as usize);
         for cluster in &clusters {
             let off = self.boot.cluster_offset(*cluster);
-            if off + cluster_bytes > self.image.len() {
-                break;
-            }
-            let chunk = self.image.read_at(off, cluster_bytes as usize)?;
+            // A cluster the image does not hold stops the stream here rather
+            // than failing the record: the bytes before it are still the file's,
+            // and the caller reports the stream as short. The gate is what says
+            // the offset is inside the volume.
+            let chunk = self.read_checked(off, cluster_bytes as usize)?;
             bytes.extend_from_slice(&chunk);
         }
         if wanted > 0 {
@@ -815,7 +826,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     let mut bytes = Vec::with_capacity(want);
                     for cluster in &clusters {
                         let off = boot.cluster_offset(*cluster);
-                        let chunk = reader.image.read_at(off, cluster_bytes as usize)?;
+                        let chunk = reader.read_checked(off, cluster_bytes as usize)?;
                         bytes.extend_from_slice(&chunk);
                     }
                     bytes.truncate(want);

@@ -1874,7 +1874,7 @@ fn extract_to_file(
                     let mut left = clusters * cluster_bytes;
                     while left > 0 && written < valid {
                         let want = left.min(EXTRACT_CHUNK_BYTES).min(valid - written);
-                        let buf = reader.image().read_at(offset, want as usize)?;
+                        let buf = reader.read_checked(offset, want as usize)?;
                         write_chunk(path, &mut file, &buf, &mut hasher, &mut written)?;
                         offset += want;
                         left -= want;

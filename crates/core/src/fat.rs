@@ -550,6 +550,16 @@ impl Reader {
         Ok(owned)
     }
 
+    /// Read from the volume through the range gate.
+    fn read_checked(&mut self, offset: u64, len: usize) -> Result<Vec<u8>> {
+        let mut gate = crate::gate::Gate::new(
+            &mut self.image,
+            self.boot.cluster_bytes(),
+            self.boot.cluster_count,
+        );
+        gate.read_at(offset, len)
+    }
+
     /// Every 32-byte entry of one directory, in on-disk order.
     fn read_dir(&mut self, src: DirSource) -> Result<Vec<Entry>> {
         let cluster_bytes = self.boot.cluster_bytes() as usize;
@@ -559,11 +569,21 @@ impl Reader {
             DirSource::Region => {
                 let off = self.boot.root_dir_offset();
                 let want = self.boot.root_dir_sectors() * self.boot.bytes_per_sector as u64;
+                // This clamp stays, and it is not a range check: it is a
+                // decision about a truncated image. A root region the image
+                // holds only part of still lists the entries it does hold, and
+                // the scan reports the shortfall elsewhere. Refusing the read
+                // instead would throw away every entry for a cut at the end of
+                // the volume. The gate below is what guarantees the read itself
+                // is inside the image.
                 let len = want.min(self.image.len().saturating_sub(off)) as usize;
                 if len == 0 {
                     return Ok(entries);
                 }
-                let bytes = self.image.read_at(off, len)?;
+                // The length was clamped to what the image holds above, so this
+                // read is inside it by construction; the gate is the check that
+                // says so rather than a comment that claims it.
+                let bytes = self.read_checked(off, len)?;
                 for chunk in bytes.chunks_exact(ENTRY_SIZE) {
                     if chunk[0] == 0 {
                         // 0x00 means "never used": nothing after it exists.
@@ -578,7 +598,7 @@ impl Reader {
             DirSource::Chain(start) => {
                 for cluster in self.chain(start) {
                     let off = self.boot.cluster_offset(cluster);
-                    let bytes = self.image.read_at(off, cluster_bytes)?;
+                    let bytes = self.read_checked(off, cluster_bytes)?;
                     for chunk in bytes.chunks_exact(ENTRY_SIZE) {
                         if chunk[0] == 0 {
                             return Ok(entries);
@@ -922,7 +942,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     let mut bytes = Vec::with_capacity(want);
                     for c in 0..needed {
                         let off = boot.cluster_offset(first + c);
-                        let chunk = reader.image.read_at(off, cluster_bytes as usize)?;
+                        let chunk = reader.read_checked(off, cluster_bytes as usize)?;
                         bytes.extend_from_slice(&chunk);
                     }
                     bytes.truncate(want);

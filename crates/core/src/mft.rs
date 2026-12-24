@@ -144,6 +144,15 @@ impl<'a> MftReader<'a> {
         })
     }
 
+    /// Read from the volume through the range gate: the one place a byte range
+    /// is validated before the image is touched.
+    pub fn read_checked(&mut self, offset: u64, len: usize) -> Result<Vec<u8>> {
+        let cluster_size = self.boot.cluster_size as u64;
+        let cluster_count = self.boot.cluster_count;
+        let mut gate = crate::gate::Gate::new(self.img, cluster_size, cluster_count);
+        gate.read_at(offset, len)
+    }
+
     pub fn image(&mut self) -> &mut dyn Volume {
         self.img
     }

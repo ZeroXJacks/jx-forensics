@@ -14,6 +14,7 @@ pub mod error;
 pub mod ewf;
 pub mod exfat;
 pub mod fat;
+pub mod gate;
 pub mod license_path;
 pub mod logfile;
 pub mod lznt1;
