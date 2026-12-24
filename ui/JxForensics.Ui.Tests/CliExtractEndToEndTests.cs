@@ -114,6 +114,18 @@ public class CliExtractEndToEndTests
         Assert.Equal("1", vm.RefusedText);
         Assert.Contains(vm.Log, r => r.IsSkipped && r.Name == "packed.bin" && r.Note.Contains("LZNT1"));
 
+        // The run's report is evidence: it is written into the destination and
+        // it is still there when the run is over.
+        var outcome = await engine.ExtractAsync(image, destination, _ => { }, CancellationToken.None);
+        Assert.False(string.IsNullOrEmpty(outcome.ReportPath));
+        Assert.True(File.Exists(outcome.ReportPath), "the run's report was deleted: " + outcome.ReportPath);
+        Assert.StartsWith(destination, outcome.ReportPath!, StringComparison.Ordinal);
+        var lines = File.ReadAllLines(outcome.ReportPath!)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+        Assert.Equal(scan.Records.Count, lines.Count);
+        Assert.Contains(lines, l => l.Contains("\"target_rel\"", StringComparison.Ordinal));
+
         Assert.Equal(
             "44b8a464f57d74a232fe1d3516687f77648351159824910be21b55395a5d4761",
             Hash(Path.Combine(destination, "Projects", "2026", "photo.bin")));

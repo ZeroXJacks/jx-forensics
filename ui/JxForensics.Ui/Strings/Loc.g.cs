@@ -107,6 +107,12 @@ public sealed class Loc
     public string ExtOptReadonly => Localization.T("ext.opt.readonly");
     public string ExtOptReadonlyD => Localization.T("ext.opt.readonly.d");
     public string ExtOptsT => Localization.T("ext.opts.t");
+    public string ExtReportD => Localization.T("ext.report.d");
+    public string ExtReportManifest => Localization.T("ext.report.manifest");
+    public string ExtReportSave => Localization.T("ext.report.save");
+    public string ExtReportSaved => Localization.T("ext.report.saved");
+    public string ExtReportT => Localization.T("ext.report.t");
+    public string ExtReportWhere => Localization.T("ext.report.where");
     public string ExtRunAgain => Localization.T("ext.run.again");
     public string ExtRunConfirm => Localization.T("ext.run.confirm");
     public string ExtRunConfirmNo => Localization.T("ext.run.confirm.no");

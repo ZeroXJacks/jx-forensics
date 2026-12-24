@@ -554,6 +554,65 @@ NEW.update({
         "Неизвестно", "未知", "Bilinmiyor"),
 })
 
+NEW.update({
+    # Exportable report, Dec 24 2026: the run's JSONL used to be written to a
+    # temp file and deleted at the end, so there was nothing to hand to anyone.
+    "ext.report.t": (
+        "تقرير التشغيل",
+        "This run's report",
+        "Rapport de cette exécution",
+        "Informe de esta ejecución",
+        "Bericht dieses Laufs",
+        "Отчёт этого запуска",
+        "本次运行的报告",
+        "Bu çalıştırmanın raporu"),
+    "ext.report.where": (
+        "محفوظ في: {0}",
+        "Kept at: {0}",
+        "Conservé ici : {0}",
+        "Guardado en: {0}",
+        "Liegt hier: {0}",
+        "Хранится здесь: {0}",
+        "保存在：{0}",
+        "Şurada duruyor: {0}"),
+    "ext.report.save": (
+        "احفظ نسخة",
+        "Save a copy",
+        "Enregistrer une copie",
+        "Guardar una copia",
+        "Kopie speichern",
+        "Сохранить копию",
+        "保存副本",
+        "Bir kopya kaydet"),
+    "ext.report.manifest": (
+        "احفظ كشف CSV",
+        "Save a CSV list",
+        "Enregistrer une liste CSV",
+        "Guardar una lista CSV",
+        "CSV-Liste speichern",
+        "Сохранить список CSV",
+        "保存 CSV 列表",
+        "CSV listesi kaydet"),
+    "ext.report.saved": (
+        "اتحفظ في: {0}",
+        "Saved to: {0}",
+        "Enregistré dans : {0}",
+        "Guardado en: {0}",
+        "Gespeichert unter: {0}",
+        "Сохранено в: {0}",
+        "已保存到：{0}",
+        "Kaydedildi: {0}"),
+    "ext.report.d": (
+        "سطر واحد لكل سجل، بالحقول اللي بيقراها المحرّك. بيفضل في مجلد الوجهة بعد التشغيل.",
+        "One line per record, with the fields the engine reports. It stays in the destination folder after the run.",
+        "Une ligne par enregistrement, avec les champs que le moteur rapporte. Il reste dans le dossier de destination après l'exécution.",
+        "Una línea por registro, con los campos que informa el motor. Se queda en la carpeta de destino tras la ejecución.",
+        "Eine Zeile pro Datensatz, mit den Feldern, die die Engine meldet. Sie bleibt nach dem Lauf im Zielordner.",
+        "Одна строка на запись, с полями, которые сообщает движок. Файл остаётся в папке приёмника после запуска.",
+        "每条记录一行，包含引擎报告的字段。运行结束后它留在目标文件夹中。",
+        "Kayıt başına bir satır, motorun bildirdiği alanlarla. Çalıştırmadan sonra hedef klasörde kalır."),
+})
+
 def main():
     table = read_table()
     before = len(table)

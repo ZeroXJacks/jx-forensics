@@ -289,7 +289,10 @@ public sealed class CliScanEngine : IScanEngine
         Action<ScanRecord> onRecord,
         CancellationToken cancellationToken)
     {
-        var jsonl = Path.Combine(Path.GetTempPath(), $"jx-extract-{Guid.NewGuid():N}.jsonl");
+        // The report is written where the person put the recovered files, and
+        // it stays there. The temp path is the fallback for a run with no
+        // destination at all, not the normal home for a run's evidence.
+        var jsonl = ReportPath(destination);
         var carvedJsonl = Path.Combine(Path.GetTempPath(), $"jx-carved-{Guid.NewGuid():N}.jsonl");
         try
         {
@@ -344,12 +347,60 @@ public sealed class CliScanEngine : IScanEngine
                     string.IsNullOrWhiteSpace(result.StdErr) ? "the engine failed" : result.StdErr.Trim());
             }
 
-            return new ScanOutcome(volume, records, carved);
+            return new ScanOutcome(volume, records, carved, jsonl);
         }
         finally
         {
-            TryDelete(jsonl);
+            // The report is not deleted: it is the run's record, and a report
+            // removed at the end of a run is one nobody can hand to anyone.
             TryDelete(carvedJsonl);
+        }
+    }
+
+    /// <summary>
+    /// Where a run's JSONL goes: a new file in the destination, named with the
+    /// time of the run, so a second run cannot replace the first run's report.
+    /// The temp folder is the fallback for a run with no destination.
+    /// </summary>
+    public static string ReportPath(string? destination)
+    {
+        if (string.IsNullOrEmpty(destination))
+        {
+            return Path.Combine(Path.GetTempPath(), $"jx-extract-{Guid.NewGuid():N}.jsonl");
+        }
+
+        try
+        {
+            Directory.CreateDirectory(destination);
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            var path = Path.Combine(destination, $"jx-extraction-report-{stamp}.jsonl");
+            if (!File.Exists(path))
+            {
+                return path;
+            }
+
+            // Two runs in the same second: the second one gets a number rather
+            // than the first one's report.
+            for (var n = 2; n < 1000; n++)
+            {
+                var candidate = Path.Combine(
+                    destination,
+                    $"jx-extraction-report-{stamp}-{n}.jsonl");
+                if (!File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return Path.Combine(destination, $"jx-extraction-report-{Guid.NewGuid():N}.jsonl");
+        }
+        catch (IOException)
+        {
+            return Path.Combine(Path.GetTempPath(), $"jx-extract-{Guid.NewGuid():N}.jsonl");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Path.Combine(Path.GetTempPath(), $"jx-extract-{Guid.NewGuid():N}.jsonl");
         }
     }
 

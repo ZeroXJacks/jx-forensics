@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
@@ -92,6 +93,23 @@ public partial class MainWindow : Window
                 AllowMultiple = false,
             });
             return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+        };
+
+        vm.PickSavePathAsync = async (suggested, extension) =>
+        {
+            var name = Path.GetFileName(suggested);
+            var kind = extension == "csv"
+                ? new FilePickerFileType(vm.Loc.ExtReportManifest) { Patterns = new[] { "*.csv" } }
+                : new FilePickerFileType(vm.Loc.ExtReportT) { Patterns = new[] { "*.jsonl" } };
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = vm.Loc.ExtReportSave,
+                SuggestedFileName = name,
+                DefaultExtension = extension,
+                ShowOverwritePrompt = true,
+                FileTypeChoices = new[] { kind },
+            });
+            return file?.TryGetLocalPath();
         };
 
         vm.Licence.PickLicenceAsync = async () =>

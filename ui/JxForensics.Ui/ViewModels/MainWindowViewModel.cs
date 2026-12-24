@@ -72,6 +72,8 @@ public sealed class MainWindowViewModel : ObservableObject
         _ = Licence.LoadAsync();
         Source.PickImageAsync = () => PickImageAsync?.Invoke() ?? Task.FromResult<string?>(null);
         Extract.PickDestinationAsync = () => PickOutputAsync?.Invoke() ?? Task.FromResult<string?>(null);
+        Extract.PickSavePathAsync = (suggested, extension) =>
+            PickSavePathAsync?.Invoke(suggested, extension) ?? Task.FromResult<string?>(null);
         GoSourceCommand = new RelayCommand(() => Step = Step.Source);
         GoResultsCommand = new RelayCommand(() => Step = Step.Results);
         GoExtractCommand = new RelayCommand(() => Step = Step.Extract);
@@ -109,6 +111,9 @@ public sealed class MainWindowViewModel : ObservableObject
     public Func<Task<string?>>? PickImageAsync { get; set; }
 
     public Func<Task<string?>>? PickOutputAsync { get; set; }
+
+    /// <summary>Asks for a path to save a report to, suggested from the run's own.</summary>
+    public Func<string, string, Task<string?>>? PickSavePathAsync { get; set; }
 
     /// <summary>Raised when the language changes, so the window can rebuild itself.</summary>
     public event EventHandler? LanguageChanged;

@@ -59,7 +59,10 @@ public sealed class ExtractViewModel : ObservableObject
     private int _total;
     private ulong _bytes;
     private string _status = string.Empty;
+    private string _savedText = string.Empty;
     private IReadOnlyList<ScanRecord> _plan = System.Array.Empty<ScanRecord>();
+    private IReadOnlyList<ScanRecord> _written = System.Array.Empty<ScanRecord>();
+    private string? _reportPath;
     private int _clash;
     private int _clashTotal;
     private int _clashGeneration;
@@ -79,6 +82,8 @@ public sealed class ExtractViewModel : ObservableObject
         PolicyRenameCommand = new RelayCommand(() => SetPolicy("rename"));
         PolicySkipCommand = new RelayCommand(() => SetPolicy("skip"));
         PolicyCancelCommand = new RelayCommand(() => SetPolicy("cancel"));
+        SaveReportCommand = new RelayCommand(() => _ = SaveReportAsync(), () => HasReport);
+        SaveManifestCommand = new RelayCommand(() => _ = SaveManifestAsync(), () => HasReport);
     }
 
     /// <summary>
@@ -153,6 +158,47 @@ public sealed class ExtractViewModel : ObservableObject
     public ICommand PolicySkipCommand { get; }
 
     public ICommand PolicyCancelCommand { get; }
+
+    /// <summary>Saves a copy of the run's JSONL where the person wants it.</summary>
+    public RelayCommand SaveReportCommand { get; }
+
+    /// <summary>Saves the CSV manifest of the run where the person wants it.</summary>
+    public RelayCommand SaveManifestCommand { get; }
+
+    /// <summary>Asks for a path to save to. The window supplies the picker.</summary>
+    public Func<string, string, Task<string?>>? PickSavePathAsync { get; set; }
+
+    /// <summary>
+    /// The run's own JSONL report, left on disk where the run put it. Empty
+    /// until a run has finished.
+    /// </summary>
+    public string? ReportPath
+    {
+        get => _reportPath;
+        private set
+        {
+            if (Set(ref _reportPath, value))
+            {
+                Raise(nameof(HasReport));
+                Raise(nameof(ReportText));
+                SaveReportCommand.RaiseCanExecuteChanged();
+                SaveManifestCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasReport => !string.IsNullOrEmpty(_reportPath);
+
+    public string ReportText => string.IsNullOrEmpty(_reportPath)
+        ? string.Empty
+        : string.Format(CultureInfo.InvariantCulture, _loc.ExtReportWhere, _reportPath!);
+
+    /// <summary>The last thing a save did, so the screen says it rather than nothing.</summary>
+    public string SavedText
+    {
+        get => _savedText;
+        private set => Set(ref _savedText, value);
+    }
 
     /// <summary>
     /// What the run does when a destination file already exists. Overwriting is
@@ -496,6 +542,8 @@ public sealed class ExtractViewModel : ObservableObject
             }
 
             StatusText = _loc.ExtDone;
+            _written = outcome.Records;
+            ReportPath = outcome.ReportPath;
             _hasFinished = true;
             Raise(nameof(HasFinished));
             Raise(nameof(RunLabel));
@@ -538,6 +586,103 @@ public sealed class ExtractViewModel : ObservableObject
 
         _ = RunAsync();
     }
+
+    /// <summary>
+    /// Saves a copy of the run's JSONL where the person asks. The run already
+    /// left the report in the destination; this is for putting it somewhere
+    /// else, such as with a case file.
+    /// </summary>
+    public async Task SaveReportAsync()
+    {
+        if (!HasReport || PickSavePathAsync is null)
+        {
+            return;
+        }
+
+        var target = await PickSavePathAsync(ReportPath!, "jsonl").ConfigureAwait(true);
+        if (string.IsNullOrEmpty(target))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Copy(ReportPath!, target, overwrite: false);
+            SavedText = string.Format(CultureInfo.InvariantCulture, _loc.ExtReportSaved, target);
+        }
+        catch (IOException ex)
+        {
+            // The usual cause is a file already at that name. The report is not
+            // replaced and the person is told which path was in the way.
+            SavedText = ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            SavedText = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Writes the manifest: one row per record the run saw, with its state, its
+    /// hash and the confidence the engine reported, so a reader can sort and
+    /// check the run without parsing JSONL.
+    /// </summary>
+    public async Task SaveManifestAsync()
+    {
+        if (!HasReport || PickSavePathAsync is null)
+        {
+            return;
+        }
+
+        var target = await PickSavePathAsync(ReportPath!, "csv").ConfigureAwait(true);
+        if (string.IsNullOrEmpty(target))
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(target, ManifestCsv(_written), new System.Text.UTF8Encoding(true));
+            SavedText = string.Format(CultureInfo.InvariantCulture, _loc.ExtReportSaved, target);
+        }
+        catch (IOException ex)
+        {
+            SavedText = ex.Message;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            SavedText = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// The CSV a spreadsheet can open: one row per record, the fields a reader
+    /// checks a recovery by. Values are quoted and inner quotes doubled, so a
+    /// file name with a comma or a quote cannot shift a column.
+    /// </summary>
+    public static string ManifestCsv(IReadOnlyList<ScanRecord> records)
+    {
+        var text = new System.Text.StringBuilder();
+        text.AppendLine("mft_record,sequence,name,path,target,size,state,sha256,confidence,note");
+        foreach (var record in records)
+        {
+            text.Append(record.MftRecord.ToString(CultureInfo.InvariantCulture)).Append(',');
+            text.Append(record.Sequence.ToString(CultureInfo.InvariantCulture)).Append(',');
+            text.Append(Quote(record.Name)).Append(',');
+            text.Append(Quote(record.Path)).Append(',');
+            text.Append(Quote(record.TargetRel ?? string.Empty)).Append(',');
+            text.Append(record.Size.ToString(CultureInfo.InvariantCulture)).Append(',');
+            text.Append(Quote(record.State ?? string.Empty)).Append(',');
+            text.Append(Quote(record.Sha256 ?? string.Empty)).Append(',');
+            text.Append(record.Confidence.ToString("0.00", CultureInfo.InvariantCulture)).Append(',');
+            text.AppendLine(Quote(record.Verdict));
+        }
+
+        return text.ToString();
+    }
+
+    private static string Quote(string value) =>
+        "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     /// <summary>Fold one finished record into the log and the counters.</summary>
     public void ApplyRecord(ScanRecord record)

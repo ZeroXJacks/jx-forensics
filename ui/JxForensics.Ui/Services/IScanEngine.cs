@@ -9,7 +9,13 @@ namespace JxForensics.Ui.Services;
 public sealed record ScanOutcome(
     VolumeInfo? Volume,
     IReadOnlyList<ScanRecord> Records,
-    IReadOnlyList<CarvedItem>? Carved = null);
+    IReadOnlyList<CarvedItem>? Carved = null,
+    /// <summary>
+    /// Where the run's JSONL report was written. A run leaves it on disk for
+    /// the person to keep: the report is evidence, and a report deleted at the
+    /// end of the run is a report nobody can hand to anyone.
+    /// </summary>
+    string? ReportPath = null);
 
 /// <summary>What the engine says about the licence in hand.</summary>
 public enum LicenceState
