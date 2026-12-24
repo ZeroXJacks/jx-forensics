@@ -177,6 +177,25 @@ impl Notes {
     }
 }
 
+/// The named parts of a record's confidence score.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct ConfidenceParts {
+    /// The record parsed and its fixup array verified.
+    pub record: f64,
+    /// A $DATA attribute is there and its size agrees with the file name.
+    pub size: f64,
+    /// No caveat was raised about this record.
+    pub notes: f64,
+    /// The clusters are free and nobody else claims them.
+    pub allocation: f64,
+}
+
+impl ConfidenceParts {
+    pub fn total(&self) -> f64 {
+        self.record + self.size + self.notes + self.allocation
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecoveredRecord {
     pub mft_record: u32,
@@ -207,6 +226,13 @@ pub struct RecoveredRecord {
     pub runs: Vec<RunDetail>,
     pub verdict: String,
     pub confidence: f64,
+    /// What the confidence number is made of, named.
+    ///
+    /// The single number was a heuristic wearing the clothes of a measurement.
+    /// These are the parts it is summed from, so a reader can see which one is
+    /// carrying the score instead of trusting the total.
+    #[serde(default)]
+    pub confidence_parts: ConfidenceParts,
     pub notes: Vec<String>,
     /// A stable code for each note the UI can localize, with the position of
     /// the sentence it explains in `notes`. A note without a code (a paid

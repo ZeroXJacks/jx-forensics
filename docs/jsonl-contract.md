@@ -25,6 +25,7 @@ two are checked against each other on the same image.
 | `clusters_reallocated` | integer | how many of those clusters `$Bitmap` now marks allocated to something else |
 | `verdict` | string | one of the fixed phrases below |
 | `confidence` | number | 0.00 - 1.00, computed from the factors in `docs/architecture.md` |
+| `confidence_parts` | object | what that number is made of: `record` (the record parsed), `size` (a $DATA is there and its size agrees), `notes` (no caveat was raised), `allocation` (the clusters are free and unclaimed). `confidence` is their sum, less any evidence against the file, and never above 0.85 without a content hash. Added 2026-12-24; the baselines were regenerated with it. |
 | `notes` | array of strings | why the path or the verdict is uncertain; empty when nothing is wrong |
 | `created`, `modified`, `mft_changed` | string or null | UTC `YYYY-MM-DD HH:MM:SS` from `$STANDARD_INFORMATION` |
 | `sha256` | string or null | hash of the extracted bytes, when extraction ran |

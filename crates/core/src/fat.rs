@@ -997,6 +997,7 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 runs: run_details,
                 verdict,
                 confidence: (confidence.min(1.0) * 100.0).round() / 100.0,
+                confidence_parts: Default::default(),
                 notes: note_texts,
                 note_codes,
                 created: create_time,

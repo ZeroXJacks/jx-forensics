@@ -920,3 +920,32 @@ fn a_stream_that_begins_at_a_nonzero_vcn_is_not_written_at_offset_zero() {
         .unwrap_or_default();
     assert!(left.is_empty(), "nothing is left behind: {left:?}");
 }
+
+// ---- structural: the confidence number names its parts ---------------------
+
+#[test]
+fn the_confidence_number_names_its_parts() {
+    let mut v = Volume::new();
+    v.deleted_file("parts.bin", 30, 1, 4096, 4096);
+    let s = scratch("confidence-parts");
+    let records = scan(&v, &s, false);
+    let rec = find(&records, "parts.bin");
+
+    let p = rec.confidence_parts;
+    assert_eq!(p.record, 0.20, "the record part is the parsed-record share");
+    assert!(
+        p.total() >= rec.confidence,
+        "the number is the sum of its parts, minus any evidence against the file: parts {} vs confidence {}",
+        p.total(),
+        rec.confidence
+    );
+    assert!(
+        rec.confidence <= 0.85,
+        "no record reaches certainty without a content hash: {}",
+        rec.confidence
+    );
+    assert!(
+        p.allocation > 0.0,
+        "the allocation share is named and non-zero for free clusters"
+    );
+}

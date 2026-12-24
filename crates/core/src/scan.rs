@@ -1110,12 +1110,12 @@ fn build_record(
             rec.parse_error.clone().unwrap_or_default()
         );
     }
-    let mut confidence = if rec.is_dir {
-        0.0
+    let (mut confidence, confidence_parts) = if rec.is_dir {
+        (0.0, crate::report::ConfidenceParts::default())
     } else {
         confidence(
             &rec,
-            data.is_some(),
+            data,
             notes.texts(),
             total,
             owned + marked_allocated,
@@ -1493,6 +1493,7 @@ fn build_record(
         clusters_reallocated: owned + marked_allocated,
         state,
         runs: run_details,
+        confidence_parts,
         verdict,
         confidence: (confidence * 100.0).round() / 100.0,
         notes: note_texts,
@@ -1814,31 +1815,36 @@ fn verdict_of(
 /// strength of a bitmap that was never read.
 fn confidence(
     rec: &MftRecord,
-    has_data: bool,
+    data: Option<&ntfs::Attribute>,
     notes: &[String],
     total: u64,
     allocated: u64,
     unknown: u64,
     fn0: &ntfs::FileName,
-) -> f64 {
-    let mut score = 0.20; // the record parsed and its fixup array verified
-    if let Some(a) = rec.data() {
-        let _ = has_data;
-        score += 0.15;
+) -> (f64, crate::report::ConfidenceParts) {
+    // Named parts, so a reader can see which one carries the score. The number
+    // itself is their sum, capped below when nothing was verified byte for byte.
+    let mut parts = crate::report::ConfidenceParts {
+        record: 0.20, // the record parsed and its fixup array verified
+        ..Default::default()
+    };
+    if let Some(a) = data {
+        parts.size += 0.15;
         if a.data_size == fn0.real_size {
-            score += 0.10;
+            parts.size += 0.10;
         }
         if notes.is_empty() {
-            score += 0.25;
+            parts.notes = 0.25;
         }
         let judged = total.saturating_sub(unknown);
         if judged > 0 {
-            score += 0.30 * (1.0 - allocated as f64 / judged as f64);
+            parts.allocation = 0.30 * (1.0 - allocated as f64 / judged as f64);
         } else if !a.non_resident {
-            score += 0.30;
+            parts.allocation = 0.30;
         }
     }
-    score.min(1.0)
+    let _ = rec;
+    (parts.total().min(1.0), parts)
 }
 
 /// The highest score a record can reach without its content having been
