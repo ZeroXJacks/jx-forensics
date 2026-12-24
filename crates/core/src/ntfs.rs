@@ -171,6 +171,60 @@ pub fn apply_fixup(rec: &mut [u8], sector_size: usize) -> Result<()> {
     Ok(())
 }
 
+/// One entry of an `$ATTRIBUTE_LIST`: where one attribute of a file lives.
+///
+/// A record that fills up moves attributes into extension records, and this list
+/// is the only thing that says which record holds the rest of a stream. Without
+/// it, a file whose `$DATA` was moved reads as a file with no data at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttrListEntry {
+    pub atype: u32,
+    /// The first VCN this attribute covers: the position in the stream where
+    /// this piece starts.
+    pub lowest_vcn: u64,
+    /// The record that holds it, sequence in the high 16 bits.
+    pub file_ref: u64,
+    pub attr_id: u16,
+}
+
+impl AttrListEntry {
+    /// The record number, without the sequence.
+    pub fn record(&self) -> u64 {
+        self.file_ref & 0x0000_FFFF_FFFF_FFFF
+    }
+}
+
+/// Parse an `$ATTRIBUTE_LIST` value into its entries.
+///
+/// Entries are variable length; one that does not fit in the bytes left ends the
+/// list rather than being guessed at.
+pub fn parse_attribute_list(bytes: &[u8]) -> Vec<AttrListEntry> {
+    let mut out = Vec::new();
+    let mut at = 0usize;
+    while at + 0x1A <= bytes.len() {
+        let atype = u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+        if atype == AT_END || atype == 0 {
+            break;
+        }
+        let length = u16::from_le_bytes([bytes[at + 4], bytes[at + 5]]) as usize;
+        if length < 0x1A || at + length > bytes.len() {
+            break;
+        }
+        let lowest_vcn = u64::from_le_bytes([
+            bytes[at + 8], bytes[at + 9], bytes[at + 10], bytes[at + 11],
+            bytes[at + 12], bytes[at + 13], bytes[at + 14], bytes[at + 15],
+        ]);
+        let file_ref = u64::from_le_bytes([
+            bytes[at + 16], bytes[at + 17], bytes[at + 18], bytes[at + 19],
+            bytes[at + 20], bytes[at + 21], bytes[at + 22], bytes[at + 23],
+        ]);
+        let attr_id = u16::from_le_bytes([bytes[at + 24], bytes[at + 25]]);
+        out.push(AttrListEntry { atype, lowest_vcn, file_ref, attr_id });
+        at += length;
+    }
+    out
+}
+
 #[derive(Debug, Clone)]
 pub struct Attribute {
     pub atype: u32,
@@ -183,6 +237,10 @@ pub struct Attribute {
     /// Log2 of the clusters in one compression unit. Only meaningful on a
     /// non-resident stream that carries the compressed flag.
     pub compression_unit: u16,
+    /// The first VCN this attribute covers. Zero for the attribute in the base
+    /// record; nonzero for a continuation in an extension record, which is how
+    /// a stream too large for one record is described.
+    pub lowest_vcn: u64,
     pub alloc_size: u64,
     pub data_size: u64,
     pub init_size: u64,
@@ -469,6 +527,7 @@ pub fn parse_attributes(
             value: Vec::new(),
             runs: Vec::new(),
             compression_unit: 0,
+            lowest_vcn: 0,
             alloc_size: 0,
             data_size: 0,
             init_size: 0,
@@ -495,6 +554,7 @@ pub fn parse_attributes(
             // 2^this clusters. Windows always writes 4 (16 clusters); a record
             // that says something else is not one this decoder will guess about.
             attr.compression_unit = u16le(rec, pos + 0x22).unwrap_or(0);
+            attr.lowest_vcn = u64le(rec, pos + 0x10).unwrap_or(0);
             attr.alloc_size = u64le(rec, pos + 0x28).unwrap_or(0);
             attr.data_size = u64le(rec, pos + 0x30).unwrap_or(0);
             attr.init_size = u64le(rec, pos + 0x38).unwrap_or(0);

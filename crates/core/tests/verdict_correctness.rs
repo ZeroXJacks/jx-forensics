@@ -76,6 +76,22 @@ fn non_resident(runs: &[u8], alloc: u64, data: u64, init: u64) -> Vec<u8> {
     a
 }
 
+/// An `$ATTRIBUTE_LIST` value with one entry per (type, lowest VCN, record, id).
+fn attribute_list(entries: &[(u32, u64, u32, u16)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (atype, lowest_vcn, record, attr_id) in entries {
+        let at = out.len();
+        out.resize(at + 0x1A, 0);
+        out[at..at + 4].copy_from_slice(&atype.to_le_bytes());
+        out[at + 4..at + 6].copy_from_slice(&0x1Au16.to_le_bytes());
+        out[at + 8..at + 16].copy_from_slice(&lowest_vcn.to_le_bytes());
+        let file_ref = (1u64 << 48) | u64::from(*record);
+        out[at + 16..at + 24].copy_from_slice(&file_ref.to_le_bytes());
+        out[at + 24..at + 26].copy_from_slice(&attr_id.to_le_bytes());
+    }
+    out
+}
+
 fn file_name(parent: u64, name: &str, size: u64) -> Vec<u8> {
     let mut v = vec![0u8; 0x42 + name.len() * 2];
     put_u64(&mut v, 0, parent);
@@ -805,4 +821,55 @@ fn a_damaged_record_zero_falls_back_to_the_mft_mirror() {
         "records are still found: {:?}",
         names(&report.records)
     );
+}
+
+// ---- structural: $DATA that lives in an extension record -------------------
+
+#[test]
+fn a_record_whose_data_lives_in_an_extension_record_is_read() {
+    let mut v = Volume::new();
+    let ext_index = 25u32;
+    let ext = record(
+        1,
+        0x0000,
+        &[non_resident(&[0x11, 0x02, 30, 0x00], 8192, 8192, 8192)],
+    );
+    v.put_raw(ext_index, &ext);
+    let list = attribute_list(&[(0x80, 0, ext_index, 0)]);
+    let base = record(
+        1,
+        0x0000,
+        &[
+            resident(0x10, "", &[0u8; 48]),
+            resident(0x30, "", &file_name(5, "extended.bin", 8192)),
+            resident(0x20, "", &list),
+        ],
+    );
+    v.put_raw(24, &base);
+    for (cluster, byte) in [(30u64, 0x5Au8), (31, 0xA5)] {
+        let at = cluster as usize * CLUSTER;
+        for b in &mut v.bytes[at..at + CLUSTER] {
+            *b = byte;
+        }
+    }
+
+    let s = scratch("attribute-list");
+    let records = scan(&v, &s, true);
+    let rec = find(&records, "extended.bin");
+
+    assert_eq!(rec.size, 8192, "the size comes from the extension record");
+    assert_eq!(rec.data_runs, vec![(Some(30), 2)], "the runs come from the extension record");
+    assert!(
+        rec.notes.iter().any(|n| n.contains("$ATTRIBUTE_LIST")),
+        "the report says the data came from an extension record: {:?}",
+        rec.notes
+    );
+    let path = rec
+        .extracted
+        .as_ref()
+        .unwrap_or_else(|| panic!("the file is written: {:?}", rec.notes));
+    let bytes = std::fs::read(path).expect("read back");
+    assert_eq!(bytes.len(), 8192);
+    assert!(bytes[..4096].iter().all(|b| *b == 0x5A));
+    assert!(bytes[4096..].iter().all(|b| *b == 0xA5));
 }

@@ -695,6 +695,70 @@ fn owner_in(spans: &[(u64, u64, u32)], cluster: u64, skip: Option<u32>) -> Optio
     None
 }
 
+/// The `$DATA` an `$ATTRIBUTE_LIST` says lives in extension records, merged.
+///
+/// Runs are appended in VCN order: the first entry starts at VCN 0 and each
+/// continuation begins where the one before it ended, which is what makes the
+/// concatenation the stream and not a pile of runs. Returns the merged attribute
+/// and the extension records it came from.
+fn merge_extension_data(
+    reader: &mut MftReader<'_>,
+    list: &ntfs::Attribute,
+    index: u32,
+) -> Result<Option<(ntfs::Attribute, Vec<u32>)>> {
+    let bytes = if list.non_resident {
+        match read_attribute_bytes(reader, list)? {
+            Some(bytes) => bytes,
+            None => return Ok(None),
+        }
+    } else {
+        list.value.clone()
+    };
+    let mut entries: Vec<ntfs::AttrListEntry> = ntfs::parse_attribute_list(&bytes)
+        .into_iter()
+        .filter(|e| e.atype == ntfs::AT_DATA && e.record() != u64::from(index))
+        .collect();
+    if entries.is_empty() {
+        return Ok(None);
+    }
+    entries.sort_by_key(|e| e.lowest_vcn);
+    let mut merged: Option<ntfs::Attribute> = None;
+    let mut used: Vec<u32> = Vec::new();
+    for entry in entries {
+        let ext_index = entry.record();
+        if ext_index > u64::from(u32::MAX) {
+            continue;
+        }
+        let Some(ext) = reader.record(ext_index as u32)? else {
+            continue;
+        };
+        let Some(attr) = ext
+            .attrs
+            .iter()
+            .find(|a| a.atype == ntfs::AT_DATA && a.attr_id == entry.attr_id)
+        else {
+            continue;
+        };
+        match merged.as_mut() {
+            None => {
+                let mut first = attr.clone();
+                first.runs = attr.runs.clone();
+                merged = Some(first);
+            }
+            Some(into) => {
+                into.runs.extend(attr.runs.iter().cloned());
+                into.data_size = into.data_size.max(attr.data_size);
+                into.alloc_size = into.alloc_size.max(attr.alloc_size);
+                into.init_size = into.init_size.max(attr.init_size);
+            }
+        }
+        if !used.contains(&(ext_index as u32)) {
+            used.push(ext_index as u32);
+        }
+    }
+    Ok(merged.map(|a| (a, used)))
+}
+
 /// Read every record's extents once, before the scan judges anything.
 fn collect_extents(
     reader: &mut MftReader<'_>,
@@ -721,6 +785,13 @@ fn collect_extents(
                 continue;
             }
         };
+        // An extension record carries attributes for another record and has no
+        // name of its own. Its clusters are the base record's, and counting them
+        // here would make every file whose data was moved look like two deleted
+        // records fighting over the same extent.
+        if rec.filenames.is_empty() {
+            continue;
+        }
         let Some(attr) = rec.data() else { continue };
         if !attr.non_resident {
             continue;
@@ -817,7 +888,33 @@ fn build_record(
         }
     }
 
-    let data = rec.data();
+    // A record whose $DATA was moved into an extension record: the
+    // $ATTRIBUTE_LIST is the only thing that says where it went, and without it
+    // the file reads as a record with no data at all.
+    let mut moved: Option<(ntfs::Attribute, Vec<u32>)> = None;
+    if let Some(list) = rec
+        .attrs
+        .iter()
+        .find(|a| a.atype == ntfs::AT_ATTRIBUTE_LIST)
+    {
+        moved = merge_extension_data(reader, list, index)?;
+    }
+    let data_attr = moved.as_ref().map(|(a, _)| a).or_else(|| rec.data());
+    if let Some((_, used)) = moved.as_ref() {
+        notes.coded(
+            "ntfs.attribute_list",
+            &format!(
+                "the file's data is described by $ATTRIBUTE_LIST and lives in {} extension \
+                 record(s) ({}); the runs are merged in VCN order",
+                used.len(),
+                used.iter()
+                    .map(|i| i.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        );
+    }
+    let data = data_attr;
     let mut runs = Vec::new();
     let mut size = fn0.real_size;
     if let Some(a) = data {
@@ -979,7 +1076,15 @@ fn build_record(
         extent_problem.is_some(),
     );
     let mut verdict = verdict_of(
-        &rec, data.is_some(), total, owned, marked_allocated, marked_free, unknown, shared,
+        &rec,
+        data,
+        data.is_some(),
+        total,
+        owned,
+        marked_allocated,
+        marked_free,
+        unknown,
+        shared,
         extent_problem.as_deref(),
     );
     if (rec.parse_error.is_some() || rec.torn)
@@ -1234,8 +1339,14 @@ fn build_record(
                             _ => extract_refused = efs_verdict.clone(),
                         }
                     } else {
-                        let (digest, note, written_path) =
-                            extract_to_file(reader, &rec, bitmap, &out, opts.extract_unknown)?;
+                        let (digest, note, written_path) = extract_to_file(
+                            reader,
+                            &rec,
+                            data,
+                            bitmap,
+                            &out,
+                            opts.extract_unknown,
+                        )?;
                         if let Some(note) = note {
                             // A refusal is not just a note: nothing was written, and the
                             // record has to say so where a consumer looks for it.
@@ -1605,6 +1716,7 @@ fn classify(
 #[allow(clippy::too_many_arguments)]
 fn verdict_of(
     rec: &MftRecord,
+    data: Option<&ntfs::Attribute>,
     has_data: bool,
     total: u64,
     owned: u64,
@@ -1620,7 +1732,12 @@ fn verdict_of(
     if !has_data {
         return "no $DATA attribute left".to_string();
     }
-    let a = rec.data().unwrap();
+    // The attribute that carries the stream: the record's own, or the one an
+    // $ATTRIBUTE_LIST pointed at. Never `rec.data()` directly, because a record
+    // whose data was moved has none of its own and that is not a panic.
+    let Some(a) = data else {
+        return "no $DATA attribute left".to_string();
+    };
     if !a.non_resident {
         return "resident in MFT record (content survived in the record)".to_string();
     }
@@ -1740,11 +1857,13 @@ struct ExtractNote {
 fn extract_to_file(
     reader: &mut MftReader<'_>,
     rec: &MftRecord,
+    data: Option<&ntfs::Attribute>,
     bitmap: Option<&ClusterBitmap>,
     path: &Path,
     extract_unknown: bool,
 ) -> Result<(Option<String>, Option<ExtractNote>, Option<PathBuf>)> {
-    let a = match rec.data() {
+    let _ = rec;
+    let a = match data {
         Some(a) => a.clone(),
         None => {
             return Ok((
