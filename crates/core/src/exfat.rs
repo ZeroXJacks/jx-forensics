@@ -584,11 +584,25 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
 
             let first = set.first_cluster;
             let size = set.data_length;
-            let needed = if first >= 2 && size > 0 {
-                size.div_ceil(cluster_bytes) as u32
+            // The stream extension's length is attacker-controlled like the
+            // name: it can claim more clusters than the volume has. The claim is
+            // bounded before anything is walked or allocated, and the bound is
+            // reported rather than applied silently.
+            // In u64: a claimed length near u64::MAX truncated to u32 wraps to a
+            // small number, which would read as a modest file and hide the claim.
+            let claimed: u64 = if first >= 2 && size > 0 {
+                size.div_ceil(cluster_bytes)
             } else {
                 0
             };
+            let available: u64 = if first >= 2 && u64::from(first) < u64::from(boot.cluster_count) + 2
+            {
+                u64::from(boot.cluster_count) + 2 - u64::from(first)
+            } else {
+                0
+            };
+            let size_bounded = claimed > available;
+            let needed = if size_bounded { available } else { claimed }.min(u64::from(u32::MAX)) as u32;
 
             // The extent the record points at. It is judged whole, because the
             // verdict is about the record: a cluster a live file owns is exactly
@@ -633,6 +647,16 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
             }
 
             let mut notes = Notes::new();
+            if size_bounded {
+                notes.coded(
+                    "exfat.size_past_end",
+                    &format!(
+                        "the entry claims {claimed} cluster(s) of {size} byte(s), but the volume \
+                         holds only {available} cluster(s) from its first cluster; the claim is \
+                         bounded to what the volume has"
+                    ),
+                );
+            }
             if !set.has_stream {
                 notes.coded(
                     "exfat.stream_missing",
@@ -784,7 +808,9 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     && (unknown == 0 || opts.extract_unknown)
                     && !clusters.is_empty()
                 {
-                    let want = size as usize;
+                    // Only what the volume can give: the entry's size, bounded
+                    // by the clusters the volume holds from its first cluster.
+                    let want = (size as usize).min((needed as u64 * cluster_bytes) as usize);
                     let mut bytes = Vec::with_capacity(want);
                     for cluster in &clusters {
                         let off = boot.cluster_offset(*cluster);
