@@ -273,6 +273,9 @@ public sealed class ExtractViewModel : ObservableObject
     /// <summary>Set the destination without a picker, for the render test.</summary>
     public void ShowDestination(string path) => Destination = path;
 
+    /// <summary>Set a finished run's report path without running one, for the render test.</summary>
+    public void ShowReport(string path) => ReportPath = path;
+
     public bool HasDestination => !string.IsNullOrEmpty(_destination);
 
     public string DestinationText => string.IsNullOrEmpty(_destination) ? _loc.CommonNone : _destination!;

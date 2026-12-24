@@ -94,7 +94,16 @@ public class WindowSmokeTests
         var scan = LoadOutcome(ScanJsonl, VolumeJson);
         var vm = new MainWindowViewModel(new NullEngine(scan));
         vm.Source.ShowImage("/evidence/case-0412-laptop.dd");
-        vm.Extract.ShowDestination("/recovered/case-0412");
+        // A destination that exists on this machine, when the render is meant
+        // to show the pre-run conflict count: the count is about files that
+        // are really there, so a made-up path would render the empty case.
+        var destination = Environment.GetEnvironmentVariable("JX_DEST") ?? "/recovered/case-0412";
+        vm.Extract.ShowDestination(destination);
+        var report = Environment.GetEnvironmentVariable("JX_REPORT");
+        if (!string.IsNullOrEmpty(report))
+        {
+            vm.Extract.ShowReport(report);
+        }
         vm.Load(scan, "case-0412-laptop.dd");
 
         if (File.Exists(ExtractJsonl))
@@ -135,6 +144,8 @@ public class WindowSmokeTests
             ("results-ar-hc", Step.Results, ThemeKind.HighContrast, Lang.Arabic),
             ("source-ar-light", Step.Source, ThemeKind.Light, Lang.Arabic),
             ("extract-ar-light", Step.Extract, ThemeKind.Light, Lang.Arabic),
+            ("extract-clash-ar-light", Step.Extract, ThemeKind.Light, Lang.Arabic),
+            ("extract-clash-en-dark", Step.Extract, ThemeKind.Dark, Lang.English),
             ("about-ar-light", Step.About, ThemeKind.Light, Lang.Arabic),
             ("carved-ar-light", Step.Results, ThemeKind.Light, Lang.Arabic),
             ("carved-en-dark", Step.Results, ThemeKind.Dark, Lang.English),
