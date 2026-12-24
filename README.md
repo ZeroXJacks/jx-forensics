@@ -1,13 +1,52 @@
-# JX Forensics
+<p align="center">
+  <img src="assets/icon/png/app-256.png" width="112" alt="JX Forensics icon: three filled clusters joined by connector bars, a fourth cut off by a gap">
+</p>
 
-It recovers deleted files from a disk image, and tells you before extraction
-whether their data has been overwritten. Read-only, image-first, no network.
-Rust engine, command line, Avalonia desktop app.
+<h1 align="center">JX Forensics</h1>
 
-The free desktop and command-line downloads are on the
-[GitHub releases page](https://github.com/ZeroXJacks/jx-forensics/releases).
-The capabilities below are in v1.0.4. The engine reads images, not live disks,
-and never writes back to the source.
+<p align="center">
+  Recovers deleted files from a disk image and tells you, before extraction,<br>
+  whether each file's data is still intact or already overwritten.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ZeroXJacks/jx-forensics/releases/latest"><img alt="version" src="https://img.shields.io/github/v/release/ZeroXJacks/jx-forensics?style=flat&label=version&labelColor=2b2b2b&color=e8722a"></a>
+  <a href="https://github.com/ZeroXJacks/jx-forensics/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/ZeroXJacks/jx-forensics?style=flat&label=stars&labelColor=2b2b2b&color=e8722a"></a>
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%C2%B7%20Linux%20x64-3b6ea5?style=flat&labelColor=2b2b2b">
+  <img alt="stack" src="https://img.shields.io/badge/stack-Rust%20%C2%B7%20Avalonia-2f2f2f?style=flat&labelColor=2b2b2b">
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/ZeroXJacks/jx-forensics?style=flat&label=license&labelColor=2b2b2b&color=2ea44f"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/results.png" width="100%" alt="The JX Forensics results screen: six deleted records, each with a verdict and a confidence figure, with photo.jpg selected to show that all 25 of its clusters are now owned by another file">
+</p>
+
+JX Forensics reads a disk image and rebuilds what was deleted from it: the name,
+the path, the size, the deletion time, and a verdict on the data itself, so you
+know what is worth recovering before you recover anything. The free desktop and
+command-line downloads are on the
+[releases page](https://github.com/ZeroXJacks/jx-forensics/releases); the product
+page is [jx-forensics.pages.dev](https://jx-forensics.pages.dev). The
+capabilities below are in v1.0.4.
+
+## What it does
+
+- **Reads the image, never writes it.** `Image` has no write method, and
+  extraction refuses a destination inside the image path. Everything recovered
+  goes to a separate directory.
+- **Gives a verdict per deleted file before extraction.** Each record is marked
+  *data still free* (the clusters are unallocated and can be recovered),
+  *sectors partly taken*, *written over* (the clusters now belong to another
+  file, so the data is gone), or *resident* (the record holds the bytes itself).
+- **Computes the confidence.** Five observable factors per record, not a
+  percentage typed into a slide.
+- **Verifies what it extracts.** Each extracted file is hashed, so you can check
+  it against the record.
+- **Ships a CLI and a desktop app.** The desktop app runs the bundled CLI and
+  shows the same records, verdicts and hashes.
+
+It opens raw images (`dd`, `.img`, `.raw`) and E01/Ex01 sets. It does not touch a
+live disk: take an image first.
 
 ## What it does not do
 
@@ -88,6 +127,12 @@ connector bars, and a fourth cut off by a gap and drawn as an outline. It is the
 same icon in both editions, and it is generated from `assets/icon/icon.svg` -
 see `docs/build.md`.
 
+## Languages
+
+The desktop app is translated into eight languages: Arabic (right-to-left),
+English, French, Spanish, German, Russian, Simplified Chinese and Turkish. The
+CLI prints English.
+
 ## Layout
 
 ```
@@ -110,7 +155,7 @@ docs             architecture, output contract, build notes
 3. **Every number is computed.** Confidence is five observable factors, not a
    percentage someone typed into a slide.
 
-## Edition
+## Free and paid
 
 This is the free edition, and it is the whole engine: `$MFT` record scanning,
 path rebuild from parent references, cluster verdicts, extraction and the CLI,
