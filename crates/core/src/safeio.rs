@@ -319,12 +319,132 @@ pub fn create_new(path: &Path) -> Result<File> {
     }
 }
 
+/// A file being written under a temporary name in its own directory.
+///
+/// The bytes go to `<name>.jx-part-<pid>-<n>` and are moved to the real name
+/// only when the write is complete. A crash, a panic or a refusal mid-write
+/// leaves the temporary file and never a half file under the recovered name:
+/// a person who sees `holiday.jpg` in the output can believe it is the whole
+/// file, which is not true of a file that was still being written when the
+/// process stopped.
+///
+/// The publish step is `rename`, which is atomic within a directory. It is not
+/// `renameat2(RENAME_NOREPLACE)`, which this crate does not link against: the
+/// existence check just before the rename leaves a window, so the guarantee is
+/// "no file of ours is ever overwritten" and not "no file at all".
+pub struct Staged {
+    final_path: PathBuf,
+    temp_path: PathBuf,
+    file: Option<File>,
+    published: bool,
+}
+
+impl Staged {
+    /// Start a file that will be published at `final_path`.
+    pub fn create(final_path: &Path) -> Result<Staged> {
+        let dir = final_path.parent().unwrap_or_else(|| Path::new("."));
+        let name = final_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "recovered".to_string());
+        for attempt in 0..64u32 {
+            let temp_path = dir.join(format!(
+                ".{name}.jx-part-{}-{attempt}",
+                std::process::id()
+            ));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp_path)
+            {
+                Ok(file) => {
+                    return Ok(Staged {
+                        final_path: final_path.to_path_buf(),
+                        temp_path,
+                        file: Some(file),
+                        published: false,
+                    })
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => {
+                    return Err(Error::Other(format!(
+                        "cannot create {}: {e}",
+                        temp_path.display()
+                    )))
+                }
+            }
+        }
+        Err(Error::Other(format!(
+            "cannot find a free temporary name beside {}",
+            final_path.display()
+        )))
+    }
+
+    pub fn write_all(&mut self, bytes: &[u8]) -> Result<()> {
+        match self.file.as_mut() {
+            Some(f) => f.write_all(bytes).map_err(|e| {
+                Error::Other(format!("cannot write {}: {e}", self.temp_path.display()))
+            }),
+            None => Err(Error::Other(format!(
+                "{} was already published",
+                self.temp_path.display()
+            ))),
+        }
+    }
+
+    /// The path the bytes are in right now, for a caller that wants to look.
+    pub fn temp_path(&self) -> &Path {
+        &self.temp_path
+    }
+
+    /// Move the finished file to `path`, which must not already exist.
+    pub fn publish_to(mut self, path: &Path) -> Result<()> {
+        self.file = None;
+        if path.exists() {
+            let _ = std::fs::remove_file(&self.temp_path);
+            self.published = true;
+            return Err(Error::Other(format!(
+                "{} already exists: recovered bytes are never written over an existing file",
+                path.display()
+            )));
+        }
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| Error::Other(format!("cannot create {}: {e}", parent.display())))?;
+        }
+        std::fs::rename(&self.temp_path, path).map_err(|e| {
+            Error::Other(format!(
+                "cannot move {} to {}: {e}",
+                self.temp_path.display(),
+                path.display()
+            ))
+        })?;
+        self.published = true;
+        Ok(())
+    }
+
+    /// Move the finished file to the name it was created for.
+    pub fn publish(self) -> Result<()> {
+        let path = self.final_path.clone();
+        self.publish_to(&path)
+    }
+}
+
+impl Drop for Staged {
+    fn drop(&mut self) {
+        if !self.published {
+            self.file = None;
+            let _ = std::fs::remove_file(&self.temp_path);
+        }
+    }
+}
+
 /// Write a whole buffer to a new file, refusing to replace one that is there.
 pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
-    let mut file = create_new(path)?;
-    file.write_all(bytes)
-        .map_err(|e| Error::Other(format!("cannot write {}: {e}", path.display())))?;
-    Ok(())
+    // Staged: the file appears at its name only when every byte is there.
+    let mut staged = Staged::create(path)?;
+    staged.write_all(bytes)?;
+    staged.publish()
 }
 
 /// Whether `path`, as it stands on disk, is still inside `root`.
@@ -357,6 +477,46 @@ pub fn is_plain_relative(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_staged_file_that_is_dropped_leaves_nothing() {
+        let dir = std::env::temp_dir().join(format!("jx-stage-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let final_path = dir.join("recovered.bin");
+        let _ = std::fs::remove_file(&final_path);
+        {
+            let mut staged = Staged::create(&final_path).expect("staged");
+            staged.write_all(b"half a file").expect("write");
+            // Dropped without publishing: what a crash or a refusal leaves.
+        }
+        assert!(!final_path.exists(), "nothing appears under the recovered name");
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+            .unwrap_or_default();
+        assert!(left.is_empty(), "the temporary file goes too: {left:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn publishing_refuses_to_replace_a_file_that_is_there() {
+        let dir = std::env::temp_dir().join(format!("jx-stage2-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let final_path = dir.join("kept.bin");
+        std::fs::write(&final_path, b"already here").expect("existing");
+        let mut staged = Staged::create(&final_path).expect("staged");
+        staged.write_all(b"recovered").expect("write");
+        let error = staged.publish().expect_err("a taken name is refused");
+        assert!(
+            format!("{error}").contains("never written over"),
+            "the refusal says why: {error}"
+        );
+        assert_eq!(
+            std::fs::read(&final_path).expect("still there"),
+            b"already here",
+            "the existing file is untouched"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn dot_components_never_survive() {

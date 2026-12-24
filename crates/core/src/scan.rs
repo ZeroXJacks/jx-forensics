@@ -159,6 +159,11 @@ impl ScanReport {
                 Err(e) => out.push_str(&format!("{{\"error\":\"{e}\"}}\n")),
             }
         }
+        // A record the image would not return is not a record and is never
+        // written as one: it goes in its own line, under its own key, so a
+        // consumer that counts records does not count it and a consumer that
+        // checks coverage can still see the gap.
+        out.push_str(&unreadable_jsonl(&self.unreadable));
         out
     }
 }
@@ -502,8 +507,13 @@ fn scan_ntfs_volume(
         unreadable,
     };
     // The metadata log is read after the records: it is evidence about changes
-    // to records this scan has already reported, not a source of new ones.
-    report.logfile = Some(crate::logfile::read(&mut reader, 64 * 1024 * 1024)?);
+    // to records this scan has already reported, not a source of new ones. A
+    // log the image will not give back is a log this report does not have, not
+    // a reason to throw away every record already read.
+    match crate::logfile::read(&mut reader, 64 * 1024 * 1024) {
+        Ok(summary) => report.logfile = Some(summary),
+        Err(e) => note_unreadable(&mut report.unreadable, LOGFILE_RECORD, &e),
+    }
 
     if let Some(stage) = opts.pro.as_ref() {
         stage.carve(
@@ -520,6 +530,39 @@ fn scan_ntfs_volume(
         }
     }
     Ok(report)
+}
+
+/// The record number `$LogFile` has in the table, for a log that will not read.
+const LOGFILE_RECORD: u32 = 2;
+
+/// The unreadable records as JSONL lines, each under an `unreadable` key.
+pub fn unreadable_jsonl(list: &[UnreadableRecord]) -> String {
+    let mut out = String::new();
+    for u in list {
+        if let Ok(line) = serde_json::to_string(u) {
+            out.push_str("{\"unreadable\":");
+            out.push_str(&line);
+            out.push_str("}\n");
+        }
+    }
+    out
+}
+
+/// Remove the empty folders this tool had to make up for a record that was not
+/// written. Only names it invented (they start with '_') are removed, so a real
+/// folder the user chose is never touched, and only while they are empty.
+fn prune_invented_dirs(path: &Path) {
+    let mut dir = path.parent();
+    while let Some(d) = dir {
+        let invented = d
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with('_'));
+        if !invented || std::fs::remove_dir(d).is_err() {
+            break;
+        }
+        dir = d.parent();
+    }
 }
 
 /// Record one unreadable record, once per record number.
@@ -1109,7 +1152,7 @@ fn build_record(
                             _ => extract_refused = efs_verdict.clone(),
                         }
                     } else {
-                        let (digest, note) =
+                        let (digest, note, written_path) =
                             extract_to_file(reader, &rec, bitmap, &out, opts.extract_unknown)?;
                         if let Some(note) = note {
                             // A refusal is not just a note: nothing was written, and the
@@ -1121,9 +1164,11 @@ fn build_record(
                             }
                             notes.coded_with(note.code, note.text, &note.params);
                         }
+                        if let Some(path) = written_path {
+                            extracted = Some(path.display().to_string());
+                        }
                         if let Some(digest) = digest {
                             sha256 = Some(digest);
-                            extracted = Some(out.display().to_string());
                         }
 
                         // Alternate streams go beside the file, named
@@ -1616,7 +1661,7 @@ fn extract_to_file(
     bitmap: Option<&ClusterBitmap>,
     path: &Path,
     extract_unknown: bool,
-) -> Result<(Option<String>, Option<ExtractNote>)> {
+) -> Result<(Option<String>, Option<ExtractNote>, Option<PathBuf>)> {
     let a = match rec.data() {
         Some(a) => a.clone(),
         None => {
@@ -1627,6 +1672,7 @@ fn extract_to_file(
                     text: "no $DATA attribute left: nothing extracted".to_string(),
                     params: Vec::new(),
                 }),
+                None,
             ))
         }
     };
@@ -1634,7 +1680,11 @@ fn extract_to_file(
     // A resident stream lives inside the record, so it is already bounded.
     if !a.non_resident {
         crate::safeio::write_new(path, &a.value)?;
-        return Ok((Some(hex::encode(Sha256::digest(&a.value))), None));
+        return Ok((
+            Some(hex::encode(Sha256::digest(&a.value))),
+            None,
+            Some(path.to_path_buf()),
+        ));
     }
 
     // NTFS records how much of the stream was ever written: `init_size`, the
@@ -1645,21 +1695,35 @@ fn extract_to_file(
     let valid = a.init_size.min(a.data_size);
     if n == 0 {
         // Created, never replaced: an empty file is still a file that was there.
-        crate::safeio::create_new(path)?;
-        return Ok((Some(hex::encode(Sha256::digest([]))), None));
+        crate::safeio::write_new(path, &[])?;
+        return Ok((
+            Some(hex::encode(Sha256::digest([]))),
+            None,
+            Some(path.to_path_buf()),
+        ));
     }
 
     if a.is_compressed() {
-        return extract_compressed(reader, &a, bitmap, path, n);
+        let (digest, note) = extract_compressed(reader, &a, bitmap, path, n)?;
+        let written = if digest.is_some() {
+            Some(path.to_path_buf())
+        } else {
+            None
+        };
+        return Ok((digest, note, written));
     }
 
     let cluster_bytes = reader.boot.cluster_size as u64;
     let mut hasher = Sha256::new();
-    let mut file: Option<std::fs::File> = None;
+    let mut file: Option<crate::safeio::Staged> = None;
     let mut written = 0u64;
     let mut kept = 0u64;
     let mut taken = 0u64;
     let mut unjudged = 0u64;
+    // Byte ranges where the stream's own bytes are gone because another file
+    // owns them. The zeros written there keep every later byte at the offset
+    // the stream says it has, and the ranges are what the report calls a gap.
+    let mut gaps: Vec<(u64, u64)> = Vec::new();
 
     for run in &a.runs {
         match run.lcn {
@@ -1681,8 +1745,27 @@ fn extract_to_file(
                 while c < end {
                     match cluster_state(bitmap, c) {
                         AllocState::Allocated => {
-                            taken += 1;
-                            c += 1;
+                            // Another file owns these clusters now. Their bytes
+                            // are not written, but their place is kept: skipping
+                            // them would move every later byte earlier and hand
+                            // out a file that is not the file that was there.
+                            let gap_start = written;
+                            let mut gap_clusters = 0u64;
+                            while c < end
+                                && matches!(cluster_state(bitmap, c), AllocState::Allocated)
+                            {
+                                gap_clusters += 1;
+                                c += 1;
+                            }
+                            taken += gap_clusters;
+                            let mut left = gap_clusters * cluster_bytes;
+                            while left > 0 && written < valid {
+                                let want = left.min(EXTRACT_CHUNK_BYTES).min(valid - written);
+                                let zeros = vec![0u8; want as usize];
+                                write_chunk(path, &mut file, &zeros, &mut hasher, &mut written)?;
+                                left -= want;
+                            }
+                            gaps.push((gap_start, written - gap_start));
                             continue;
                         }
                         AllocState::Unknown if !extract_unknown => {
@@ -1735,22 +1818,11 @@ fn extract_to_file(
         // clusters whose owner is unknown is not this file's content, and a
         // refusal that leaves half a file on disk is not a refusal.
         let _ = kept;
+        // Dropping the staged file removes the temporary copy; the real name was
+        // never used.
+        drop(file);
         let _ = std::fs::remove_file(path);
-        // Directories created to hold it go too: an empty tree left behind is
-        // the same half-result as a partial file. Only names this tool had to
-        // make up (they start with '_') are pruned, so a real folder the user
-        // chose is never removed.
-        let mut dir = path.parent();
-        while let Some(d) = dir {
-            let invented = d
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with('_'));
-            if !invented || std::fs::remove_dir(d).is_err() {
-                break;
-            }
-            dir = d.parent();
-        }
+        prune_invented_dirs(path);
         return Ok((
             None,
             Some(ExtractNote {
@@ -1765,6 +1837,7 @@ fn extract_to_file(
                     ("total", (unjudged + taken + kept).to_string()),
                 ],
             }),
+            None,
         ));
     }
 
@@ -1804,10 +1877,31 @@ fn extract_to_file(
 
     if kept == 0 && taken > 0 {
         // Every cluster was taken: no file, no hash, and the note says why.
-        return Ok((None, note));
+        drop(file);
+        return Ok((None, note, None));
     }
 
-    Ok((Some(hex::encode(hasher.finalize())), note))
+    // Publish under the recovered name only when the content is whole. A file
+    // with gaps in it is published as `<name>.partial`, which is the name that
+    // says a person cannot take it at face value, and it carries no hash: a
+    // hash of a file with substituted zeros is not the hash of the file that
+    // was deleted.
+    let final_path = if gaps.is_empty() {
+        path.to_path_buf()
+    } else {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".partial");
+        path.with_file_name(name)
+    };
+    if let Some(staged) = file.take() {
+        staged.publish_to(&final_path)?;
+    }
+    let digest = if gaps.is_empty() {
+        Some(hex::encode(hasher.finalize()))
+    } else {
+        None
+    };
+    Ok((digest, note, Some(final_path)))
 }
 
 fn record_output(
@@ -1835,12 +1929,11 @@ fn cluster_state(bitmap: Option<&ClusterBitmap>, cluster: i64) -> AllocState {
 /// Append one chunk to the output, hashing exactly the bytes written.
 fn write_chunk(
     path: &Path,
-    file: &mut Option<std::fs::File>,
+    file: &mut Option<crate::safeio::Staged>,
     buf: &[u8],
     hasher: &mut Sha256,
     written: &mut u64,
 ) -> Result<()> {
-    use std::io::Write;
     if buf.is_empty() {
         return Ok(());
     }
@@ -1848,7 +1941,9 @@ fn write_chunk(
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        *file = Some(crate::safeio::create_new(path)?);
+        // Staged: the bytes land in a temporary file and only move to the
+        // recovered name when the record's content is whole.
+        *file = Some(crate::safeio::Staged::create(path)?);
     }
     if let Some(f) = file.as_mut() {
         f.write_all(buf)?;
@@ -1876,7 +1971,7 @@ fn extract_compressed(
     n: u64,
 ) -> Result<(Option<String>, Option<ExtractNote>)> {
     let mut hasher = Sha256::new();
-    let mut file: Option<std::fs::File> = None;
+    let mut file: Option<crate::safeio::Staged> = None;
     let mut written = 0u64;
     let outcome = {
         let mut sink = |buf: &[u8]| write_chunk(path, &mut file, buf, &mut hasher, &mut written);
@@ -1884,6 +1979,11 @@ fn extract_compressed(
     };
     match outcome {
         Ok(decoded) => {
+            // The decoded bytes are whole only now, so only now do they take
+            // the recovered name.
+            if let Some(staged) = file.take() {
+                staged.publish()?;
+            }
             let mut text = format!(
                 "the stream was stored in {} compression unit(s) and decoded from them; the bytes \
                  are the file's, not the compression units read as clusters",
@@ -1908,7 +2008,10 @@ fn extract_compressed(
             ))
         }
         Err(reason) => {
-            let _ = std::fs::remove_file(path);
+            // Dropping the staged file removes the temporary copy; nothing was
+            // ever published under the recovered name.
+            drop(file);
+            prune_invented_dirs(path);
             Ok((
                 None,
                 Some(ExtractNote {
@@ -1986,6 +2089,15 @@ fn decode_compressed(
             )));
         }
         for lcn in slice[..allocated].iter().flatten() {
+            // No $Bitmap means no way to tell whose clusters these are now. A
+            // compressed unit decoded from another file's clusters is exactly
+            // the wrong-content-under-the-right-name failure, so it is not
+            // decoded at all rather than decoded on a guess.
+            if bitmap.is_none() {
+                return Ok(Err(format!(
+                    "compression unit {unit} sits on cluster {lcn}, and the volume's $Bitmap could                      not be read, so the unit cannot be judged and is not decoded"
+                )));
+            }
             if let Some(bm) = bitmap {
                 match cluster_state(Some(bm), *lcn) {
                     AllocState::Allocated => {

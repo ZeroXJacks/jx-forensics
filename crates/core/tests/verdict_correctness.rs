@@ -210,6 +210,34 @@ impl Volume {
         self.put_record(6, &rec);
     }
 
+    /// Remove the `$Bitmap` record entirely: the volume has no allocation map.
+    fn drop_bitmap_record(&mut self) {
+        let zeros = vec![0u8; RECORD];
+        self.put_record(6, &zeros);
+    }
+
+    /// A deleted file whose stream is NTFS-compressed.
+    fn compressed_file(&mut self, name: &str, lcn: i64, clusters: u64, data: u64) -> u32 {
+        let index = self.record_slot();
+        let runs = vec![0x11u8, clusters as u8, lcn as u8, 0x00];
+        let mut attr = non_resident(&runs, data, data, data);
+        // Non-resident flags at 0x0C: 0x0001 is "compressed".
+        put_u16(&mut attr, 12, 0x0001);
+        // Compression unit size at 0x22: 4 means 16 clusters.
+        put_u16(&mut attr, 34, 4);
+        let rec = record(
+            1,
+            0x0000,
+            &[
+                resident(0x10, "", &[0u8; 48]),
+                resident(0x30, "", &file_name(5, name, data)),
+                attr,
+            ],
+        );
+        self.put_record(index, &rec);
+        index
+    }
+
     fn zero_bitmap(&mut self) {
         let base = 20 * CLUSTER;
         for b in &mut self.bytes[base..base + 8] {
@@ -613,4 +641,96 @@ fn a_truncated_image_reports_what_it_could_not_read() {
     let seen = names(&report.records);
     assert!(seen.contains(&"kept.bin".to_string()), "records before the cut are still reported: {seen:?}");
     assert!(seen.contains(&"lost.bin".to_string()), "records before the cut are still reported: {seen:?}");
+
+    // The gap has to reach the places a consumer reads, not only the report
+    // object: one JSONL line per unreadable record, under its own key so it is
+    // never mistaken for a recovered record.
+    let jsonl = report.to_jsonl();
+    let gap_lines: Vec<&str> = jsonl.lines().filter(|l| l.starts_with("{\"unreadable\":")).collect();
+    assert_eq!(
+        gap_lines.len(),
+        report.unreadable.len(),
+        "every unreadable record has a line: {jsonl}"
+    );
+    assert!(
+        gap_lines[0].contains("\"mft_record\":26"),
+        "the line names the record: {}",
+        gap_lines[0]
+    );
+    assert_eq!(
+        jsonl.lines().count() - gap_lines.len(),
+        report.records.len(),
+        "record lines and records agree"
+    );
+}
+
+// ---- 2. a partial file keeps its offsets, its name says partial ------------
+
+#[test]
+fn a_partial_file_keeps_true_offsets_and_is_named_partial() {
+    let mut v = Volume::new();
+    // Four clusters; the second one now belongs to another file. They sit clear
+    // of the $MFT and the $Bitmap, so writing them damages nothing.
+    v.mark_allocated(31, 32);
+    v.deleted_file("gappy.bin", 30, 4, 4 * 4096, 4 * 4096);
+    // The bytes that are still the file's, written into the volume.
+    for (cluster, byte) in [(30u64, 0xAAu8), (32, 0xCC), (33, 0xDD)] {
+        let at = cluster as usize * CLUSTER;
+        for b in &mut v.bytes[at..at + CLUSTER] {
+            *b = byte;
+        }
+    }
+
+    let s = scratch("partial-offsets");
+    let records = scan(&v, &s, true);
+    let rec = find(&records, "gappy.bin");
+
+    assert_eq!(rec.state, RecoveryState::Partial, "a gap is partial, not intact");
+    let path = rec
+        .extracted
+        .as_ref()
+        .unwrap_or_else(|| panic!("a partial file is still written: {:?}", rec.notes));
+    assert!(
+        path.ends_with("gappy.bin.partial"),
+        "the name says the file has a hole: {path}"
+    );
+    assert!(
+        rec.sha256.is_none(),
+        "a file with substituted zeros carries no hash of the deleted file"
+    );
+    let bytes = std::fs::read(path).expect("read back");
+    assert_eq!(bytes.len(), 4 * 4096, "the file keeps the size the record states");
+    assert!(bytes[..4096].iter().all(|b| *b == 0xAA), "first cluster is the file's");
+    assert!(
+        bytes[4096..8192].iter().all(|b| *b == 0),
+        "the taken cluster is zeros, not the next cluster's bytes shifted down"
+    );
+    assert!(bytes[8192..12288].iter().all(|b| *b == 0xCC), "third cluster is at its own offset");
+    assert!(bytes[12288..].iter().all(|b| *b == 0xDD), "fourth cluster is at its own offset");
+}
+
+// ---- 7. a compressed stream is not decoded without an allocation map -------
+
+#[test]
+fn a_compressed_stream_with_no_bitmap_is_refused() {
+    let mut v = Volume::new();
+    v.compressed_file("packed.bin", 8, 1, 4096);
+    v.drop_bitmap_record();
+
+    let s = scratch("compressed-no-bitmap");
+    let records = scan(&v, &s, true);
+    let rec = find(&records, "packed.bin");
+
+    assert_eq!(rec.state, RecoveryState::Refused, "the unit is not judged, so not decoded");
+    assert!(rec.extracted.is_none(), "nothing is written: {:?}", rec.extracted);
+    let refused = rec.extract_refused.clone().unwrap_or_default();
+    assert!(
+        refused.contains("$Bitmap"),
+        "the refusal says what is missing: {refused}"
+    );
+    let out = s.0.join("out");
+    let left: Vec<_> = std::fs::read_dir(&out)
+        .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "a refusal leaves nothing behind: {left:?}");
 }

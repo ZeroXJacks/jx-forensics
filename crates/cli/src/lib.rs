@@ -361,11 +361,20 @@ fn run(cli: Cli, pro: Option<&dyn ProFactory>) -> Result<ExitCode, Box<dyn std::
             let report = scan_image(&image, &opts)?;
             if let Some(writer) = stream_writer.as_ref() {
                 if let Ok(mut out) = writer.lock() {
+                    // The records are out; the gaps go out too, marked as gaps,
+                    // so a stream consumer sees the same coverage as a report
+                    // reader. They are written after the records so nothing in
+                    // the record stream is out of order.
+                    let gaps = jx_forensics_core::scan::unreadable_jsonl(&report.unreadable);
+                    if !gaps.is_empty() {
+                        let _ = out.write_all(gaps.as_bytes());
+                    }
                     let _ = out.flush();
                 }
             }
             let stream_count = streamed.load(std::sync::atomic::Ordering::Relaxed);
             print_volume(&report.volume);
+            print_unreadable(&report.unreadable);
             print_volume_source(report.volume_source.as_ref());
             print_pro(&report.pro, report.journal.as_ref());
             print_journal(report.journal.as_ref());
@@ -836,6 +845,27 @@ fn print_journal(j: Option<&jx_forensics_core::report::JournalSummary>) {
         if let (Some(a), Some(b)) = (&j.first_time, &j.last_time) {
             println!("           : window {a} .. {b}");
         }
+    }
+}
+
+/// The records the image would not give back.
+///
+/// Printed next to the volume, before any record: a scan that silently covered
+/// less than the table names is the failure this exists to prevent, so the gap
+/// is stated where a person reads the scan, not only in the JSON.
+fn print_unreadable(list: &[jx_forensics_core::scan::UnreadableRecord]) {
+    if list.is_empty() {
+        return;
+    }
+    println!(
+        "unreadable : {} MFT record(s) the image would not return",
+        list.len()
+    );
+    for u in list.iter().take(10) {
+        println!("             #{:<8} {}", u.mft_record, u.error);
+    }
+    if list.len() > 10 {
+        println!("             ... and {} more", list.len() - 10);
     }
 }
 
