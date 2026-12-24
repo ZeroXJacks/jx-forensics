@@ -92,11 +92,95 @@ fn image_of(scratch: &Scratch, edit: impl FnOnce(&mut Vec<u8>)) -> PathBuf {
     path
 }
 
-/// Offset of the record inside the image.
-fn record_at(image: &[u8], index: u32) -> usize {
-    let mft_lcn = u64::from_le_bytes(image[0x30..0x38].try_into().unwrap());
+/// The `$MFT` as runs of the image, read from record 0's own `$DATA`.
+///
+/// A record's place in the image is not `mft_lcn + index * size` once the table
+/// is fragmented: the table is a stream, and the stream is what the runs
+/// describe. Patching an image by the linear guess writes into whatever cluster
+/// happens to sit there and leaves the record the scan reads untouched, which is
+/// exactly how an earlier version of these tests failed.
+fn mft_runs(image: &[u8]) -> Vec<(u64, u64)> {
     let cluster = image[0x0D] as u64 * 512;
-    (mft_lcn * cluster) as usize + index as usize * 1024
+    let mft_lcn = u64::from_le_bytes(image[0x30..0x38].try_into().unwrap());
+    let rec_size = {
+        let c = image[0x40] as i8;
+        if c > 0 {
+            1u64 << c
+        } else {
+            1u64 << (-c as u32)
+        }
+    };
+    let base = (mft_lcn * cluster) as usize;
+    let mut rec = image[base..base + rec_size as usize].to_vec();
+    let usa_off = u16::from_le_bytes([rec[4], rec[5]]) as usize;
+    let count = u16::from_le_bytes([rec[6], rec[7]]) as usize;
+    for i in 1..count {
+        let saved = [rec[usa_off + i * 2], rec[usa_off + i * 2 + 1]];
+        rec[i * 512 - 2..i * 512].copy_from_slice(&saved);
+    }
+    let mut pos = u16::from_le_bytes([rec[0x14], rec[0x15]]) as usize;
+    let used = u32::from_le_bytes([rec[0x18], rec[0x19], rec[0x1A], rec[0x1B]]) as usize;
+    while pos + 8 <= used {
+        let atype = u32::from_le_bytes(rec[pos..pos + 4].try_into().unwrap());
+        if atype == 0xFFFF_FFFF {
+            break;
+        }
+        if atype == 0x80 && rec[pos + 8] == 1 {
+            let run_off = u16::from_le_bytes([rec[pos + 32], rec[pos + 33]]) as usize;
+            let mut runs = Vec::new();
+            let mut at = pos + run_off;
+            let mut lcn: i64 = 0;
+            loop {
+                let header = rec[at];
+                if header == 0 {
+                    break;
+                }
+                // NTFS runlist header: low nibble is the length field's width,
+                // high nibble is the offset field's width.
+                let len_bytes = (header & 0x0F) as usize;
+                let off_bytes = ((header >> 4) & 0x0F) as usize;
+                let mut len: u64 = 0;
+                for i in 0..len_bytes {
+                    len |= (rec[at + 1 + i] as u64) << (8 * i);
+                }
+                let mut delta: i64 = 0;
+                for i in 0..off_bytes {
+                    delta |= (rec[at + 1 + len_bytes + i] as i64) << (8 * i);
+                }
+                if off_bytes > 0 && (delta & (1 << (8 * off_bytes - 1))) != 0 {
+                    delta -= 1 << (8 * off_bytes);
+                }
+                lcn += delta;
+                runs.push((lcn as u64, len));
+                at += 1 + len_bytes + off_bytes;
+            }
+            return runs;
+        }
+        pos += u32::from_le_bytes(rec[pos + 4..pos + 8].try_into().unwrap()) as usize;
+    }
+    panic!("$MFT record 0 has a non-resident $DATA runlist");
+}
+
+/// Offset of a record inside the image, through the `$MFT` runlist.
+fn record_at(image: &[u8], index: u32) -> usize {
+    let cluster = image[0x0D] as u64 * 512;
+    let rec_size = {
+        let c = image[0x40] as i8;
+        if c > 0 {
+            1u64 << c
+        } else {
+            1u64 << (-c as u32)
+        }
+    };
+    let mut offset = u64::from(index) * rec_size;
+    for (lcn, len) in mft_runs(image) {
+        let run_bytes = len * cluster;
+        if offset < run_bytes {
+            return (lcn * cluster + offset) as usize;
+        }
+        offset -= run_bytes;
+    }
+    panic!("record {index} is past the end of the $MFT runs");
 }
 
 /// Rewrite one attribute's type in a record, leaving the record valid.
@@ -134,6 +218,46 @@ fn retype_attribute(image: &mut [u8], index: u32, from: u32, to: u32) {
         rec[i * 512 - 2..i * 512].copy_from_slice(&usn);
     }
     image[base..base + 1024].copy_from_slice(&rec);
+}
+
+/// Point a record's first data run at `lcn`, leaving the record valid.
+fn set_first_run_lcn(image: &mut [u8], index: u32, lcn: u64) {
+    let base = record_at(image, index);
+    let mut rec = image[base..base + 1024].to_vec();
+    let usa_off = u16::from_le_bytes([rec[4], rec[5]]) as usize;
+    let count = u16::from_le_bytes([rec[6], rec[7]]) as usize;
+    for i in 1..count {
+        let saved = [rec[usa_off + i * 2], rec[usa_off + i * 2 + 1]];
+        rec[i * 512 - 2..i * 512].copy_from_slice(&saved);
+    }
+    let mut pos = u16::from_le_bytes([rec[0x14], rec[0x15]]) as usize;
+    let used = u32::from_le_bytes([rec[0x18], rec[0x19], rec[0x1A], rec[0x1B]]) as usize;
+    while pos + 8 <= used {
+        let atype = u32::from_le_bytes(rec[pos..pos + 4].try_into().unwrap());
+        if atype == 0xFFFF_FFFF {
+            break;
+        }
+        if atype == 0x80 && rec[pos + 8] == 1 {
+            let run_off = u16::from_le_bytes([rec[pos + 32], rec[pos + 33]]) as usize;
+            let header = rec[pos + run_off];
+            let len_bytes = (header & 0x0F) as usize;
+            let off_bytes = ((header >> 4) & 0x0F) as usize;
+            for i in 0..off_bytes {
+                rec[pos + run_off + 1 + len_bytes + i] = ((lcn >> (8 * i)) & 0xFF) as u8;
+            }
+            let usn = [rec[usa_off], rec[usa_off + 1]];
+            for i in 1..count {
+                let tail = [rec[i * 512 - 2], rec[i * 512 - 1]];
+                rec[usa_off + i * 2] = tail[0];
+                rec[usa_off + i * 2 + 1] = tail[1];
+                rec[i * 512 - 2..i * 512].copy_from_slice(&usn);
+            }
+            image[base..base + 1024].copy_from_slice(&rec);
+            return;
+        }
+        pos += u32::from_le_bytes(rec[pos + 4..pos + 8].try_into().unwrap()) as usize;
+    }
+    panic!("the record has a non-resident $DATA");
 }
 
 fn scan(path: &Path, extract: Option<PathBuf>) -> jx_forensics_core::ScanReport {
@@ -448,5 +572,41 @@ fn a_pfx_given_without_its_password_is_refused_and_names_the_option() {
     assert!(
         text.contains("was not modified"),
         "and says the file was left alone: {text}"
+    );
+}
+
+/// Case 11 of the review list: an encrypted record whose clusters were reused
+/// used to return nothing, so the file vanished from the report entirely.
+///
+/// The record is pointed at cluster 4, inside the `$MFT`, which the volume's own
+/// `$Bitmap` marks allocated. An earlier version of this test patched raw bytes
+/// by a linear guess at the record's offset and silently patched the wrong
+/// cluster, which is why the record position now comes from the `$MFT` runlist.
+#[test]
+fn an_encrypted_record_whose_clusters_were_reused_is_still_reported() {
+    let scratch = scratch("efs-blocked");
+    let path = image_of(&scratch, |bytes| set_first_run_lcn(bytes, EFS_RECORD, 4));
+    let report = scan_with_key(&path, Some(scratch.0.join("out")), key("efs-test-key.pem"));
+
+    let record = report
+        .records
+        .iter()
+        .find(|r| r.mft_record == EFS_RECORD)
+        .unwrap_or_else(|| {
+            panic!(
+                "the encrypted record is still in the report; records: {:?}",
+                report.records.iter().map(|r| r.mft_record).collect::<Vec<_>>()
+            )
+        });
+    assert_eq!(
+        record.state,
+        jx_forensics_core::RecoveryState::Refused,
+        "reused clusters are a refusal, not a disappearance"
+    );
+    assert!(record.extracted.is_none(), "no bytes were written");
+    let reason = record.extract_refused.clone().unwrap_or_default();
+    assert!(
+        reason.contains("belongs to another file"),
+        "the refusal says why: {reason}"
     );
 }

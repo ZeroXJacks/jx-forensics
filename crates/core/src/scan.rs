@@ -1091,9 +1091,15 @@ fn build_record(
                                             }
                                         }
                                         if let Some(reason) = blocked {
-                                            extract_refused = Some(reason);
-                                            return Ok(None);
-                                        }
+                                            // The record is still a record: it is reported,
+                                            // refused, with the reason. Returning nothing here
+                                            // would drop an encrypted file from the report
+                                            // because the clusters under it were reused, which
+                                            // is the case a person most needs to see.
+                                            extract_refused = Some(reason.clone());
+                                            verdict = reason;
+                                            state = RecoveryState::Refused;
+                                        } else {
                                         let cipher =
                                             read_attribute_bytes(reader, &attr)?.unwrap_or_default();
                                         match crate::efs::key::decrypt_stream(&file_key, &cipher) {
@@ -1139,6 +1145,7 @@ fn build_record(
                                                     file_key.entry.thumbprint
                                                 ));
                                             }
+                                        }
                                         }
                                     }
                                     Err(e) => {
