@@ -545,6 +545,15 @@ NEW.update({
         "Çıkarma ilkinde duracak."),
 })
 
+NEW.update({
+    # Post-run summary, Dec 24 2026: an unknown or refused record used to be
+    # folded into the skipped count, so the summary could not say how many
+    # files were held back for a reason that matters to a reader of the report.
+    "ext.w.unknown": (
+        "غير معروف", "Unknown", "Inconnu", "Desconocido", "Unbekannt",
+        "Неизвестно", "未知", "Bilinmiyor"),
+})
+
 def main():
     table = read_table()
     before = len(table)

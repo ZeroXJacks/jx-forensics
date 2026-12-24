@@ -123,7 +123,11 @@ public class ExtractVerifyTests
 
         Assert.Equal("0", vm.VerifiedText);
         Assert.Equal("0", vm.FailedText);
-        Assert.Equal("1", vm.SkippedText);
+        // A refused record is not a file that was in the way: it has its own
+        // count, because "held back, and why" is what a reader of the summary
+        // needs to answer.
+        Assert.Equal("0", vm.SkippedText);
+        Assert.Equal("1", vm.RefusedText);
         Assert.True(vm.Log[0].IsSkipped);
         Assert.Equal(Localization.T("ext.st.refused"), vm.Log[0].StateText);
         Assert.Contains("compressed", vm.Log[0].Note, StringComparison.Ordinal);

@@ -52,6 +52,8 @@ public sealed class ExtractViewModel : ObservableObject
     private int _done;
     private int _failed;
     private int _skipped;
+    private int _refused;
+    private int _unknown;
     private int _verified;
     private int _mismatch;
     private int _total;
@@ -279,6 +281,17 @@ public sealed class ExtractViewModel : ObservableObject
 
     public string SkippedText => _skipped.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Records the engine would not write because it could not decode or
+    /// decrypt the stream. They are not failures of the run and they are not
+    /// files that were in the way, so they have their own count: a reader of
+    /// the summary needs to know how many files were held back and why.
+    /// </summary>
+    public string RefusedText => _refused.ToString("N0", CultureInfo.InvariantCulture);
+
+    /// <summary>Records whose allocation the engine could not judge, so it wrote nothing.</summary>
+    public string UnknownText => _unknown.ToString("N0", CultureInfo.InvariantCulture);
+
     public string VerifiedText => _verified.ToString("N0", CultureInfo.InvariantCulture);
 
     /// <summary>Files whose bytes on disk did not hash to what the engine reported.</summary>
@@ -314,6 +327,8 @@ public sealed class ExtractViewModel : ObservableObject
         _done = 0;
         _failed = 0;
         _skipped = 0;
+        _refused = 0;
+        _unknown = 0;
         _verified = 0;
         _mismatch = 0;
         _bytes = 0;
@@ -452,6 +467,8 @@ public sealed class ExtractViewModel : ObservableObject
         _done = 0;
         _failed = 0;
         _skipped = 0;
+        _refused = 0;
+        _unknown = 0;
         _verified = 0;
         _mismatch = 0;
         _bytes = 0;
@@ -590,7 +607,15 @@ public sealed class ExtractViewModel : ObservableObject
                 _failed++;
             }
         }
-        else if (nothing || overwritten || refused)
+        else if (refused)
+        {
+            _refused++;
+        }
+        else if (unknown)
+        {
+            _unknown++;
+        }
+        else if (nothing || overwritten)
         {
             _skipped++;
         }
@@ -670,6 +695,8 @@ public sealed class ExtractViewModel : ObservableObject
         Raise(nameof(DoneText));
         Raise(nameof(FailedText));
         Raise(nameof(SkippedText));
+        Raise(nameof(RefusedText));
+        Raise(nameof(UnknownText));
         Raise(nameof(VerifiedText));
         Raise(nameof(MismatchText));
         Raise(nameof(BytesText));

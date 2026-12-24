@@ -124,6 +124,7 @@ public sealed class Loc
     public string ExtWFailed => Localization.T("ext.w.failed");
     public string ExtWFiles => Localization.T("ext.w.files");
     public string ExtWSize => Localization.T("ext.w.size");
+    public string ExtWUnknown => Localization.T("ext.w.unknown");
     public string ExtWVerified => Localization.T("ext.w.verified");
     public string ExtWVerifiedD => Localization.T("ext.w.verified.d");
     public string ExtWrittenT => Localization.T("ext.written.t");

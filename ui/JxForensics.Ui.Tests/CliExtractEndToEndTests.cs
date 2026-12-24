@@ -108,8 +108,10 @@ public class CliExtractEndToEndTests
         // is re-hashed on disk before it counts as verified.
         Assert.Equal("4", vm.VerifiedText);
         Assert.Equal("0", vm.FailedText);
-        // Two directories and the refused stream: nothing to write, and said so.
-        Assert.Equal("3", vm.SkippedText);
+        // Two directories, one refused stream: nothing to write, and said so.
+        // The refused one is counted where it belongs, not with the skips.
+        Assert.Equal("2", vm.SkippedText);
+        Assert.Equal("1", vm.RefusedText);
         Assert.Contains(vm.Log, r => r.IsSkipped && r.Name == "packed.bin" && r.Note.Contains("LZNT1"));
 
         Assert.Equal(

@@ -317,6 +317,16 @@
             <TextBlock Grid.Column="1" Text="{Binding SkippedText}" Classes="mono" FontSize="11"
                        VerticalAlignment="Center" />
           </Grid>
+          <Grid ColumnDefinitions="*,Auto" Height="28">
+            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtStRefused}" Classes="label" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding RefusedText}" Classes="mono" FontSize="11"
+                       VerticalAlignment="Center" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" Height="28">
+            <TextBlock Grid.Column="0" Text="{Binding Loc.ExtWUnknown}" Classes="label" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding UnknownText}" Classes="mono" FontSize="11"
+                       VerticalAlignment="Center" />
+          </Grid>
         </StackPanel>
 
         <Border Grid.Row="3" Padding="16,14" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
