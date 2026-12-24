@@ -360,6 +360,9 @@ public sealed class ResultsViewModel : ObservableObject
 
     public string SelectedOwner => _selected?.OwnerText ?? _loc.CommonNone;
 
+    /// <summary>The confidence number's named parts, for the detail panel.</summary>
+    public string SelectedConfidenceParts => _selected?.ConfidencePartsText ?? string.Empty;
+
     public string SelectedStateTitle => _selected?.StateTitle ?? _loc.CommonNone;
 
     public string SelectedVerdictDetail => _selected?.VerdictDetail ?? string.Empty;
@@ -578,6 +581,7 @@ public sealed class ResultsViewModel : ObservableObject
         Raise(nameof(SelectedLayout));
         Raise(nameof(SelectedRecord));
         Raise(nameof(SelectedOwner));
+        Raise(nameof(SelectedConfidenceParts));
         Raise(nameof(SelectedStateTitle));
         Raise(nameof(SelectedVerdictDetail));
         Raise(nameof(SelectedEngineVerdict));

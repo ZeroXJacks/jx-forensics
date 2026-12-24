@@ -414,6 +414,12 @@
                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
                          HorizontalAlignment="Left" TextWrapping="Wrap" />
             </Grid>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
+              <TextBlock Grid.Column="0" Text="{Binding Loc.R2Confidence}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock Grid.Column="1" Text="{Binding SelectedConfidenceParts}" Classes="mono" FontSize="10.5"
+                         Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
+                         HorizontalAlignment="Left" TextWrapping="Wrap" FlowDirection="LeftToRight" />
+            </Grid>
           </StackPanel>
 
           <!-- the audit tab: the record as the engine wrote it, verbatim -->

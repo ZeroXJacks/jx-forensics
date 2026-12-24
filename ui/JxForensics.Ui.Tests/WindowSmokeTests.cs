@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Headless.XUnit;
 using JxForensics.Ui;
 using JxForensics.Ui.Models;
@@ -194,6 +196,28 @@ public class WindowSmokeTests
             var frame = window.CaptureRenderedFrame();
             Assert.NotNull(frame);
             frame!.Save(Path.Combine(ShotsDir, shot.Name + ".png"));
+        }
+
+        // One frame with a control focused, so the focus ring is looked at rather
+        // than assumed: the style exists in the theme, and this is the only way to
+        // see that it reaches a real control on a real screen.
+        while (vm.Language != Lang.English)
+        {
+            vm.ToggleLanguageCommand.Execute(null);
+        }
+        vm.SetTheme(ThemeKind.Dark);
+        vm.Step = Step.Results;
+        await Task.Yield();
+        var target = window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyEnabled);
+        if (target is not null)
+        {
+            // Tab is what sets :focus-visible: a programmatic Focus() alone does
+            // not, which is why the first attempt at this frame showed no ring.
+            target.Focus(NavigationMethod.Tab);
+            await Task.Yield();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            frame!.Save(Path.Combine(ShotsDir, "focus-en-dark.png"));
         }
     }
 

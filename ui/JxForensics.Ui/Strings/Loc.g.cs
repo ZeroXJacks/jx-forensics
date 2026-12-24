@@ -280,6 +280,7 @@ public sealed class Loc
     public string R2Notuse => Localization.T("r2.notuse");
     public string R2Other => Localization.T("r2.other");
     public string R2Owner => Localization.T("r2.owner");
+    public string R2Confidence => Localization.T("r2.confidence");
     public string R2Part => Localization.T("r2.part");
     public string R2Preview => Localization.T("r2.preview");
     public string R2PvNote => Localization.T("r2.pv.note");

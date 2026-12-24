@@ -13,6 +13,8 @@ TABLE = 'ui/JxForensics.Ui/Strings/StringTable.g.cs'
 LOC = 'ui/JxForensics.Ui/Strings/Loc.g.cs'
 
 NEW = {
+    # Usability pass, Dec 24 2026: the confidence number now says what it is made of.
+    "r2.confidence": ("درجة الثقة", "Confidence", "Confiance", "Confianza", "Vertrauen", "Уверенность", "置信度", "Güven"),
     # Usability pass, Dec 20 2026: a first-run path in plain words on the opening
     # screen, and the paid capabilities stated where they appear, each one line,
     # instead of the old "not in this build" that was false in the paid edition.

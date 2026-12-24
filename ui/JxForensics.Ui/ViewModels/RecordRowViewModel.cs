@@ -101,6 +101,25 @@ public sealed class RecordRowViewModel
 
     public string ConfidenceText => Math.Round(_record.Confidence * 100).ToString("0", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// The named parts behind the confidence number. English words for now: the
+    /// labels are not in the string table yet, so this reads as in-progress in a
+    /// non-English screen rather than pretending to be finished.
+    /// </summary>
+    public string ConfidencePartsText
+    {
+        get
+        {
+            var p = _record.ConfidenceParts;
+            if (p is null)
+            {
+                return string.Empty;
+            }
+            static string F(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
+            return $"record {F(p.Record)} · size {F(p.Size)} · notes {F(p.Notes)} · allocation {F(p.Allocation)}";
+        }
+    }
+
     /// <summary>Runs as fractions of the whole volume, for the rail and the map.</summary>
     public IReadOnlyList<RunSpan> Runs
     {

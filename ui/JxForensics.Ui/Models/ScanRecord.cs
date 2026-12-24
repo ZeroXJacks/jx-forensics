@@ -42,6 +42,9 @@ public sealed class ScanRecord
 
     [JsonPropertyName("confidence")] public double Confidence { get; set; }
 
+    /// <summary>What the confidence number is made of, as the engine reports it.</summary>
+    [JsonPropertyName("confidence_parts")] public ConfidenceParts? ConfidenceParts { get; set; }
+
     [JsonPropertyName("notes")] public List<string>? Notes { get; set; }
 
     /// <summary>
@@ -167,4 +170,13 @@ public sealed class NoteCode
     [JsonPropertyName("code")] public string Code { get; set; } = string.Empty;
 
     [JsonPropertyName("params")] public Dictionary<string, string>? Params { get; set; }
+}
+
+/// <summary>The named parts of a record's confidence score.</summary>
+public sealed class ConfidenceParts
+{
+    [JsonPropertyName("record")] public double Record { get; set; }
+    [JsonPropertyName("size")] public double Size { get; set; }
+    [JsonPropertyName("notes")] public double Notes { get; set; }
+    [JsonPropertyName("allocation")] public double Allocation { get; set; }
 }
