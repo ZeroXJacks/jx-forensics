@@ -55,6 +55,36 @@ fn scratch(name: &str) -> Scratch {
     Scratch(dir)
 }
 
+/// Rewrite one deleted entry's size field to `size`, as a damaged or hostile
+/// volume would, and return the name the entry had.
+fn set_first_deleted_entry_size(bytes: &mut [u8], size: u32) -> String {
+    let bps = u16::from_le_bytes([bytes[11], bytes[12]]) as usize;
+    let reserved = u16::from_le_bytes([bytes[14], bytes[15]]) as usize;
+    let fats = bytes[16] as usize;
+    let fat_sectors = u16::from_le_bytes([bytes[22], bytes[23]]) as usize;
+    let root_off = (reserved + fats * fat_sectors) * bps;
+    let mut at = root_off;
+    while at + 32 <= bytes.len() {
+        if bytes[at] == 0x00 {
+            break;
+        }
+        if bytes[at] == 0xE5 && bytes[at + 11] != 0x0F {
+            // 8.3: the first character is 0xE5, then seven more name bytes and
+            // the three-byte extension.
+            let name: String = bytes[at + 1..at + 8]
+                .iter()
+                .map(|b| *b as char)
+                .collect::<String>()
+                .trim()
+                .to_string();
+            bytes[at + 0x1C..at + 0x20].copy_from_slice(&size.to_le_bytes());
+            return name;
+        }
+        at += 32;
+    }
+    panic!("the fixture has a deleted entry in its root directory");
+}
+
 fn scan(scratch: &Scratch) -> (Vec<RecoveredRecord>, PathBuf) {
     let gz = fixture_dir().join("jx-forensics-fat12.img.gz");
     let mut file = std::fs::File::open(&gz).expect("fat12 fixture present");
@@ -206,5 +236,54 @@ fn the_notes_carry_this_width_not_another_one() {
                 r.name
             );
         }
+    }
+}
+
+/// Case 8 of the review list: a size field larger than the volume.
+///
+/// The entry's size is as attacker-controlled as its name. Four gigabytes of
+/// claimed clusters on a 1.44 MB volume used to mean a four-gigabyte allocation
+/// and a read past the end of the image; it now means a bounded claim that the
+/// report states.
+#[test]
+fn a_size_field_larger_than_the_volume_is_bounded_and_reported() {
+    let scratch = scratch("size-bounds");
+    let gz = fixture_dir().join("jx-forensics-fat12.img.gz");
+    let mut file = std::fs::File::open(&gz).expect("fat12 fixture present");
+    let mut bytes = Vec::new();
+    GzDecoder::new(&mut file)
+        .read_to_end(&mut bytes)
+        .expect("fixture decompresses");
+    let name = set_first_deleted_entry_size(&mut bytes, 0xFFFF_FFFF);
+    let image = scratch.0.join("fat12.img");
+    std::fs::write(&image, &bytes).expect("temp image written");
+    let out = scratch.0.join("out");
+    let opts = ScanOptions {
+        extract_dir: Some(out.clone()),
+        ..ScanOptions::default()
+    };
+    let report = scan_image(&image, &opts).expect("the scan completes on a bounded claim");
+
+    let record = report
+        .records
+        .iter()
+        .find(|r| r.name.to_ascii_uppercase().contains(name.trim()))
+        .unwrap_or_else(|| {
+            panic!(
+                "{name} is reported; records: {:?}",
+                report.records.iter().map(|r| r.name.clone()).collect::<Vec<_>>()
+            )
+        });
+    assert!(
+        record.notes.iter().any(|n| n.contains("bounded to what the volume has")),
+        "the report says the claim was bounded: {:?}",
+        record.notes
+    );
+    if let Some(path) = record.extracted.as_ref() {
+        let written = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        assert!(
+            written <= 1_474_560,
+            "nothing larger than the volume is written: {written} bytes"
+        );
     }
 }

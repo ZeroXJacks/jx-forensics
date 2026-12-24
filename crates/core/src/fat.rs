@@ -801,11 +801,43 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                 );
             }
 
-            let needed = if first >= 2 && size > 0 {
+            // The entry's size is attacker-controlled like its name: a deleted
+            // entry can claim four gigabytes on a sixty-megabyte volume. The
+            // claim is bounded by the volume before anything is allocated or
+            // read, and what it asked for is reported.
+            let mut size_bounded = false;
+            let claimed = if first >= 2 && size > 0 {
                 size.div_ceil(cluster_bytes) as u32
             } else {
                 0
             };
+            let available = if first >= 2 && u64::from(first) < boot.cluster_count + 2 {
+                (boot.cluster_count + 2 - u64::from(first)) as u32
+            } else {
+                0
+            };
+            let needed = if claimed > available {
+                size_bounded = true;
+                available
+            } else {
+                claimed
+            };
+            if first >= 2 && available == 0 {
+                notes.coded(
+                    &format!("{prefix}.first_cluster_past_end"),
+                    "the entry's first cluster is past the end of the volume, so it points at no \
+                     data this image holds",
+                );
+            } else if size_bounded {
+                notes.coded(
+                    &format!("{prefix}.size_past_end"),
+                    &format!(
+                        "the entry claims {claimed} cluster(s) of {size} byte(s), but the volume \
+                         holds only {available} cluster(s) from its first cluster; the claim is \
+                         bounded to what the volume has"
+                    ),
+                );
+            }
             let mut taken = 0u32;
             let mut unknown = 0u32;
             let mut run_details: Vec<RunDetail> = Vec::new();
@@ -883,7 +915,9 @@ pub fn scan(path: &Path, at: &Location, opts: &ScanOptions) -> Result<ScanReport
                     && taken == 0
                     && (unknown == 0 || opts.extract_unknown)
                 {
-                    let want = size as usize;
+                    // What can actually be read: the entry's own size, bounded
+                    // by the clusters the volume has.
+                    let want = (size as usize).min((needed as u64 * cluster_bytes) as usize);
                     let mut bytes = Vec::with_capacity(want);
                     for c in 0..needed {
                         let off = boot.cluster_offset(first + c);
