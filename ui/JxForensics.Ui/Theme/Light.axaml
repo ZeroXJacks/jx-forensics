@@ -10,14 +10,14 @@
     <SolidColorBrush x:Key="Line2Brush" Color="#C7BFAE" />
     <SolidColorBrush x:Key="InkBrush" Color="#16130D" />
     <SolidColorBrush x:Key="Ink2Brush" Color="#4C463A" />
-    <SolidColorBrush x:Key="Ink3Brush" Color="#7E7767" />
+    <SolidColorBrush x:Key="Ink3Brush" Color="#6B6558" />
     <SolidColorBrush x:Key="AccentBrush" Color="#16130D" />
     <SolidColorBrush x:Key="Accent2Brush" Color="#2E2A20" />
     <SolidColorBrush x:Key="AccentInkBrush" Color="#FBF9F4" />
     <SolidColorBrush x:Key="OkBrush" Color="#2F6B4F" />
     <SolidColorBrush x:Key="WarnBrush" Color="#8A5A0B" />
     <SolidColorBrush x:Key="DangerBrush" Color="#A8322A" />
-    <SolidColorBrush x:Key="LowBrush" Color="#7E7767" />
+    <SolidColorBrush x:Key="LowBrush" Color="#6B6558" />
     <SolidColorBrush x:Key="MethodMftBrush" Color="#1E5E52" />
     <SolidColorBrush x:Key="MethodTrinityBrush" Color="#2C5C8C" />
     <SolidColorBrush x:Key="MethodVssBrush" Color="#5B4A8C" />
