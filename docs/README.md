@@ -4,6 +4,7 @@ What each file here answers, in the order a reader usually needs them.
 
 | File | The question it answers |
 |---|---|
+| [quickstart.md](quickstart.md) | The first run, start to finish: what an image is, the five steps, how to read a verdict, and what the tool refuses. Start here if you have not used it. |
 | [architecture.md](architecture.md) | How the engine is put together: the scan, the verdict, the confidence parts, and where each filesystem's reader sits. |
 | [jsonl-contract.md](jsonl-contract.md) | What one line of the output means, field by field, including the fields added in the P0 and P1 work. Anything that reads the output reads this. |
 | [build.md](build.md) | How to build the engine, the command line and the desktop app from source, on Linux and Windows. |

@@ -37,6 +37,9 @@ and never writes back to the source.
 
 ## Quickstart
 
+For the full walkthrough, from taking an image to checking what came out, see
+[docs/quickstart.md](docs/quickstart.md). The short version:
+
 ```sh
 cargo build --release
 

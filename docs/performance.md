@@ -149,10 +149,19 @@ disk for 2 GiB of address space.
 | 50,000 | 1.89 s | 131 MB | 2.6 KB |
 | 200,000 | 2.65 s | 462 MB | 2.3 KB |
 
-Two things to read from that. The record path is linear in memory at roughly
-2.3 to 2.6 KB per record: a million records would need about 2.3 GB, which is
-more than this machine has, and that is what `--stream` exists for (its own
-measurement is not repeated here). And wall time is not linear between these
-two points because a large share of the 50,000-record run is the fixed cost of
-reading the volume's own structures; the marginal cost of a record is closer to
-the difference between the rows.
+Two things to read from that.
+
+**Memory is linear, at roughly 2.3 to 2.6 KB per record. A million records would
+need about 2.3 GB, which is more than most machines have, including this one.**
+That is the number that matters, and it is a property of the default record
+path: every record is held so the output can be ordered and summarised.
+
+The answer is `--stream`, which writes each record as it is produced instead of
+holding the set, so memory stays flat as the count grows. It requires `--jsonl`,
+and the human table is replaced by a count. Its own numbers are not measured
+here; what is measured is the path a person gets by default, which is the one
+that has the ceiling.
+
+Wall time is not linear between the two rows, because a large share of the
+50,000-record run is the fixed cost of reading the volume's own structures; the
+marginal cost of a record is closer to the difference between them.
