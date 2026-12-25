@@ -628,6 +628,16 @@ NEW.update({
         "Şurada duruyor"),
 })
 
+NEW.update({
+    # His credit, under his name in the About screen: he asked for it on 12 Dec.
+    # "ARA" stays as he wrote it, because it is his and I do not know whether it
+    # stands for something; the word around it is the interface's language, the
+    # way every other line on that screen is.
+    "a.dev.ara": (
+        "(وكيل ARA)", "(ARA Agent)", "(agent ARA)", "(agente ARA)",
+        "(ARA-Agent)", "(агент ARA)", "（ARA 代理）", "(ARA ajanı)"),
+})
+
 def main():
     table = read_table()
     before = len(table)

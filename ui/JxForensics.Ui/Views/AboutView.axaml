@@ -1,8 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:JxForensics.Ui.Converters"
              xmlns:vm="using:JxForensics.Ui.ViewModels"
              x:Class="JxForensics.Ui.Views.AboutView"
              x:DataType="vm:AboutViewModel">
+  <UserControl.Resources>
+    <conv:RtlFlowConverter x:Key="RtlFlow" />
+  </UserControl.Resources>
 
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource Bg0Brush}">
     <StackPanel Width="960" Margin="0,24" HorizontalAlignment="Center" Spacing="14">
@@ -112,6 +116,9 @@
               </Border>
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding DeveloperName}" Classes="h2" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loc.ADevAra}" Classes="mono"
+                           FlowDirection="{Binding Loc.ADevAra, Converter={StaticResource RtlFlow}}"
+                           Foreground="{DynamicResource Ink2Brush}" />
               </StackPanel>
             </Grid>
             <Border Padding="14,9" BorderBrush="{DynamicResource RowLineBrush}" BorderThickness="0,1,0,0">

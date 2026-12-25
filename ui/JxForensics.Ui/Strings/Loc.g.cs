@@ -10,6 +10,7 @@ public sealed class Loc
     public string ABuild => Localization.T("a.build");
     public string ACopyright => Localization.T("a.copyright");
     public string ADev => Localization.T("a.dev");
+    public string ADevAra => Localization.T("a.dev.ara");
     public string AFb => Localization.T("a.fb");
     public string AGh => Localization.T("a.gh");
     public string AHandles => Localization.T("a.handles");

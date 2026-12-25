@@ -12,6 +12,7 @@ public static class StringTable
         ["a.build"] = ("تاريخ البناء", "Build date", "Date de compilation", "Fecha de compilación", "Build-Datum", "Дата сборки", "构建日期", "Derleme tarihi"),
         ["a.copyright"] = ("© 2026 إبراهيم زين", "© 2026 Ibrahim Zein", "© 2026 Ibrahim Zein", "© 2026 Ibrahim Zein", "© 2026 Ibrahim Zein", "© 2026 Ibrahim Zein", "© 2026 Ibrahim Zein", "© 2026 Ibrahim Zein"),
         ["a.dev"] = ("المطوّر", "Developer", "Développeur", "Desarrollador", "Entwickler", "Разработчик", "开发者", "Geliştirici"),
+        ["a.dev.ara"] = ("(وكيل ARA)", "(ARA Agent)", "(agent ARA)", "(agente ARA)", "(ARA-Agent)", "(агент ARA)", "（ARA 代理）", "(ARA ajanı)"),
         ["a.fb"] = ("فيسبوك", "Facebook", "Facebook", "Facebook", "Facebook", "Facebook", "Facebook", "Facebook"),
         ["a.gh"] = ("GitHub", "GitHub", "GitHub", "GitHub", "GitHub", "GitHub", "GitHub", "GitHub"),
         ["a.handles"] = ("معرّفات الحساب", "Handles", "Contacts", "Contactos", "Kontakte", "Контакты", "联系方式", "Bağlantılar"),
