@@ -610,9 +610,12 @@
                   <Grid ColumnDefinitions="Auto,*" MinHeight="22">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKHash}" Classes="label"
                                VerticalAlignment="Center" />
+                    <!-- A hash is left-to-right in every language, and it wraps as
+                         a left-to-right run. Right-aligning it inside an Arabic
+                         panel put the tail of the hash under its own label. -->
                     <TextBlock Grid.Column="1" Text="{Binding CarvedHash}" Classes="micro"
                                HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"
-                               TextAlignment="Right" />
+                               FlowDirection="LeftToRight" TextAlignment="Left" />
                   </Grid>
                   <TextBlock Text="{Binding CarvedWhereText}" Classes="small" TextWrapping="Wrap"
                              Foreground="{DynamicResource Ink3Brush}" />

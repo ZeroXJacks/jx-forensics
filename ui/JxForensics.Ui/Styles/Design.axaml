@@ -282,6 +282,21 @@
     <Setter Property="Background" Value="{DynamicResource Bg3Brush}" />
   </Style>
 
+  <!-- A filled button that cannot be pressed: the generic disabled rule above
+       sets the colours on the Button, but the primary template's own presenter
+       keeps the filled background and the accent ink, so in high contrast the
+       label was drawn black on black and in light it sat at 2.75:1. These rules
+       set both, on the presenter, for every theme. -->
+  <Style Selector="Button.primary:disabled">
+    <Setter Property="Background" Value="{DynamicResource Bg3Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}" />
+  </Style>
+
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Bg3Brush}" />
+    <Setter Property="Foreground" Value="{DynamicResource Ink3Brush}" />
+  </Style>
+
   <Style Selector="Button.quiet:disabled">
     <Setter Property="Background" Value="Transparent" />
   </Style>
