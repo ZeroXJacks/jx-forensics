@@ -369,6 +369,13 @@ public class WindowSmokeTests
         {
             var window = new MainWindow { DataContext = new MainWindowViewModel(engine), Width = 1440, Height = 900 };
             var vm = (MainWindowViewModel)window.DataContext!;
+            // The app remembers the last language in its settings, and a view
+            // model reads that at construction. Setting the static language
+            // alone left this frame in whatever language the previous render
+            // had saved, which is how an "Arabic" licence frame came out in
+            // Turkish. Choosing the language on the view model is what the
+            // screen actually follows.
+            vm.SelectedLanguage = vm.Languages.First(o => o.Lang == Lang.Arabic);
             vm.SetTheme(ThemeKind.Light);
             vm.Step = Step.Licence;
             window.Show();

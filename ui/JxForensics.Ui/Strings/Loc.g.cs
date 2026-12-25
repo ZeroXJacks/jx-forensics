@@ -10,7 +10,6 @@ public sealed class Loc
     public string ABuild => Localization.T("a.build");
     public string ACopyright => Localization.T("a.copyright");
     public string ADev => Localization.T("a.dev");
-    public string ADevAra => Localization.T("a.dev.ara");
     public string AFb => Localization.T("a.fb");
     public string AGh => Localization.T("a.gh");
     public string AHandles => Localization.T("a.handles");
@@ -107,6 +106,7 @@ public sealed class Loc
     public string ExtOptReadonly => Localization.T("ext.opt.readonly");
     public string ExtOptReadonlyD => Localization.T("ext.opt.readonly.d");
     public string ExtOptsT => Localization.T("ext.opts.t");
+    public string ExtReportAt => Localization.T("ext.report.at");
     public string ExtReportD => Localization.T("ext.report.d");
     public string ExtReportManifest => Localization.T("ext.report.manifest");
     public string ExtReportSave => Localization.T("ext.report.save");

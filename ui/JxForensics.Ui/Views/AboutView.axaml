@@ -112,8 +112,6 @@
               </Border>
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding DeveloperName}" Classes="h2" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding Loc.ADevAra}" Classes="mono"
-                           Foreground="{DynamicResource Ink2Brush}" />
               </StackPanel>
             </Grid>
             <Border Padding="14,9" BorderBrush="{DynamicResource RowLineBrush}" BorderThickness="0,1,0,0">

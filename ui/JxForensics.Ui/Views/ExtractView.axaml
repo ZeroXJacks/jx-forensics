@@ -332,8 +332,10 @@
                   BorderThickness="0,1,0,0" IsVisible="{Binding HasReport}">
             <StackPanel Spacing="6">
               <TextBlock Text="{Binding Loc.ExtReportT}" Classes="label" />
-              <TextBlock Text="{Binding ReportText}" Classes="small" TextWrapping="Wrap"
+              <TextBlock Text="{Binding ReportLabel}" Classes="small"
                          Foreground="{DynamicResource Ink3Brush}" />
+              <TextBlock Text="{Binding ReportPathText}" Classes="mono" FontSize="11"
+                         TextWrapping="Wrap" FlowDirection="LeftToRight" TextAlignment="Left" />
               <TextBlock Text="{Binding Loc.ExtReportD}" Classes="small" TextWrapping="Wrap"
                          Foreground="{DynamicResource Ink3Brush}" />
               <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2,0,0">

@@ -1,9 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:JxForensics.Ui.Converters"
              xmlns:vm="using:JxForensics.Ui.ViewModels"
              xmlns:controls="using:JxForensics.Ui.Controls"
              x:Class="JxForensics.Ui.Views.ResultsView"
              x:DataType="vm:ResultsViewModel">
+  <UserControl.Resources>
+    <conv:RtlFlowConverter x:Key="RtlFlow" />
+  </UserControl.Resources>
 
   <Grid RowDefinitions="Auto,*">
 
@@ -460,6 +464,7 @@
                   <StackPanel Grid.Column="1" Spacing="5">
                     <TextBlock Text="{Binding SelectedStateTitle}" Classes="h2" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding SelectedVerdictDetail}" FontSize="11.5" TextWrapping="Wrap"
+                               FlowDirection="{Binding SelectedVerdictDetail, Converter={StaticResource RtlFlow}}"
                                Foreground="{DynamicResource Ink2Brush}" />
                     <TextBlock Text="{Binding TakenNote}" Classes="small" TextWrapping="Wrap"
                                Foreground="{DynamicResource Ink3Brush}" />
@@ -473,6 +478,7 @@
                 <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="10"
                            Foreground="{DynamicResource Ink3Brush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding SelectedNotes}" Classes="small" TextWrapping="Wrap"
+                           FlowDirection="{Binding SelectedNotes, Converter={StaticResource RtlFlow}}"
                            Foreground="{DynamicResource Ink3Brush}" IsVisible="{Binding SelectedHasNotes}"
                            Margin="0,4,0,0" />
               </StackPanel>

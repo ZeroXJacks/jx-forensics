@@ -180,7 +180,8 @@ public sealed class ExtractViewModel : ObservableObject
             if (Set(ref _reportPath, value))
             {
                 Raise(nameof(HasReport));
-                Raise(nameof(ReportText));
+                Raise(nameof(ReportLabel));
+                Raise(nameof(ReportPathText));
                 SaveReportCommand.RaiseCanExecuteChanged();
                 SaveManifestCommand.RaiseCanExecuteChanged();
             }
@@ -189,9 +190,16 @@ public sealed class ExtractViewModel : ObservableObject
 
     public bool HasReport => !string.IsNullOrEmpty(_reportPath);
 
-    public string ReportText => string.IsNullOrEmpty(_reportPath)
-        ? string.Empty
-        : string.Format(CultureInfo.InvariantCulture, _loc.ExtReportWhere, _reportPath!);
+    /// <summary>The word before the path, on its own line so the path can have its own.</summary>
+    public string ReportLabel => _loc.ExtReportAt;
+
+    /// <summary>
+    /// The path alone. It is drawn left to right on its own line: inside an
+    /// Arabic sentence a path wrapped mid-token reads in the right order but
+    /// looks like a broken string, and this is the one line a person may need
+    /// to copy or type.
+    /// </summary>
+    public string ReportPathText => _reportPath ?? string.Empty;
 
     /// <summary>The last thing a save did, so the screen says it rather than nothing.</summary>
     public string SavedText

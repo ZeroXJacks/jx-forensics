@@ -613,6 +613,21 @@ NEW.update({
         "Kayıt başına bir satır, motorun bildirdiği alanlarla. Çalıştırmadan sonra hedef klasörde kalır."),
 })
 
+NEW.update({
+    # The report path sits on its own line: a path wrapped mid-token inside an
+    # Arabic sentence reads in the right order but looks like a broken string,
+    # and a path is the one thing on the screen a person may need to type.
+    "ext.report.at": (
+        "محفوظ في",
+        "Kept at",
+        "Conservé ici",
+        "Guardado en",
+        "Liegt hier",
+        "Хранится здесь",
+        "保存在",
+        "Şurada duruyor"),
+})
+
 def main():
     table = read_table()
     before = len(table)
