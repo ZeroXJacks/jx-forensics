@@ -97,6 +97,27 @@ var STR = {
     "s.3.alt": "شاشة الاستخراج: سجل بالملفات المستخرجة والناقصة.",
     "s.note": "الصور من الواجهة نفسها بالعربية، ولكل شاشة نسخة إنجليزية. البيانات داخلها مثال توضيحي (قضية 2026-0412) وليست قضية حقيقية.",
 
+    /* سير العمل، خمس خطوات: تُقرأ قبل التحميل، وليست شاشات */
+    "f.1": "اختيار الدليل",
+    "f.2": "الفحص",
+    "f.3": "المراجعة",
+    "f.4": "الاستخراج",
+    "f.5": "التحقّق",
+
+    /* التحقّق من التنزيل */
+    "v.h3": "التحقّق من التنزيل",
+    "v.p": "بعد التنزيل، احسب بصمة SHA-256 للملف وقارنها بالبصمة التي نشرها المشرف. إن اختلفتا فالملف لم يصل كما أُرسل، ولا تفتحه.",
+    "v.win.os": "ويندوز",
+    "v.linux.os": "لينكس",
+    "v.note": "صفحة الإصدار لا تنشر بصمة بعد؛ ما يلي هو الطريقة التي تتحقّق بها حين تكون البصمة بين يديك.",
+
+    /* التوثيق */
+    "doc.h3": "التوثيق",
+    "doc.arch": "كيف يعمل المحرّك",
+    "doc.jsonl": "عقد مخرجات JSONL",
+    "doc.build": "البناء من المصدر",
+    "doc.notes": "ملاحظات الإصدار",
+
     "d.label": "التحميل",
     "d.h2": "الإصدار المجاني",
     "d.p": "المحرك نفسه في الإصدارين، مفتوح بترخيص Apache-2.0. النسخة المجانية تعمل بلا حساب وبلا مفتاح؛ المدفوعة وحدها تُفتح بملف ترخيص.",
@@ -254,6 +275,27 @@ var STR = {
     "s.3.d": "What came out and what is missing, written into a manifest.",
     "s.3.alt": "Extraction screen: a log of extracted and incomplete files.",
     "s.note": "The screens are the interface itself, shown in Arabic; every screen also ships in English. The data in them is illustrative (case 2026-0412), not a real case.",
+
+    /* The workflow, five steps: read before downloading, not screens */
+    "f.1": "Select evidence",
+    "f.2": "Scan",
+    "f.3": "Review",
+    "f.4": "Extract",
+    "f.5": "Verify",
+
+    /* Checking a download */
+    "v.h3": "Check your download",
+    "v.p": "After downloading, compute the file's SHA-256 and compare it with the hash the maintainer published. If they differ, the file did not arrive as it was sent, and you should not open it.",
+    "v.win.os": "Windows",
+    "v.linux.os": "Linux",
+    "v.note": "The release page does not publish a checksum file yet; this is how you check one when you have the hash in hand.",
+
+    /* Documentation */
+    "doc.h3": "Documentation",
+    "doc.arch": "How the engine works",
+    "doc.jsonl": "The JSONL output contract",
+    "doc.build": "Building from source",
+    "doc.notes": "Release notes",
 
     "d.label": "Download",
     "d.h2": "The free edition",

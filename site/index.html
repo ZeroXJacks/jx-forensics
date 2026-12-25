@@ -85,6 +85,16 @@
     </div>
   </section>
 
+  <section class="flow" id="flow">
+    <ol class="flow-list">
+      <li><span class="flow-n mono">01</span><span class="flow-t" data-t="f.1"></span></li>
+      <li><span class="flow-n mono">02</span><span class="flow-t" data-t="f.2"></span></li>
+      <li><span class="flow-n mono">03</span><span class="flow-t" data-t="f.3"></span></li>
+      <li><span class="flow-n mono">04</span><span class="flow-t" data-t="f.4"></span></li>
+      <li><span class="flow-n mono">05</span><span class="flow-t" data-t="f.5"></span></li>
+    </ol>
+  </section>
+
   <section class="things" id="things">
     <div class="cards">
       <article class="card">
@@ -281,6 +291,32 @@
         <p class="dl-line dl-dd"><span data-t="d.sample.dd.pre"></span> <code class="mono" dir="ltr">dd if=/dev/sdX of=disk.img bs=4M status=progress</code></p>
         <a class="repo mono" href="https://github.com/ZeroXJacks/jx-forensics" target="_blank" rel="noopener noreferrer">github.com/ZeroXJacks/jx-forensics</a>
       </div>
+    </div>
+
+    <div class="verify">
+      <h3 data-t="v.h3"></h3>
+      <p class="verify-p" data-t="v.p"></p>
+      <div class="verify-cmds">
+        <div class="verify-cmd">
+          <span class="verify-os" data-t="v.win.os"></span>
+          <code class="mono" dir="ltr">certutil -hashfile jx-forensics-windows.zip SHA256</code>
+        </div>
+        <div class="verify-cmd">
+          <span class="verify-os" data-t="v.linux.os"></span>
+          <code class="mono" dir="ltr">sha256sum jx-forensics-linux-x64.tar.gz</code>
+        </div>
+      </div>
+      <p class="verify-note" data-t="v.note"></p>
+    </div>
+
+    <div class="docs">
+      <h3 data-t="doc.h3"></h3>
+      <ul class="docs-list">
+        <li><a href="https://github.com/ZeroXJacks/jx-forensics/blob/main/docs/architecture.md" target="_blank" rel="noopener noreferrer"><span data-t="doc.arch"></span></a></li>
+        <li><a href="https://github.com/ZeroXJacks/jx-forensics/blob/main/docs/jsonl-contract.md" target="_blank" rel="noopener noreferrer"><span data-t="doc.jsonl"></span></a></li>
+        <li><a href="https://github.com/ZeroXJacks/jx-forensics/blob/main/docs/build.md" target="_blank" rel="noopener noreferrer"><span data-t="doc.build"></span></a></li>
+        <li><a href="https://github.com/ZeroXJacks/jx-forensics/blob/main/docs/release-notes-1.0.1.md" target="_blank" rel="noopener noreferrer"><span data-t="doc.notes"></span></a></li>
+      </ul>
     </div>
   </section>
 

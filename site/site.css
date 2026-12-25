@@ -560,3 +560,151 @@ footer .lockup{margin-inline-end:0}
 /* The paid buy button and its price line stay out of the layout until the
    switch at the top of site.js turns them on. */
 [hidden] { display: none !important; }
+
+
+/* ---------- the workflow strip ----------
+   Five steps, as a strip rather than five more screenshots: the screens
+   section below carries the real ones, and a step that has no screen of its
+   own should not be illustrated with one that is not it. */
+.flow {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg1);
+}
+
+.flow-list {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 0;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flow-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.flow-list li + li::before {
+  content: "→";
+  color: var(--ink3);
+  margin: 0 12px 0 0;
+  font-size: 13px;
+}
+
+[dir="rtl"] .flow-list li + li::before {
+  content: "←";
+  margin: 0 0 0 12px;
+}
+
+.flow-n {
+  font-size: 11px;
+  color: var(--ink3);
+}
+
+.flow-t {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* ---------- checking a download ---------- */
+.verify,
+.docs {
+  max-width: 1200px;
+  margin: 26px auto 0;
+  padding: 0 20px;
+}
+
+.verify h3,
+.docs h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+
+.verify-p,
+.verify-note {
+  font-size: 13px;
+  color: var(--ink2);
+  margin: 0 0 10px;
+  max-width: 70ch;
+}
+
+.verify-cmds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.verify-cmd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: var(--bg1);
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.verify-os {
+  font-size: 11px;
+  color: var(--ink3);
+  white-space: nowrap;
+}
+
+.verify-cmd code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.verify-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink3);
+}
+
+.docs-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.docs-list a {
+  font-size: 13px;
+  color: var(--ink2);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line2);
+}
+
+.docs-list a:hover,
+.docs-list a:focus-visible {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .flow-list {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .flow-list li + li::before {
+    content: "↓";
+    margin: 0 8px 0 0;
+  }
+
+  [dir="rtl"] .flow-list li + li::before {
+    content: "↓";
+  }
+}
