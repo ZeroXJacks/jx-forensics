@@ -21,7 +21,7 @@
       <Button Classes="primary" Content="{Binding Loc.SrcDropBig}" Command="{Binding PickCommand}"
               Width="320" Height="50" FontSize="14" HorizontalAlignment="Center" Margin="0,30,0,0" />
 
-      <TextBlock Text="{Binding Loc.SrcDropHint}" Classes="mono" FontSize="10.5"
+      <TextBlock Text="{Binding Loc.SrcDropHint}" Classes="mono" FontSize="11"
                  Foreground="{DynamicResource Ink3Brush}" TextAlignment="Center" Margin="0,12,0,0" />
 
       <!-- The whole job, in four steps, before anything is opened: someone who
@@ -59,7 +59,7 @@
                          Foreground="{DynamicResource DangerBrush}" />
               <TextBlock Text="{Binding ProblemDetail}" FontSize="12" TextWrapping="Wrap"
                          Foreground="{DynamicResource Ink2Brush}" />
-              <TextBlock Text="{Binding ProblemFix}" Classes="mono" FontSize="10.5"
+              <TextBlock Text="{Binding ProblemFix}" Classes="mono" FontSize="11"
                          TextWrapping="Wrap" IsVisible="{Binding HasProblemFix}"
                          Foreground="{DynamicResource InkBrush}" />
             </StackPanel>
@@ -88,7 +88,7 @@
                           <StackPanel Grid.Column="0" Spacing="2">
                             <StackPanel Orientation="Horizontal" Spacing="7">
                               <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" />
-                              <TextBlock Text="{Binding Symbol}" Classes="mono" FontSize="10"
+                              <TextBlock Text="{Binding Symbol}" Classes="mono" FontSize="11"
                                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Text="{Binding Description}" Classes="small" TextWrapping="Wrap"
@@ -171,7 +171,7 @@
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                 <TextBlock Grid.Column="0" Text="SHA-256" Classes="label" VerticalAlignment="Top"
                            Margin="0,2,0,0" />
-                <TextBlock Grid.Column="1" Text="{Binding HashText}" Classes="mono" FontSize="10.5"
+                <TextBlock Grid.Column="1" Text="{Binding HashText}" Classes="mono" FontSize="11"
                            Foreground="{DynamicResource Ink2Brush}" TextWrapping="Wrap" />
               </Grid>
             </Border>

@@ -24,7 +24,7 @@
                   <Path Grid.Column="0" Width="14" Height="14" Stretch="Uniform"
                         Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.7"
                         Data="M3,6.5 L10,6.5 L12,9 L21,9 L21,20 L3,20 Z" />
-                  <TextBlock Grid.Column="1" Text="{Binding DestinationText}" Classes="mono" FontSize="10.5"
+                  <TextBlock Grid.Column="1" Text="{Binding DestinationText}" Classes="mono" FontSize="11"
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <Button Grid.Column="2" Classes="ghost small" Height="24" Padding="9,0"
                           Command="{Binding PickCommand}" Content="{Binding Loc.ExtDestPick}" />
@@ -86,7 +86,7 @@
                   <Path Grid.Column="0" Width="13" Height="13" Stretch="Uniform"
                         Stroke="{DynamicResource Ink3Brush}" StrokeThickness="1.8"
                         Data="M4.5,10.5 L19.5,10.5 L19.5,20.5 L4.5,20.5 Z M8,10.5 L8,7.8 A4,4 0 0 1 16,7.8 L16,10.5" />
-                  <TextBlock Grid.Column="1" Text="{Binding Loc.SrcChipLock}" Classes="mono" FontSize="10.5"
+                  <TextBlock Grid.Column="1" Text="{Binding Loc.SrcChipLock}" Classes="mono" FontSize="11"
                              Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Text="{Binding Loc.CommonNa}" Classes="label"
                              VerticalAlignment="Center" />
@@ -260,10 +260,10 @@
                                    Foreground="{DynamicResource Ink3Brush}" />
                         <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{Binding TargetPath}" Classes="mono" FontSize="10" FlowDirection="LeftToRight" TextAlignment="Left"
+                        <TextBlock Grid.Column="2" Text="{Binding TargetPath}" Classes="mono" FontSize="11" FlowDirection="LeftToRight" TextAlignment="Left"
                                    Foreground="{DynamicResource Ink3Brush}" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" Text="{Binding Note}" Classes="mono" FontSize="10"
+                        <TextBlock Grid.Column="3" Text="{Binding Note}" Classes="mono" FontSize="11"
                                    TextAlignment="Right" Foreground="{DynamicResource Ink3Brush}"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                       </Grid>

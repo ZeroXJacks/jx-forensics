@@ -18,7 +18,7 @@
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="0">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-          <TextBlock Grid.Column="0" Text="{Binding ScopeText}" Classes="mono" FontSize="10.5"
+          <TextBlock Grid.Column="0" Text="{Binding ScopeText}" Classes="mono" FontSize="11"
                      Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <TextBlock Text="{Binding TotalText}" Classes="mono" FontSize="12" FontWeight="SemiBold" />
@@ -263,7 +263,7 @@
 
                     <TextBlock Grid.Column="4" Text="{Binding SizeText}" Classes="mono" FontSize="11"
                                TextAlignment="Right" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="5" Text="{Binding DateText}" Classes="mono" FontSize="10"
+                    <TextBlock Grid.Column="5" Text="{Binding DateText}" Classes="mono" FontSize="11"
                                TextAlignment="Right" VerticalAlignment="Center"
                                Foreground="{DynamicResource Ink2Brush}" />
 
@@ -271,14 +271,14 @@
                       <StackPanel Orientation="Horizontal" Spacing="5">
                         <Ellipse Width="5" Height="5" Fill="{DynamicResource MethodMftBrush}"
                                  VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding MethodText}" Classes="mono" FontSize="9.5"
+                        <TextBlock Text="{Binding MethodText}" Classes="mono" FontSize="11"
                                    Foreground="{DynamicResource MethodMftBrush}" />
                       </StackPanel>
                     </Border>
 
                     <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="6"
                                 HorizontalAlignment="Right" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding ConfidenceText}" Classes="mono" FontSize="10.5"
+                      <TextBlock Text="{Binding ConfidenceText}" Classes="mono" FontSize="11"
                                  Foreground="{DynamicResource Ink2Brush}" />
                       <controls:FractionBar Value="{Binding Confidence}" Width="20" Height="2"
                                             Ink="{DynamicResource Ink2Brush}"
@@ -420,7 +420,7 @@
             </Grid>
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="26">
               <TextBlock Grid.Column="0" Text="{Binding Loc.R2Confidence}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" />
-              <TextBlock Grid.Column="1" Text="{Binding SelectedConfidenceParts}" Classes="mono" FontSize="10.5"
+              <TextBlock Grid.Column="1" Text="{Binding SelectedConfidenceParts}" Classes="mono" FontSize="11"
                          Foreground="{DynamicResource Ink2Brush}" VerticalAlignment="Center"
                          HorizontalAlignment="Left" TextWrapping="Wrap" FlowDirection="LeftToRight" />
             </Grid>
@@ -434,19 +434,19 @@
                          Foreground="{DynamicResource Ink3Brush}" />
               <StackPanel Spacing="4">
                 <TextBlock Text="{Binding Loc.R2AuditVerdict}" Classes="label" />
-                <TextBlock Text="{Binding SelectedEngineVerdict}" Classes="mono" FontSize="10.5"
+                <TextBlock Text="{Binding SelectedEngineVerdict}" Classes="mono" FontSize="11"
                            TextWrapping="Wrap" FlowDirection="LeftToRight"
                            HorizontalAlignment="Left" />
               </StackPanel>
               <StackPanel Spacing="4" IsVisible="{Binding SelectedHasEngineNotes}">
                 <TextBlock Text="{Binding Loc.R2AuditNotes}" Classes="label" />
-                <TextBlock Text="{Binding SelectedEngineNotes}" Classes="mono" FontSize="10.5"
+                <TextBlock Text="{Binding SelectedEngineNotes}" Classes="mono" FontSize="11"
                            TextWrapping="Wrap" FlowDirection="LeftToRight"
                            HorizontalAlignment="Left" />
               </StackPanel>
               <StackPanel Spacing="4">
                 <TextBlock Text="{Binding Loc.R2AuditPath}" Classes="label" />
-                <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="10.5"
+                <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="11"
                            TextWrapping="Wrap" FlowDirection="LeftToRight"
                            HorizontalAlignment="Left" />
               </StackPanel>
@@ -475,7 +475,7 @@
               <StackPanel Margin="16,14,16,0" Spacing="3">
                 <TextBlock Text="{Binding SelectedName}" FontSize="12.5" FontWeight="SemiBold"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="10"
+                <TextBlock Text="{Binding SelectedPath}" Classes="mono" FontSize="11"
                            Foreground="{DynamicResource Ink3Brush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding SelectedNotes}" Classes="small" TextWrapping="Wrap"
                            FlowDirection="{Binding SelectedNotes, Converter={StaticResource RtlFlow}}"
@@ -490,19 +490,19 @@
                   <Grid ColumnDefinitions="*,Auto" Height="24">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.RecKCreated}" Classes="label"
                                VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding SelectedCreated}" Classes="mono" FontSize="10"
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedCreated}" Classes="mono" FontSize="11"
                                VerticalAlignment="Center" HorizontalAlignment="Left" />
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto" Height="24">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.RecKModified}" Classes="label"
                                VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding SelectedModified}" Classes="mono" FontSize="10"
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedModified}" Classes="mono" FontSize="11"
                                VerticalAlignment="Center" HorizontalAlignment="Left" />
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto" Height="24" IsVisible="{Binding SelectedHasMftChanged}">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.RecKMft}" Classes="label"
                                VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding SelectedMftChanged}" Classes="mono" FontSize="10"
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedMftChanged}" Classes="mono" FontSize="11"
                                VerticalAlignment="Center" HorizontalAlignment="Left" />
                   </Grid>
                 </StackPanel>
@@ -529,9 +529,9 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:StreamRowViewModel">
                         <Grid ColumnDefinitions="*,58,86" ColumnSpacing="8" Height="24">
-                          <TextBlock Grid.Column="0" Text="{Binding Name}" Classes="mono" FontSize="10"
+                          <TextBlock Grid.Column="0" Text="{Binding Name}" Classes="mono" FontSize="11"
                                      VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="10"
+                          <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="11"
                                      HorizontalAlignment="Left" VerticalAlignment="Center" />
                           <TextBlock Grid.Column="2" Text="{Binding HashText}" Classes="micro" FlowDirection="LeftToRight" TextAlignment="Left"
                                      HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -558,14 +558,14 @@
                     <TextBlock Grid.Column="0" Text="{Binding Loc.RecJournalDeleted}" Classes="label"
                                VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding SelectedJournalDeletedAt}" Classes="mono"
-                               FontSize="10" Foreground="{DynamicResource Ink2Brush}"
+                               FontSize="11" Foreground="{DynamicResource Ink2Brush}"
                                VerticalAlignment="Center" HorizontalAlignment="Left" />
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*" MinHeight="22" IsVisible="{Binding SelectedHasEarlierNames}">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.RecJournalWas}" Classes="label"
                                VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding SelectedJournalEarlierNames}" Classes="mono"
-                               FontSize="10" Foreground="{DynamicResource Ink2Brush}"
+                               FontSize="11" Foreground="{DynamicResource Ink2Brush}"
                                VerticalAlignment="Center" HorizontalAlignment="Left"
                                TextWrapping="Wrap" TextAlignment="Right" />
                   </Grid>
@@ -592,13 +592,13 @@
                   <Grid ColumnDefinitions="Auto,*" Height="22">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKOffset}" Classes="label"
                                VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding CarvedOffset}" Classes="mono" FontSize="10"
+                    <TextBlock Grid.Column="1" Text="{Binding CarvedOffset}" Classes="mono" FontSize="11"
                                HorizontalAlignment="Left" VerticalAlignment="Center" />
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*" Height="22">
                     <TextBlock Grid.Column="0" Text="{Binding Loc.CarveKSize}" Classes="label"
                                VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding CarvedSize}" Classes="mono" FontSize="10"
+                    <TextBlock Grid.Column="1" Text="{Binding CarvedSize}" Classes="mono" FontSize="11"
                                HorizontalAlignment="Left" VerticalAlignment="Center" />
                   </Grid>
                   <Grid ColumnDefinitions="Auto,*" Height="22">

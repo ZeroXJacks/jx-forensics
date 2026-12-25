@@ -104,3 +104,55 @@ instead of one buffer.
 - Any image larger than 4 GB. Image size alone did not move the scan time,
   because the scan reads the MFT and `$Bitmap` rather than the whole volume,
   but that is a claim from the 4 GB runs and not from a 500 GB disk.
+
+## The committed fixtures, and a volume with 200,000 deleted records
+
+Measured on 25 Dec 2026, on the tree that carries the P1 work, with the release
+binary of that tree. Same machine class as above: 1 vCPU (Xeon 6975P-C),
+1,993 MB RAM, no cgroup memory cap, Linux. Peak RSS is `ru_maxrss` of the child
+process, measured one run per process so the figure belongs to that run.
+
+The first table is every fixture this repository commits, scanned as they are.
+They are small by design, so they measure the fixed cost of a run rather than
+how it scales.
+
+| Fixture | Records | Scan wall | Peak RSS |
+|---|---|---|---|
+| `jx-forensics-fat12` | 5 | 0.007 s | 9.4 MB |
+| `jx-forensics-fat32.e01` | 5 | 0.008 s | 9.5 MB |
+| `jx-forensics-fat32-second.e01` | 5 | 0.009 s | 9.4 MB |
+| `jx-forensics-logfile` | 6 | 0.018 s | 9.4 MB |
+| `jx-forensics-fat16` | 5 | 0.019 s | 9.4 MB |
+| `jx-forensics-fat32-ewfacquire.e01` | 5 | 0.019 s | 9.5 MB |
+| `jx-forensics-fixture` | 6 | 0.020 s | 9.5 MB |
+| `jx-forensics-frag` | 3 | 0.020 s | 9.4 MB |
+| `jx-forensics-efs` | 6 | 0.020 s | 9.3 MB |
+| `jx-forensics-compressed` | 2 | 0.021 s | 9.4 MB |
+| `jx-forensics-journal` | 4 | 0.029 s | 9.4 MB |
+| `jx-forensics-carve` | 4 | 0.033 s | 9.4 MB |
+| `jx-forensics-coverage` | 7 | 0.042 s | 9.5 MB |
+| `jx-forensics-exfat-frag` | 18 | 0.051 s | 9.3 MB |
+| `jx-forensics-chunk` | 1 | 0.054 s | 9.5 MB |
+| `jx-forensics-exfat` | 4 | 0.060 s | 9.4 MB |
+| `jx-forensics-fat32` | 5 | 0.061 s | 9.4 MB |
+
+The second table is the scaling case: a 2 GiB FAT32 volume made on this box
+with `mkfs.vfat -F 32 -s 8`, whose root directory was then extended and filled
+with deleted entries written straight into the cluster chain, because this
+machine has no `mkntfs` and no root to mount a loopback. Every entry is marked
+deleted (0xE5), which is what the engine looks for, so the record count is what
+was written rather than what the tool could guess. The file is sparse: 11 MB on
+disk for 2 GiB of address space.
+
+| Deleted records | Scan wall | Peak RSS | RSS per record |
+|---|---|---|---|
+| 50,000 | 1.89 s | 131 MB | 2.6 KB |
+| 200,000 | 2.65 s | 462 MB | 2.3 KB |
+
+Two things to read from that. The record path is linear in memory at roughly
+2.3 to 2.6 KB per record: a million records would need about 2.3 GB, which is
+more than this machine has, and that is what `--stream` exists for (its own
+measurement is not repeated here). And wall time is not linear between these
+two points because a large share of the 50,000-record run is the fixed cost of
+reading the volume's own structures; the marginal cost of a record is closer to
+the difference between the rows.
