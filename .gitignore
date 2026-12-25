@@ -13,3 +13,5 @@
 !tests/fixtures/expected-stream.jsonl
 __pycache__/
 *.pyc
+fuzz/artifacts/
+fuzz/target/

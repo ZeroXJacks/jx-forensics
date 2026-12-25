@@ -124,7 +124,17 @@ impl BootSector {
         let clusters_per_record = buf[0x40] as i8;
         let cluster_size = bytes_per_sector as u32 * sectors_per_cluster as u32;
         let mft_record_size = if clusters_per_record < 0 {
-            1u32 << (-(clusters_per_record as i32))
+            // The byte holds a signed count of clusters per record, or a
+            // negative power of two for records smaller than a cluster. The
+            // smallest value it can hold, -128, asks for a shift of 128, which
+            // is not a shift at all: it panicked a debug build and wrapped
+            // silently in a release one. A shift that cannot produce a record
+            // size is a bad boot sector.
+            let shift = -(clusters_per_record as i32);
+            match 1u32.checked_shl(shift as u32) {
+                Some(size) => size,
+                None => return Err(Error::BadBoot("implausible MFT record size")),
+            }
         } else {
             clusters_per_record as u32 * cluster_size
         };

@@ -94,6 +94,36 @@ fn valid_record() -> Vec<u8> {
 }
 
 #[test]
+fn a_boot_sector_that_asks_for_an_impossible_record_size_is_refused() {
+    // Found by the fs_metadata fuzz target: the byte at 0x40 is a signed count
+    // of clusters per record, and its most negative value (-128) asked for a
+    // shift of 128. A debug build panicked there, and a release build wrapped
+    // the shift and carried on with a record size of one byte. Both are wrong:
+    // the volume cannot describe itself, so the answer is a refusal.
+    let mut boot = vec![0u8; 512];
+    boot[3..11].copy_from_slice(b"NTFS    ");
+    boot[0x0B..0x0D].copy_from_slice(&512u16.to_le_bytes()); // bytes per sector
+    boot[0x0D] = 8; // sectors per cluster
+    boot[0x28..0x30].copy_from_slice(&0x1000u64.to_le_bytes()); // total sectors
+    boot[0x40] = 0x80; // -128 clusters per record
+
+    let parsed = jx_forensics_core::ntfs::BootSector::parse(&boot);
+    assert!(
+        parsed.is_err(),
+        "a record size that cannot exist is a bad boot sector, not a panic"
+    );
+
+    // The neighbours on either side still describe valid volumes: -9 is a
+    // 512-byte record and -12 is 4096, so the guard is not a blanket refusal.
+    for (value, size) in [(0xF7u8, 512u32), (0xF4u8, 4096u32)] {
+        let mut boot = boot.clone();
+        boot[0x40] = value;
+        let parsed = jx_forensics_core::ntfs::BootSector::parse(&boot).expect("a valid record size");
+        assert_eq!(parsed.mft_record_size, size);
+    }
+}
+
+#[test]
 fn a_well_formed_record_parses() {
     let rec = parse_record(&valid_record(), 42, 512).expect("parses");
     assert!(!rec.torn);
